@@ -1,5 +1,6 @@
 # Zenith's Rust workspace: every folder in crates/ is a member.
-# Standard library only, no crates.io dependencies (creed 8: light).
+# Standard library only (creed 8: light), except the window, crates/zenith-host, which
+# takes wry, tao and gtk (ADR-006).
 # Cargo builds into the shared target folder at the repo root (git ignores it).
 
 [workspace]

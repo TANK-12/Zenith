@@ -1,0 +1,9 @@
+#!/bin/bash
+# Open Zenith: build zenithd and the window when needed, then start the window, which starts
+# zenithd when nothing answers on its port (ZENITH_PORT, default 47860). This opens a real
+# window on the screen; checks use crates/zenith-host/check-broadway.sh, which stays headless.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+cargo build -q -p zenithd -p zenith-host
+exec "${CARGO_TARGET_DIR:-$ROOT/target}/debug/zenith-host" "$@"

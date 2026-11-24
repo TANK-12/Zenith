@@ -143,8 +143,8 @@
         },
         {
           "what": "Window host crate on wry that opens zenithd's pages, checked headless",
-          "state": "planned",
-          "evidence": ""
+          "state": "verified",
+          "evidence": "crates/zenith-host on wry 0.57 + tao 0.37, started by bin/zenith (task 1435). cargo test -q -p zenith-host: 11 passed (probing zenithd, another program, a silent one, a dripping one and nothing; starting a stand-in zenithd, two windows at once, its log, a failing and a hanging one; the link rule; the escaped trouble page). crates/zenith-host/check-broadway.sh, headless under a private broadwayd, printed 'check-broadway: 4 runs fine': run 1 started zenithd and loaded /ui/zenith-shell/ (photographed through Broadway's web view, the shell drawn in the window), run 2 found zenithd running, run 3 refused a port another program held and showed the trouble page (exit 1), run 4 did the same for a bad ZENITH_PORT. A fresh Opus critic and Gemini Carbon reviewed it; their confirmed findings were fixed (docs/HANDOFF.md). Never run on Emerson's screen."
         },
         {
           "what": "Shell with places, search and ask",
@@ -178,8 +178,8 @@
         },
         {
           "what": "Kill-and-corrupt sweep and light-hardware budgets",
-          "state": "planned",
-          "evidence": ""
+          "state": "verified",
+          "evidence": "Budgets set 2026-11-25 by task 1435 (Opus) before any measuring, on the laptop, debug builds as bin/zenith runs them: (1) zenithd answers /api/health within 300 ms of starting, median of 20 starts; (2) every restart after a kill or a damaged file answers within 1 s; (3) zenithd at rest after 200 changes uses at most 16 MiB (PSS); (4) the Zenith home folder after 1000 setting changes and 200 wishes is at most 5 MiB; (5) a kill at any moment loses no acknowledged setting or wish, and the store opens again; (6) every file in the home emptied, halved, filled with junk or removed still leaves zenithd answering its health and the recovery page; (7) the window (zenith-host and WebKit under Broadway) shows the shell within 2 s with zenithd running and uses at most 250 MiB (PSS) at rest. Measured 2026-11-25 by task 1435 with crates/zenithd/tests/sweep.rs on the real zenithd program: (1) median 3 ms (2-8 ms, 20 starts; --ignored budgets); (2) slowest restart 8 ms over 300 kills and 4 ms over 56 damaged starts; (3) 2374 KiB PSS; (4) 110 KiB; (5) ZENITH_KILL_ROUNDS=300 ZENITH_SWEEP_SEED=777 printed 'sweep: 300 kills, 9336 acknowledged changes kept, 26 in-flight changes landed', none lost, the store open every time, no half-written wish; (6) 'sweep: 56 damaged starts over 14 files' (every file emptied, halved, junk, removed): health and the recovery page answered every time, settings stayed available and a change still went through; damaged wishes are counted as unreadable; both settings copies damaged fall back to defaults with a notice; an unreadable store says 'would not open' and refuses changes; (7) Broadway, 5 runs: shell loaded 408-622 ms after start, 170-225 MiB PSS 3 s after load (close to the limit, and higher each run). Silent on purpose: a removed wish file, a damaged settings.prev.json (a backup read only when settings.json is damaged), a removed history with one version. Reasoned, not tested: a real power cut (writes not yet flushed); Wayland numbers (Broadway draws in software)."
         },
         {
           "what": "Shell reads the settings registry from zenithd's current version, not the repo files",

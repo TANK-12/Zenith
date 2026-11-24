@@ -1,0 +1,23 @@
+[package]
+name = "zenith-host"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Zenith's window: a thin wry window that opens zenithd's address and starts zenithd if nothing answers"
+
+[package.metadata.zenith]
+entry = ["src/main.rs", "src/lib.rs"]
+tests = ["cargo", "test", "-q"]
+uses = []
+
+# The one place Zenith takes crates.io code: the window (wry over WebKitGTK, tao for the
+# event loop, gtk for Broadway's missing screen size). Picked by measurement, ADR-006.
+[dependencies]
+wry = "0.57"
+tao = "0.37"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
+[lints]
+workspace = true

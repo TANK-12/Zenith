@@ -139,20 +139,75 @@ Zenith's work; Carbon is reachable on this login).
   Emerson's screen, so it was tested with a fake socket); every one of the 141 apps framing
   cleanly (five were checked).
 
+## Phase 1, Neon round 3 and slices 4 and 5 (task 1435, 2026-11-25)
+Opus built and checked; Gemini Neon reviewed the screens; Gemini Carbon and a fresh Opus
+critic reviewed the code (results below).
+- Neon's round 2 items, built: Apps in three groups (Running, Asleep in Forge, Not running)
+  with neutral tiles, no repeated state words and "141 apps · 10 running"; a Forge app's
+  pane is edge to edge with All apps, Reload and Open in browser in the strip, takes
+  Zenith's accent (`unify_accent` in the theme message) and gets Forge's "bar" message, so
+  the app hides its own Full screen and Close app, as under Forge's hub bar; Music titles lose track numbers
+  (`packages/zenith-shell/src/logic/music.js`), line two is the folder, a filter above 12
+  tracks, the Sound card replaces Play and Next; one link style (`.zs-link`); every filter
+  has a search icon (`packages/zenith-shell/src/filter.js`); Style is five pills; strip text
+  actions have a border and an ink-2 detail ("Undo · Mode: light to dark").
+- Neon round 3 (`docs/reviews/2026-11-25-shell-neon-review-3.md`): mean 8.57 (6.71 before),
+  all five round 2 changes landed; its high item (Calendar's own title and Close app) and
+  four medium ones were then fixed and looked at again. One critic, not the scored panel.
+- Slice 4, verified: `crates/zenith-host` (wry 0.57, tao 0.37, gtk 0.18), started by
+  `bin/zenith`. It asks 127.0.0.1:ZENITH_PORT/api/health for the name zenithd, refuses a
+  port another program holds, otherwise starts `zenithd serve` in its own process group
+  (log in ~/.local/state/zenith/zenithd.log) and waits up to 10 s; window.open links go to
+  xdg-open, http and https only; a plain trouble page when zenithd cannot be reached.
+  `cargo test -q -p zenith-host` 11 passed; `crates/zenith-host/check-broadway.sh` printed
+  "check-broadway: 4 runs fine" (starts zenithd and loads the shell, photographed through
+  Broadway's web view; finds it running; refuses a taken port; a bad ZENITH_PORT). Never
+  run on the screen.
+  Picked: zenithd keeps running after the window closes, like a service (say if Emerson
+  wants the window to stop a zenithd it started). The bench folder's crates were copied
+  to ~/.cargo/registry, so `~/.cache/zenith-host-bench` could go (see below).
+- Slice 5, verified: budgets written into `docs/STATUS.json` first, then measured with
+  `crates/zenithd/tests/sweep.rs` on the built zenithd: start median 3 ms (budget 300);
+  300 kills at random moments kept all 9336 acknowledged changes, none lost, slowest
+  restart 8 ms; every home file emptied, halved, filled with junk or removed (56 starts)
+  still left health and the recovery page answering; 2.3 MiB at rest (budget 16); home
+  110 KiB after 1000 changes (budget 5 MiB); the window loads the shell in 408-622 ms and
+  uses 170-225 MiB under Broadway (budget 250, close). Reasoned only: a real power cut;
+  Wayland numbers.
+- Critics: a fresh Opus critic (high effort) and Gemini Carbon tried to break the diff.
+  Fixed, each with a test or a re-run: naming the frame forge-framed hid many Forge apps'
+  tabs and actions (now the bar message, which hides only Full screen and Close app); the
+  health probe could be held for hours by a server answering a byte at a time (one
+  deadline now); two windows at once both said they started zenithd and left a zombie
+  (health now gives zenithd's process id, the loser is stopped and the winner used); the
+  log was emptied by each start and an old reason could show (now added to, this start's
+  lines only); a timed-out zenithd's wrapper children lived on (the whole group stops);
+  a slow zenithd counted as another program (longer probes); a forking wrapper counted as
+  failed; a bad ZENITH_PORT opened no window (now the trouble page, exit 1); Reload could
+  stay hidden after a jump inside the page; track titles such as "24-7" or "1.5 Degrees"
+  lost their numbers; apps in a state Zenith does not know vanished; the track filter
+  missed the folder line; Escape during text composition emptied a filter; links with
+  no host passed the browser rule; the check script could leave the window running.
+  Not changed, with reasons: the window does not limit top-level navigation (WebKit asks
+  for frames too, so it would block framed apps' own pages); Open in browser reaching
+  xdg-open is reasoned, not tested (no real click under Broadway).
+- Checks: in a clean worktree with only these changes, `bin/zenith-dev check --tests`
+  printed "check: 0 problems (24 fine, 0 skipped)" with zenithd 51, zenith-host 11,
+  zenith-core 37, zenith-shell 19, zenith-ui 90 and zenith-dev 67 tests (the shared tree
+  also held task 1437's unfinished work, so it was checked apart).
+  `crates/zenith-host/check-broadway.sh` printed "check-broadway: 4 runs fine".
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed); the seed direction in
 `docs/CREED.md` (candidate); the business picks in `docs/STATUS.json` waiting_on.
 
 ## Next steps
-0. Neon's round 2 items (`docs/reviews/2026-11-25-shell-neon-review-2.md`), then a Neon
-   re-score; task 1437 is adding layouts to zenith-ui at the same time, so pull first.
-1. Slice 4: a crates/zenith-host unit on wry (sources in ~/.cache/zenith-host-bench/wry;
-   that 2 GB scratch folder can go once copied), starting zenithd if needed, bin/zenith (planned)
-   starts it, checked headless under GTK's Broadway backend only.
-2. Slice 5: kill-and-corrupt sweep against the real zenithd process; budgets (start time,
-   memory, disk) written into STATUS first, then measured.
-3. Slice 6: scored design panel on the shell screens (Gemini Neon, Opus, Sonnet, Haiku),
-   bar 8.5, no critic under 7.5; fresh drift critic; commit per slice.
+1. Slice 6: the scored design panel on the shell screens (Gemini Neon, Opus, Sonnet,
+   Haiku), bar 8.5, no critic under 7.5; then a fresh drift critic on the docs.
+2. Open from the critics: Forge's "unsaved?" ask before a pane closes an app; ranges with
+   several parts get 416; music and Forge reading run under zenithd's one lock.
+3. zenith-host next: restart zenithd if it stops while the window is open, a desktop
+   entry and icon, Windows and macOS later.
 4. Phase 0 leftovers below still stand.
 
 ### Phase 0 leftovers

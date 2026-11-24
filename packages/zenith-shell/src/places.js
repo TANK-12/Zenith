@@ -1,6 +1,7 @@
 // What each place shows in the pane. Home and Settings live here (Apps in apps.js, Music
 // in music.js); places not built yet say so plainly instead of posing as working (creed 5).
 
+import { filterBox } from "./filter.js";
 import { icon, renderSettings } from "../../zenith-ui/src/index.js";
 import { runningOn } from "./apps.js";
 import { SETTINGS } from "../../zenith-ui/src/settings.js";
@@ -83,13 +84,10 @@ export async function home(page, ctx) {
 /** Settings: every group of the one registry, a filter, undo in the strip. */
 export function settings(page, ctx) {
   const bar = el("div", "zs-toolbar");
-  const filter = el("input", "z-input zs-filter");
-  filter.type = "search";
-  filter.placeholder = "Filter settings";
-  filter.setAttribute("aria-label", "Filter settings");
+  const { box, input: filter } = filterBox("Filter settings", () => apply());
   const recovery = el("a", "zs-link", "Open Recovery");
   recovery.href = "/recovery";
-  bar.append(filter, recovery);
+  bar.append(box, recovery);
   const none = el("p", "z-help zs-none");
   none.hidden = true;
   page.replaceChildren(bar, none);
@@ -119,14 +117,6 @@ export function settings(page, ctx) {
     none.hidden = shown.size > 0;
     none.textContent = `No settings match "${q.trim()}".`;
   };
-  filter.addEventListener("input", apply);
-  filter.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && filter.value) {
-      e.stopPropagation();
-      filter.value = "";
-      apply();
-    }
-  });
 }
 
 /** A place that is not built yet. */

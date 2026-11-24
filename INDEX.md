@@ -31,6 +31,7 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 | Unit | Kind | What it owns | Entry points | Tests |
 |---|---|---|---|---|
 | `crates/zenith-core` | crate | Zenith's core: the undo store, where every change to a unit undoes in one move | `crates/zenith-core/src/lib.rs` | `cargo test -q` |
+| `crates/zenith-host` | crate | Zenith's window: a thin wry window that opens zenithd's address and starts zenithd if nothing answers | `crates/zenith-host/src/main.rs`, `crates/zenith-host/src/lib.rs` | `cargo test -q` |
 | `crates/zenithd` | crate | Zenith's core service: one local server for the faces, settings with one-move undo, wishes, search and the recovery page | `crates/zenithd/src/main.rs`, `crates/zenithd/src/lib.rs` | `cargo test -q` |
 | `packages/zenith-shell` | package | Zenith's shell face: places, ask and search, Change this and settings, all kept by zenithd | `packages/zenith-shell/src/app.js` | `node --test` |
 | `packages/zenith-ui` | package | Zenith's look and shared shell pieces: OKLCH design tokens, light, dark and wallpaper-tinted themes, the rail, the focus-aware header and the context drawers | `packages/zenith-ui/src/index.js` | `node --test` |
@@ -70,6 +71,7 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Window host bench: wry against Tauri 2](docs/reviews/2026-11-24-window-host-bench.md)
 - [Forge frame contract in a Zenith pane: five real apps](docs/reviews/2026-11-25-frame-contract-check.md)
 - [Shell face review by Gemini Neon, round 2 (slice 3)](docs/reviews/2026-11-25-shell-neon-review-2.md)
+- [Shell face review by Gemini Neon, round 3](docs/reviews/2026-11-25-shell-neon-review-3.md)
 
 ### Plans
 

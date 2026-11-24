@@ -1,0 +1,363 @@
+//! zenith-host's logic, run without a display: fake servers on free ports and small
+//! scripts standing in for zenithd.
+
+use super::*;
+use std::net::TcpListener;
+use std::os::unix::fs::PermissionsExt;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::thread;
+use std::time::Instant;
+
+const HEALTH: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 34\r\n\
+                      Connection: close\r\n\r\n{\"name\":\"zenithd\",\"store\":\"open\"}";
+
+/// The answer a zenithd gives with no process id (as older builds do).
+fn zenithd() -> Answer {
+    Answer::Zenithd(Health { pid: None })
+}
+
+/// A folder for one test, removed when it ends.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> TempDir {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let n = N.fetch_add(1, Ordering::SeqCst);
+        let p = std::env::temp_dir().join(format!("zenith-host-{tag}-{}-{n}", std::process::id()));
+        let _ = fs::remove_dir_all(&p);
+        fs::create_dir_all(&p).unwrap();
+        TempDir(p)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A server on a free port that answers every request with `answer` (None: never answers).
+fn serve(answer: Option<&'static str>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut s) = stream else { continue };
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf);
+            match answer {
+                Some(a) => {
+                    let _ = s.write_all(a.as_bytes());
+                }
+                None => thread::sleep(Duration::from_secs(3)),
+            }
+        }
+    });
+    port
+}
+
+/// A port nothing listens on (bound, then let go).
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+/// An executable script standing in for zenithd.
+fn script(dir: &TempDir, body: &str) -> PathBuf {
+    let p = dir.0.join("zenithd");
+    fs::write(&p, body).unwrap();
+    fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    p
+}
+
+#[test]
+fn port_comes_from_zenith_port_or_the_default() {
+    assert_eq!(port_from(None), Ok(47860));
+    assert_eq!(port_from(Some("47871".into())), Ok(47871));
+    assert_eq!(port_from(Some(" 8080 ".into())), Ok(8080));
+    for bad in ["0", "x", "70000", "", "-1"] {
+        let e = port_from(Some(bad.into())).unwrap_err();
+        assert!(e.contains("not a port"), "{bad}: {e}");
+    }
+    assert_eq!(home_url(47871), "http://127.0.0.1:47871/");
+}
+
+#[test]
+fn only_zenithd_health_counts_as_zenithd() {
+    assert_eq!(read_health(HEALTH), Some(Health { pid: None }));
+    let with_pid = "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n\r\n\
+                    {\"name\":\"zenithd\",\"version\":\"0.0.0\",\"pid\":4242,\"store\":\"open\"}";
+    assert_eq!(read_health(with_pid), Some(Health { pid: Some(4242) }));
+    let json = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n";
+    let not = [
+        "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\n\r\n{\"name\":\"zenithd\"}"
+            .to_string(),
+        format!("{json}{{\"name\":\"forge\"}}"),
+        // Another service that only mentions zenithd somewhere in its answer.
+        format!("{json}{{\"apps\":[{{\"name\":\"zenithd\"}}]}}"),
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n{\"name\":\"zenithd\"}".to_string(),
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{\"name\":\"zenithd\"}".to_string(),
+        String::new(),
+    ];
+    for raw in &not {
+        assert_eq!(read_health(raw), None, "{raw:?}");
+    }
+}
+
+#[test]
+fn probe_tells_zenithd_another_program_and_nothing_apart() {
+    let wait = Duration::from_millis(300);
+    assert_eq!(probe(serve(Some(HEALTH)), wait), zenithd());
+    let other = "HTTP/1.1 200 OK\r\n\r\n{\"name\":\"forge\"}";
+    assert_eq!(probe(serve(Some(other)), wait), Answer::Other);
+    // A program that takes the connection and never answers is still another program.
+    assert_eq!(probe(serve(None), wait), Answer::Other);
+    assert_eq!(probe(free_port(), wait), Answer::Nothing);
+    // One that answers a byte at a time cannot hold the probe past its deadline.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        if let Ok((mut s, _)) = listener.accept() {
+            for b in HEALTH.bytes() {
+                if s.write_all(&[b]).is_err() {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+    });
+    let t0 = Instant::now();
+    assert_eq!(probe(port, wait), Answer::Other);
+    assert!(
+        t0.elapsed() < Duration::from_millis(600),
+        "{:?}",
+        t0.elapsed()
+    );
+}
+
+#[test]
+fn a_running_zenithd_is_used_and_another_program_refused() {
+    let dir = TempDir::new("use");
+    let never = script(&dir, "#!/bin/sh\nexit 9\n");
+    let wait = Duration::from_secs(2);
+    assert_eq!(
+        ensure(serve(Some(HEALTH)), &never, None, wait),
+        Ok(Ready::Running)
+    );
+    let other = "HTTP/1.1 200 OK\r\n\r\n{\"name\":\"forge\"}";
+    let e = ensure(serve(Some(other)), &never, None, wait).unwrap_err();
+    assert!(e.contains("did not answer as zenithd does"), "{e}");
+}
+
+#[test]
+fn nothing_answering_starts_zenithd_which_then_answers() {
+    let dir = TempDir::new("start");
+    // A stand-in zenithd: answers health on ZENITH_PORT for a few seconds, only when it was
+    // asked to serve.
+    let fake = script(
+        &dir,
+        "#!/usr/bin/env python3\n\
+         import os, socket, sys\n\
+         assert sys.argv[1:] == ['serve'], sys.argv\n\
+         s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n\
+         s.bind(('127.0.0.1', int(os.environ['ZENITH_PORT']))); s.listen(); s.settimeout(5)\n\
+         print('fake zenithd up', flush=True)\n\
+         try:\n    while True:\n        c, _ = s.accept(); c.recv(1024)\n\
+         \x20       c.sendall(b'HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\n\\r\\n{\"name\":\"zenithd\"}'); c.close()\n\
+         except OSError:\n    pass\n",
+    );
+    let log = dir.0.join("state/zenith/zenithd.log");
+    let port = free_port();
+    let got = ensure(port, &fake, Some(&log), Duration::from_secs(5)).unwrap();
+    let Ready::Started(pid) = got else {
+        panic!("not started: {got:?}")
+    };
+    assert!(pid > 0);
+    assert_eq!(probe(port, Duration::from_millis(300)), zenithd());
+    // Its output went to the log the window names.
+    let mut said = String::new();
+    for _ in 0..40 {
+        said = fs::read_to_string(&log).unwrap_or_default();
+        if !said.is_empty() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(said.contains("fake zenithd up"), "{said:?}");
+    // A second window finds it running and starts nothing.
+    let never = script(&TempDir::new("second"), "#!/bin/sh\nexit 9\n");
+    assert_eq!(
+        ensure(port, &never, None, Duration::from_secs(1)),
+        Ok(Ready::Running)
+    );
+    let _ = Command::new("kill").arg(pid.to_string()).status();
+}
+
+#[test]
+fn a_zenithd_that_fails_says_why_and_one_that_hangs_is_stopped() {
+    let dir = TempDir::new("fail");
+    let log = dir.0.join("zenithd.log");
+    let failing = script(
+        &dir,
+        "#!/bin/sh\necho 'zenithd: the store could not open: disk full' >&2\nexit 3\n",
+    );
+    let e = ensure(free_port(), &failing, Some(&log), Duration::from_secs(5)).unwrap_err();
+    assert!(e.contains("stopped as it started"), "{e}");
+    assert!(e.contains("disk full"), "{e}");
+    // An old reason in the log is never shown as this start's reason, and the log was
+    // added to, not emptied.
+    fs::write(&log, "zenithd: yesterday's failure, long since fixed\n").unwrap();
+    let e = ensure(free_port(), &failing, Some(&log), Duration::from_secs(5)).unwrap_err();
+    assert!(e.contains("disk full") && !e.contains("yesterday"), "{e}");
+    assert!(fs::read_to_string(&log).unwrap().contains("yesterday"));
+
+    let dir2 = TempDir::new("hang");
+    let marker = dir2.0.join("still-here");
+    let hanging = script(
+        &dir2,
+        // A wrapper whose own child hangs: the whole group is stopped, the child too.
+        &format!(
+            "#!/bin/sh\n(sleep 2; touch '{}') &\nwait\n",
+            marker.display()
+        ),
+    );
+    let e = ensure(free_port(), &hanging, None, Duration::from_millis(400)).unwrap_err();
+    assert!(e.contains("did not answer"), "{e}");
+    thread::sleep(Duration::from_millis(2300));
+    assert!(
+        !marker.exists(),
+        "part of the hung zenithd's group kept running"
+    );
+
+    let e = ensure(
+        free_port(),
+        Path::new("/nonexistent/zenithd"),
+        None,
+        Duration::from_secs(1),
+    )
+    .unwrap_err();
+    assert!(e.contains("could not start"), "{e}");
+}
+
+#[test]
+fn zenithd_is_found_by_variable_then_beside_the_window_then_on_path() {
+    let dir = TempDir::new("path");
+    assert_eq!(
+        zenithd_path(Some("/opt/z/zenithd".into()), None),
+        PathBuf::from("/opt/z/zenithd")
+    );
+    let me = dir.0.join("zenith-host");
+    assert_eq!(
+        zenithd_path(None, Some(me.clone())),
+        PathBuf::from("zenithd")
+    );
+    let beside = script(&dir, "#!/bin/sh\n");
+    assert_eq!(zenithd_path(Some(String::new()), Some(me)), beside);
+}
+
+#[test]
+fn the_log_lives_in_the_state_folder() {
+    assert_eq!(
+        log_path(Some("/s".into()), Some("/home/e".into())),
+        Some(PathBuf::from("/s/zenith/zenithd.log"))
+    );
+    assert_eq!(
+        log_path(None, Some("/home/e".into())),
+        Some(PathBuf::from("/home/e/.local/state/zenith/zenithd.log"))
+    );
+    assert_eq!(
+        log_path(Some("relative".into()), Some("/h".into())),
+        Some(PathBuf::from("/h/.local/state/zenith/zenithd.log"))
+    );
+    assert_eq!(log_path(None, None), None);
+}
+
+#[test]
+fn only_web_links_leave_for_the_browser() {
+    for ok in [
+        "https://example.org/a?b=c",
+        "http://127.0.0.1:8453/",
+        "HTTPS://X.org",
+        "http://x",
+    ] {
+        assert!(may_open_outside(ok), "{ok}");
+    }
+    for bad in [
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "steam://run/1",
+        "--help",
+        "https://",
+        "https:///etc/passwd",
+        "http:////",
+        "https://-x",
+        "https://a.org/ --x",
+        "https://a.org/\n",
+        "",
+    ] {
+        assert!(!may_open_outside(bad), "{bad:?}");
+    }
+}
+
+#[test]
+fn the_trouble_page_escapes_what_it_shows() {
+    let page = trouble_page("Port <b>1</b> & \"x\" in /home/<e>/zenithd.log");
+    assert!(page.contains("Port &lt;b&gt;1&lt;/b&gt; &amp; &quot;x&quot;"));
+    assert!(page.contains("/home/&lt;e&gt;/zenithd.log"));
+    assert!(!page.contains("<b>"));
+    assert!(page.contains("Zenith could not open"));
+}
+
+#[test]
+fn two_windows_at_once_share_one_zenithd() {
+    let dir = TempDir::new("race");
+    // A stand-in zenithd that, like the real one, fails when the port is taken and gives
+    // its process id on /api/health.
+    let fake = script(
+        &dir,
+        "#!/usr/bin/env python3\n\
+         import os, socket, sys, time\n\
+         s = socket.socket()\n\
+         try:\n    s.bind(('127.0.0.1', int(os.environ['ZENITH_PORT'])))\n\
+         except OSError as e:\n    print('zenithd: port taken:', e, file=sys.stderr); sys.exit(1)\n\
+         s.listen(); s.settimeout(6)\n\
+         body = '{\"name\":\"zenithd\",\"pid\":%d}' % os.getpid()\n\
+         try:\n    while True:\n        c, _ = s.accept(); c.recv(1024)\n\
+         \x20       c.sendall(('HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\n'\n\
+         \x20                  'Content-Length: %d\\r\\n\\r\\n%s' % (len(body), body)).encode()); c.close()\n\
+         except OSError:\n    pass\n",
+    );
+    let port = free_port();
+    let log = dir.0.join("zenithd.log");
+    let a = {
+        let (fake, log) = (fake.clone(), log.clone());
+        thread::spawn(move || ensure(port, &fake, Some(&log), Duration::from_secs(5)))
+    };
+    let b = ensure(port, &fake, Some(&log), Duration::from_secs(5));
+    let a = a.join().unwrap();
+    let started: Vec<u32> = [&a, &b]
+        .iter()
+        .filter_map(|r| match r {
+            Ok(Ready::Started(pid)) => Some(*pid),
+            _ => None,
+        })
+        .collect();
+    assert!(a.is_ok() && b.is_ok(), "{a:?} {b:?}");
+    assert!(
+        started.len() <= 1,
+        "both said they started zenithd: {a:?} {b:?}"
+    );
+    // Exactly one zenithd answers, and it is the one a window said it started (if any).
+    match probe(port, Duration::from_millis(500)) {
+        Answer::Zenithd(Health { pid: Some(pid) }) => {
+            if let Some(s) = started.first() {
+                assert_eq!(*s, pid);
+            }
+            let _ = Command::new("kill").arg(pid.to_string()).status();
+        }
+        other => panic!("no zenithd answers: {other:?}"),
+    }
+}

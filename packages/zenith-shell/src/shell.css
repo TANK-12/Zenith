@@ -42,7 +42,7 @@
 
 .zs-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 9rem));
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: var(--z-space-3);
 }
 
@@ -52,8 +52,7 @@
   gap: var(--z-space-3);
   min-height: 4rem;
   padding: var(--z-space-3);
-  border: 1px solid
-    color-mix(in oklab, var(--z-border-strong) 70%, var(--z-surface-2));
+  border: 1px solid var(--z-border);
   border-radius: var(--z-radius-m);
   background: var(--z-surface-2);
   color: var(--z-ink);
@@ -111,15 +110,61 @@
   gap: var(--z-space-4);
 }
 
+/* The one filter field: an 18px search icon inside the box, in ink-2. */
 .zs-filter {
+  position: relative;
+  display: block;
   width: min(22rem, 100%);
 }
 
+.zs-filter > .z-icon {
+  position: absolute;
+  inset-inline-start: var(--z-space-3);
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--z-ink-2);
+  pointer-events: none;
+}
+
+.zs-filter > .z-input {
+  width: 100%;
+  padding-inline-start: calc(var(--z-space-3) + 18px + var(--z-space-2));
+}
+
+.zs-track-filter {
+  margin-bottom: var(--z-space-3);
+}
+
+/* The one link style (All N running, Change folders, Open Recovery): quiet ink, underlined,
+   a 24px target, the same for a link and a button. */
 .zs-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--z-ink);
+  font: inherit;
   font-size: var(--z-text-s);
   text-decoration: underline;
+  text-decoration-color: var(--z-ink-2);
   text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.zs-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.zs-link:focus-visible {
+  outline: 3px solid var(--z-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.zs-section > .zs-link {
+  margin-top: var(--z-space-2);
 }
 
 .zs-fields {
@@ -178,7 +223,7 @@
   gap: var(--z-space-2);
 }
 
-/* Apps: Forge's apps, a letter tile in each app's own colour, the action at the row's end. */
+/* Apps: Forge's apps, a neutral letter tile, the action at the row's end. */
 .zs-app-row {
   display: grid;
   grid-template-columns: 2rem 1fr auto;
@@ -204,49 +249,43 @@
 }
 
 .zs-app-tile {
-  --zs-app-accent: var(--z-accent);
   display: grid;
   place-items: center;
   width: 2rem;
   height: 2rem;
-  border: 1.5px solid var(--zs-app-accent);
+  border: 1px solid var(--z-border);
   border-radius: var(--z-radius-s);
   background: var(--z-surface-2);
-  color: var(--z-ink);
+  color: var(--z-ink-2);
   font-weight: var(--z-weight-strong);
-}
-
-#apps-all .zs-list,
-#apps-running .zs-list,
-#home-apps .zs-list {
-  max-width: 40rem;
 }
 
 .zs-forge-state {
   margin: 0;
 }
 
-/* An app's pane: its tabs and a way back, then its page filling the rest of the pane. */
-.zs-app {
+/* An app's pane: its page from edge to edge under the strip, which holds its actions. */
+.z-pane-body:has(.zs-app) {
   display: grid;
-  grid-template-rows: auto 1fr;
-  gap: var(--z-space-3);
-  height: calc(100dvh - var(--z-header) - var(--z-strip) - 4rem);
-  min-height: 20rem;
+  padding: 0;
+  overflow: hidden;
 }
 
-.zs-app-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--z-space-4);
+.zs-page:has(> .zs-app) {
+  display: grid;
+  max-width: none;
+  padding: 0;
+}
+
+.zs-app {
+  display: grid;
+  min-height: 20rem;
 }
 
 .zs-frame-box {
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--z-border);
-  border-radius: var(--z-radius-m);
+  border-radius: inherit;
   background: var(--z-surface);
 }
 
@@ -261,11 +300,6 @@
 
 .zs-frame-box:is([data-frame="painted"], [data-frame="shown"]) .zs-frame {
   opacity: 1;
-}
-
-/* An app's page takes the pane's whole width. */
-.zs-page:has(> .zs-app) {
-  max-width: none;
 }
 
 /* Two sections side by side from the top (Music), unlike Home's full-width first row. */
@@ -288,9 +322,12 @@
   gap: var(--z-space-3);
 }
 
+/* A passive notice, so a quiet card: surface-2 and the plain border. */
 .zs-gate {
   margin-top: var(--z-space-4);
-  border-color: var(--z-border-strong);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface-2);
 }
 
 .zs-track {
@@ -326,5 +363,5 @@
 }
 
 #music-tracks .zs-list {
-  max-width: 48rem;
+  max-width: 35rem;
 }

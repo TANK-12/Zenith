@@ -703,7 +703,7 @@ z-header[data-fit="icons"] .z-header-tools .z-change .z-icon {
 }
 
 .z-btn-secondary {
-  border-color: var(--z-border);
+  border-color: var(--z-border-strong);
   background: var(--z-surface);
   box-shadow: var(--z-shadow-1);
 }
@@ -1199,28 +1199,43 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   background: var(--z-surface-2);
 }
 
-/* A segmented control with more choices than one row holds: an even grid of three a row,
-   each choice drawn as its own pill so the unchosen ones still read as buttons. */
+/* A segmented control with more choices than one row holds (Style): no track, each choice
+   its own 32px pill sized to its words, 8px apart, wrapping, so no row ends in an empty
+   cell; the unchosen ones keep a border so they still read as buttons. */
 .z-seg.z-seg-wrap {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 8px;
   height: auto;
-  padding: 4px;
+  padding: 0;
+  background: none;
+}
+
+.z-seg.z-seg-wrap > .z-seg-item {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 var(--z-space-3);
 }
 
 .z-seg.z-seg-wrap > .z-seg-item:not([aria-checked="true"]) {
-  height: 32px;
-  box-shadow: inset 0 0 0 1px var(--z-border);
+  box-shadow: inset 0 0 0 1px var(--z-border-strong);
 }
 
-/* A labelled action in a pane strip: quiet, 28px, its icon beside the words. */
+/* A labelled action in a pane strip: 28px with a resting border so it reads as a button,
+   its icon beside the words, then any detail (what it acts on) in ink-2 at 400. */
 .z-strip-text {
   margin-inline: 0;
   height: 28px;
   gap: var(--z-space-1);
-  padding: 0 var(--z-space-2);
+  padding: 0 10px;
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-s);
   font-size: var(--z-text-s);
+  font-weight: 500;
+}
+
+.z-strip-detail {
+  color: var(--z-ink-2);
+  font-weight: 400;
 }
 
 .z-strip-actions [aria-disabled="true"] {

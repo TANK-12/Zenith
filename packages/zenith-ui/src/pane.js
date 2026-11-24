@@ -173,17 +173,20 @@ export class ZPane extends HTMLElement {
           .join("") +
         `</div>`;
     }
-    // An action with text: true shows its words beside the icon; disabled ones stay in
-    // place, marked aria-disabled, so the strip does not jump.
+    // An action with text: true shows its words beside the icon, then its detail (what it
+    // acts on) in ink-2; disabled ones stay in place, marked aria-disabled, so the strip
+    // does not jump.
     const actions = this.actions
       .map((a) => {
         const off = a.disabled ? ' aria-disabled="true"' : "";
         return a.text
           ? `<button type="button" class="z-btn z-btn-quiet z-strip-text" data-action="${
             esc(a.id)
-          }"${off}>${icon(a.icon, { size: 16 })}<span>${
-            esc(a.label)
-          }</span></button>`
+          }"${off}>${icon(a.icon, { size: 16 })}<span>${esc(a.label)}</span>${
+            a.detail
+              ? `<span class="z-strip-detail">· ${esc(a.detail)}</span>`
+              : ""
+          }</button>`
           : `<button type="button" class="z-icon-btn" data-action="${
             esc(a.id)
           }" aria-label="${esc(a.label)}" data-tip="${esc(a.label)}"${off}>${

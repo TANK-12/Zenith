@@ -47,6 +47,27 @@
       ]
     },
     {
+      "id": "zenith-host",
+      "path": "crates/zenith-host",
+      "kind": "crate",
+      "area": "crates",
+      "manifest": "Cargo.toml",
+      "name": "zenith-host",
+      "summary": "Zenith's window: a thin wry window that opens zenithd's address and starts zenithd if nothing answers",
+      "entry": [
+        "src/main.rs",
+        "src/lib.rs"
+      ],
+      "tests": [
+        "cargo",
+        "test",
+        "-q"
+      ],
+      "uses": [],
+      "readme": "crates/zenith-host/README.md",
+      "used_by": []
+    },
+    {
       "id": "zenithd",
       "path": "crates/zenithd",
       "kind": "crate",
@@ -264,6 +285,10 @@
     {
       "path": "docs/reviews/2026-11-25-shell-neon-review-2.md",
       "title": "Shell face review by Gemini Neon, round 2 (slice 3)"
+    },
+    {
+      "path": "docs/reviews/2026-11-25-shell-neon-review-3.md",
+      "title": "Shell face review by Gemini Neon, round 3"
     }
   ],
   "plans": [

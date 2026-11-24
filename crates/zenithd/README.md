@@ -43,6 +43,8 @@ zenith-core. Phase 1, slices 1 and 3 (tasks 1394, 1435).
 - `src/settings.rs`, `src/records.rs`, `src/search.rs`, `src/recovery.rs`,
   `src/music.rs`, `src/forge.rs`, `src/import.rs`.
 - `src/tests.rs`: a real server on a free port, driven over TCP.
+- `tests/sweep.rs`: the kill-and-corrupt sweep on the built program (SIGKILL mid-change,
+  every home file damaged); `-- --ignored --nocapture` measures the budgets.
 
 ## Tests & checks
 - `cargo test -q` here: unit tests per module and end-to-end tests (guard,

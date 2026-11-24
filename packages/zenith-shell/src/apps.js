@@ -2,9 +2,11 @@
 // opens here in a sandboxed frame that speaks Forge's frame contract; a stopped one is only
 // ever started by Forge itself (Start in Forge), so there is one launcher, Forge's.
 
+import { filterBox } from "./filter.js";
 import {
   appMatches,
   appOrigin,
+  BAR,
   forgeTheme,
   frameMessage,
   sortApps,
@@ -39,11 +41,36 @@ const WORDS = {
   unknown: "Forge has not said",
 };
 
-/** A letter tile in the app's own colour (Forge's emoji icons stay in Forge). */
+// The Apps place's groups, each with the states it holds; the last (no states) holds every
+// other state, so an app in a state Zenith does not know yet still shows. A row names its
+// state only when its group does not already say it.
+const GROUPS = [
+  { id: "apps-running", heading: "Running", states: ["running"] },
+  {
+    id: "apps-asleep",
+    heading: "Asleep in Forge",
+    states: ["asleep"],
+    help: "Forge put these to sleep to save memory. Open wakes one.",
+  },
+  {
+    id: "apps-all",
+    heading: "Not running",
+    states: null,
+    said: ["stopped"],
+  },
+];
+
+/** Whether an app belongs in a group. */
+function inGroup(group, app) {
+  return group.states
+    ? group.states.includes(app.state)
+    : !GROUPS.some((g) => g.states?.includes(app.state));
+}
+
+/** A neutral letter tile (Forge's emoji icons and colours stay in Forge). */
 function tile(app) {
   const t = el("span", "zs-app-tile", (app.label || app.name).slice(0, 1));
   t.setAttribute("aria-hidden", "true");
-  if (app.accent) t.style.setProperty("--zs-app-accent", app.accent);
   return t;
 }
 
@@ -59,14 +86,18 @@ export async function startInForge(app, ctx) {
   }
 }
 
-function row(app, ctx) {
+/** One app's row; `said` lists the states its group's heading already names. */
+function row(app, ctx, said = ["running"]) {
   const li = el("li", "zs-row zs-app-row");
   li.dataset.app = app.name;
   li.dataset.state = app.state;
   const text = el("span", "zs-row-main");
+  const state = said.includes(app.state)
+    ? ""
+    : `${WORDS[app.state] ?? app.state} · `;
   text.append(
     el("span", "zs-row-text", app.label),
-    el("span", "z-meta", `${WORDS[app.state] ?? app.state} · ${app.tagline}`),
+    el("span", "z-meta", `${state}${app.tagline}`),
   );
   li.append(tile(app), text);
   if (app.state === "running" || app.state === "asleep") {
@@ -89,28 +120,25 @@ function row(app, ctx) {
   return li;
 }
 
-/** The Apps place: every Forge app, running ones first, with a filter. */
+/** The Apps place: every Forge app in three groups (running, asleep, not running). */
 export async function apps(page, ctx) {
   const bar = el("div", "zs-toolbar");
-  const filter = el("input", "z-input zs-filter");
-  filter.type = "search";
-  filter.placeholder = "Filter apps";
-  filter.setAttribute("aria-label", "Filter apps");
+  const { box, input: filter } = filterBox("Filter apps", () => draw());
   const forge = el("p", "z-help zs-forge-state");
-  bar.append(filter, forge);
-  const running = el("section", "zs-section");
-  running.id = "apps-running";
-  running.append(el("h2", "zs-heading", "Running"));
-  const rest = el("section", "zs-section");
-  rest.id = "apps-all";
-  rest.append(el("h2", "zs-heading", "Every app"));
-  const runList = el("ul", "zs-list");
-  const restList = el("ul", "zs-list");
-  running.append(runList);
-  rest.append(restList);
+  bar.append(box, forge);
+  const groups = GROUPS.map((g) => {
+    const section = el("section", "zs-section");
+    section.id = g.id;
+    section.append(el("h2", "zs-heading", g.heading));
+    if (g.help) section.append(el("p", "z-help", g.help));
+    const list = el("ul", "zs-list");
+    section.append(list);
+    return { ...g, section, list };
+  });
   const none = el("p", "z-help zs-none");
   none.hidden = true;
-  page.replaceChildren(bar, none, running, rest);
+  page.replaceChildren(bar, none, ...groups.map((g) => g.section));
+  let draw = () => {};
   let answer;
   try {
     answer = await ctx.core.get("/api/forge/apps");
@@ -122,25 +150,27 @@ export async function apps(page, ctx) {
     return;
   }
   if (!ctx.live()) return;
+  const up = answer.apps.filter((a) => a.state === "running").length;
+  const counts = `${answer.apps.length} apps · ${up} running`;
   forge.textContent = answer.forge !== "not open"
-    ? `Forge is open: ${answer.apps.length} apps.`
-    : `Forge is not open, so stopped apps cannot start. ${answer.apps.length} apps.`;
+    ? counts
+    : `${counts} · Forge is not open, so stopped apps cannot start`;
   const list = sortApps(answer.apps);
-  const draw = () => {
+  draw = () => {
     const q = filter.value;
     const shown = list.filter((a) => appMatches(a, q));
-    const up = shown.filter((a) =>
-      a.state === "running" || a.state === "asleep"
-    );
-    const down = shown.filter((a) => !up.includes(a));
-    runList.replaceChildren(...up.map((a) => row(a, ctx)));
-    restList.replaceChildren(...down.map((a) => row(a, ctx)));
-    running.hidden = !up.length;
-    rest.hidden = !down.length;
+    for (const g of groups) {
+      const mine = shown.filter((a) => inGroup(g, a));
+      g.list.replaceChildren(
+        ...mine.map((a) => row(a, ctx, g.said ?? g.states)),
+      );
+      g.section.hidden = !mine.length;
+    }
     none.hidden = shown.length > 0;
-    none.textContent = `No apps match "${q.trim()}".`;
+    none.textContent = list.length
+      ? `No apps match "${q.trim()}".`
+      : "Forge lists no apps.";
   };
-  filter.addEventListener("input", draw);
   draw();
 }
 
@@ -159,11 +189,7 @@ export async function runningOn(section, ctx) {
     list.append(...up.slice(0, 6).map((a) => row(a, ctx)));
     section.append(list);
     if (up.length > 6) {
-      const more = el(
-        "button",
-        "z-btn z-btn-quiet",
-        `All ${up.length} running`,
-      );
+      const more = el("button", "zs-link", `All ${up.length} running`);
       more.type = "button";
       more.addEventListener("click", () => ctx.go("apps"));
       section.append(more);
@@ -174,6 +200,26 @@ export async function runningOn(section, ctx) {
 }
 
 let framed = null;
+
+/**
+ * Load the framed app's start page again. The address goes without its #tab, so this is
+ * always a whole new load, never a jump inside the page that fires no load event; a page
+ * that still has not loaded after 4 s is shown as it is.
+ */
+export function reloadApp() {
+  if (!framed) return;
+  const { frame, box } = framed;
+  box.dataset.frame = "loading";
+  frame.setAttribute("src", String(frame.getAttribute("src")).split("#")[0]);
+  setTimeout(() => {
+    if (box.dataset.frame === "loading") box.dataset.frame = "shown";
+  }, 4000);
+}
+
+/** The framed app in the browser, outside Zenith. */
+export function openOutside() {
+  if (framed) globalThis.open(framed.app.url, "_blank", "noopener");
+}
 
 /** Messages from the framed app: only its own window at its own origin is heard. */
 export function listen(ctx) {
@@ -186,6 +232,7 @@ export function listen(ctx) {
         framed.box.dataset.frame = "ready";
       }
       sendTheme();
+      framed.frame.contentWindow?.postMessage(BAR, framed.origin);
     } else if (what === "painted") {
       framed.box.dataset.frame = "painted";
     } else if (what === "close") {
@@ -206,8 +253,9 @@ export function sendTheme() {
 }
 
 /**
- * An app in the pane: a way back, then its page in a sandboxed frame. Forge apps draw their
- * own tabs in their page, so Zenith does not draw them a second time.
+ * An app in the pane: its page in a sandboxed frame from edge to edge; All apps, Reload and
+ * Open in browser sit in the pane's strip (app.js). Forge apps draw their own tabs and
+ * actions in their page, so Zenith does not draw them a second time.
  */
 export function appPane(page, ctx, app) {
   const origin = appOrigin(app.url);
@@ -216,12 +264,7 @@ export function appPane(page, ctx, app) {
     return;
   }
   const wrap = el("div", "zs-app");
-  const bar = el("div", "zs-app-bar");
   const frame = el("iframe", "zs-frame");
-  const back = el("button", "z-btn z-btn-quiet", "All apps");
-  back.type = "button";
-  back.addEventListener("click", () => ctx.go("apps"));
-  bar.append(back);
   const box = el("div", "zs-frame-box");
   box.dataset.frame = "loading";
   frame.title = app.label;
@@ -236,7 +279,7 @@ export function appPane(page, ctx, app) {
     }, 800);
   });
   box.append(frame);
-  wrap.append(bar, box);
+  wrap.append(box);
   page.replaceChildren(wrap);
   framed = { frame, box, origin, app };
 }

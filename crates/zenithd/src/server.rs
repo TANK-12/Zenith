@@ -270,6 +270,8 @@ fn route(shared: &Shared, req: &Request) -> Response {
                 &json::obj([
                     ("name", Value::from(crate::NAME)),
                     ("version", Value::from(env!("CARGO_PKG_VERSION"))),
+                    // The window asks so it can tell the zenithd it started from another.
+                    ("pid", Value::from(u64::from(std::process::id()))),
                     (
                         "store",
                         Value::from(if core.store_error.is_none() {

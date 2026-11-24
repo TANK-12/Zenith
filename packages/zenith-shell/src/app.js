@@ -145,14 +145,24 @@ function context() {
   };
 }
 
-function strip(p) {
-  pane.dataset.gear = p.id === "settings" ? "off" : "on";
+// A Forge app's actions, in the strip so its page fills the pane from edge to edge.
+const APP_ACTIONS = [
+  { id: "apps", icon: "back", label: "All apps", text: true },
+  { id: "reload", icon: "retry", label: "Reload", text: true },
+  { id: "browser", icon: "external", label: "Open in browser", text: true },
+];
+
+function strip(p, app = null) {
+  pane.dataset.gear = p.id === "settings" || app ? "off" : "on";
   const undo = settingsUndo;
-  pane.dataset.actions = p.id === "settings"
+  pane.dataset.actions = app
+    ? JSON.stringify(APP_ACTIONS)
+    : p.id === "settings"
     ? JSON.stringify([{
       id: "undo",
       icon: "undo",
-      label: undo && undo.length <= 48 ? `Undo · ${undo}` : "Undo last change",
+      label: undo && undo.length <= 48 ? "Undo" : "Undo last change",
+      detail: undo && undo.length <= 48 ? undo : "",
       text: true,
       disabled: !undo,
     }])
@@ -171,7 +181,7 @@ async function show(id, app = null) {
   pane.dataset.title = app ? app.label : p.label;
   pane.dataset.place = p.id;
   pane.dataset.module = `shell.${p.id}`;
-  strip(p);
+  strip(p, app);
   appsPlace.leaveApp();
   const draw = BUILT[p.id];
   const ctx = { ...context(), live: () => turn === shown };
@@ -230,7 +240,9 @@ let settingsUndo = null;
 /** What undo would take back, for the strip's labelled Undo. */
 function noteUndo(answer) {
   settingsUndo = answer?.undo?.what ?? null;
-  if (current === "settings") strip(PLACES.find((x) => x.id === "settings"));
+  if (current === "settings" && !pane.dataset.app) {
+    strip(PLACES.find((x) => x.id === "settings"));
+  }
 }
 
 function wire() {
@@ -275,7 +287,11 @@ function wire() {
     }
   });
   shell.addEventListener("z-pane-action", (e) => {
-    if (e.detail.action === "undo") step(false);
+    const action = e.detail.action;
+    if (action === "undo") step(false);
+    else if (action === "apps") go("apps");
+    else if (action === "reload") appsPlace.reloadApp();
+    else if (action === "browser") appsPlace.openOutside();
   });
   shell.addEventListener("z-ask", async (e) => {
     const r = e.detail.result;

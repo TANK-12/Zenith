@@ -56,12 +56,16 @@ export function forgeTheme(read) {
     if (h) surfaces[key] = h;
   }
   const accent = hexOf(read("--z-accent"));
+  const onAccent = hexOf(read("--z-accent-ink"));
   const light = surfaces.bg ? lightness(surfaces.bg) > 0.5 : false;
   return {
     theme_mode: light ? "light" : "dark",
     surfaces,
     accent,
     accent_2: accent,
+    // Forge's chrome keeps an app's own accent unless the theme asks it to take this one.
+    unify_accent: Boolean(accent),
+    ...(onAccent ? { on_accent: onAccent } : {}),
     glass: 1,
     text_scale: 1,
     app_text: "original",
@@ -80,6 +84,13 @@ export function frameMessage(event, frameWindow, appOrigin) {
   const what = event.data?.forge;
   return ["ready", "painted", "close", "chrome"].includes(what) ? what : null;
 }
+
+/**
+ * Forge's "bar" message: the host's bar is up, so the app hides its own Full screen and Close
+ * app (Zenith's strip has All apps) and may fold its tab row into its header, as in Forge's
+ * hub. Unlike a framed name it hides none of the app's tabs or actions.
+ */
+export const BAR = Object.freeze({ forge: "bar", shown: true, peek: false });
 
 /** An app's page address with a tab's hash (Forge tab ids are hashes). */
 export function withTab(url, tab) {

@@ -3,7 +3,12 @@
 // rule here, pausing the moment sound is turned down.
 
 import { icon } from "../../zenith-ui/src/index.js";
+import { filterBox } from "./filter.js";
 import { nextIndex } from "./logic/frame.js";
+import { trackMatches, trackTitle, trackWhere } from "./logic/music.js";
+
+// A list of this many tracks or more gets a filter above it.
+const FILTER_FROM = 13;
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -102,7 +107,9 @@ export async function music(page, ctx) {
   controls.append(playBtn, nextBtn);
   now.append(line, controls);
 
+  // While music cannot play, the notice takes the buttons' place.
   if (!answer.plays) {
+    controls.hidden = true;
     const gate = el("div", "zs-alert zs-gate");
     gate.append(
       el(
@@ -126,8 +133,10 @@ export async function music(page, ctx) {
   const draw = () => {
     const t = player.current;
     line.textContent = t
-      ? `${t.title} · ${t.folder}`
-      : "Nothing yet. Pick a track below.";
+      ? `${trackTitle(t.title)} · ${trackWhere(t)}`
+      : answer.plays
+      ? "Nothing yet. Pick a track below."
+      : "Nothing plays yet.";
     playBtn.innerHTML = player.playing
       ? `${icon("pause", { size: 16 })}<span>Pause</span>`
       : `${icon("play", { size: 16 })}<span>Play</span>`;
@@ -158,14 +167,30 @@ export async function music(page, ctx) {
     );
     fl.append(li);
   }
-  const change = el("button", "z-btn z-btn-quiet", "Change folders");
+  const change = el("button", "zs-link", "Change folders");
   change.type = "button";
   change.addEventListener("click", () => ctx.showSetting("music.folders"));
   folders.append(fl, change);
 
   const tracks = el("section", "zs-section");
   tracks.id = "music-tracks";
-  tracks.append(el("h2", "zs-heading", `Tracks (${answer.tracks.length})`));
+  tracks.append(el("h2", "zs-heading", "Tracks"));
+  const missing = el("p", "z-help zs-none");
+  missing.hidden = true;
+  if (answer.tracks.length >= FILTER_FROM) {
+    const { box, input } = filterBox("Filter tracks", () => {
+      let shown = 0;
+      for (const li of tl.children) {
+        const t = answer.tracks.find((x) => x.id === li.dataset.track);
+        li.hidden = !trackMatches(t, input.value);
+        if (!li.hidden) shown += 1;
+      }
+      missing.hidden = shown > 0;
+      missing.textContent = `No tracks match "${input.value.trim()}".`;
+    });
+    box.classList.add("zs-track-filter");
+    tracks.append(box, missing);
+  }
   if (!answer.tracks.length) {
     tracks.append(
       el("p", "z-help", "No sound files in these folders yet."),
@@ -174,13 +199,14 @@ export async function music(page, ctx) {
   const tl = el("ul", "zs-list zs-track-list");
   for (const t of answer.tracks) {
     const li = el("li");
+    li.dataset.track = t.id;
     const b = el("button", "zs-track");
     b.type = "button";
     b.dataset.track = t.id;
     b.disabled = !answer.plays;
     b.append(
-      el("span", "zs-row-text", t.title),
-      el("span", "z-meta", t.rel),
+      el("span", "zs-row-text", trackTitle(t.title)),
+      el("span", "z-meta", trackWhere(t)),
     );
     b.addEventListener("click", () => player.play(t.id));
     li.append(b);

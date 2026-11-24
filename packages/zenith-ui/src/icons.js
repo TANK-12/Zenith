@@ -92,6 +92,9 @@ export const ICONS = {
     '<path d="M8.6 7.05A5.9 5.9 0 0 1 17.6 11a3.75 3.75 0 0 1 1.9 6.3M16 18.75H7.25a4.5 4.5 0 0 1-1.6-8.7"/>' +
     '<path d="m3.75 3.75 16.5 16.5"/>',
   plus: '<path d="M12 5.25v13.5M5.25 12h13.5"/>',
+  // Open outside Zenith: an arrow leaving a box.
+  external: '<path d="M13.75 4.75h5.5v5.5"/><path d="m19.25 4.75-8 8"/>' +
+    '<path d="M17.25 13.5v4.25a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-9.5a1.5 1.5 0 0 1 1.5-1.5h4.25"/>',
 };
 
 /** Status glyphs on the 16-unit grid (DESIGN.md section 3). */

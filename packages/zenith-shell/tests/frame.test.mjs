@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   appMatches,
   appOrigin,
+  BAR,
   forgeTheme,
   frameMessage,
   hexOf,
@@ -42,16 +43,25 @@ test("the theme sent to a Forge app comes from Zenith's tokens", () => {
     "--z-warn": "#d29922",
     "--z-danger": "#f85149",
     "--z-accent": "#58a6ff",
+    "--z-accent-ink": "#0d1117",
   };
   const t = forgeTheme((name) => dark[name] ?? "");
   assert.equal(t.theme_mode, "dark");
   assert.equal(t.surfaces.bg, "#0d1117");
   assert.equal(t.surfaces.text, "#e6edf3");
   assert.equal(t.accent, "#58a6ff");
+  assert.equal(
+    t.unify_accent,
+    true,
+    "Forge keeps an app's own accent otherwise",
+  );
+  assert.equal(t.on_accent, "#0d1117");
   assert.deepEqual(Object.keys(t.surfaces), Object.keys(SURFACES));
   const light = forgeTheme((name) => (name === "--z-bg" ? "#fbfeff" : ""));
   assert.equal(light.theme_mode, "light");
   assert.deepEqual(light.surfaces, { bg: "#fbfeff" });
+  assert.equal(light.unify_accent, false);
+  assert.equal("on_accent" in light, false);
 });
 
 test("only the framed app's own window at its own origin is heard", () => {
@@ -142,4 +152,10 @@ test("search results for apps and tracks, list values compared by item", () => {
   assert.equal(nextIndex(2, 3), 0);
   assert.equal(nextIndex(-1, 3), 0);
   assert.equal(nextIndex(0, 0), -1);
+});
+
+test("the bar message hides only the app's own Full screen and Close app", () => {
+  // forge_chrome.js toggles forge-hub-bar on shown === true and forge-hub-peek on peek.
+  assert.deepEqual({ ...BAR }, { forge: "bar", shown: true, peek: false });
+  assert.equal(Object.isFrozen(BAR), true);
 });
