@@ -220,13 +220,29 @@ them (pair mode) and reviewed the code; Gemini Carbon reviewed the shots; Opus b
   the plain layout alike; header fit, not this work).
 - Waiting on Emerson: which arrangement he likes (asked on WhatsApp with the shots).
 
+## Phase 1, slice 6: the scored design panel (task 1435, 2026-11-25)
+Gemini Neon, Opus, Sonnet and Haiku scored the shell on twelve headless pictures (light,
+dark, 768px), served from a clean checkout. Round 1: mean 7.84
+(`docs/reviews/2026-11-25-shell-panel-round-1.md`). Built from it: app, track and settings
+lists in two columns on wide panes; Undo only in the header's quiet line (the Settings
+strip's boxed Undo is gone; Ctrl+Z and the quiet line's Undo remain); Style and
+Arrangement on the shared segmented track; quiet Open buttons and strip pills with 12px
+end padding; links in the accent; Quick places without borders; Music rows on the reading
+axis. Round 2: mean 8.29 (Neon 8.84, Opus 8.29, Sonnet 8.21, Haiku 7.8), no critic under
+7.5, no open high issue, not passed (bar 8.5); the open items are in
+`docs/reviews/2026-11-25-shell-panel-round-2.md`. Verified: `bin/zenith-dev check --tests`
+"check: 0 problems (24 fine, 0 skipped)" after these changes (zenith-ui 98, zenith-shell
+19). Note for shots: a framed app fades in once painted, so `shot.mjs --budget 12000` for
+app panes, or a picture can catch it mid-fade (it did in round 2).
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed); the seed direction in
 `docs/CREED.md` (candidate); the business picks in `docs/STATUS.json` waiting_on.
 
 ## Next steps
-1. Slice 6: the scored design panel on the shell screens (Gemini Neon, Opus, Sonnet,
-   Haiku), bar 8.5, no critic under 7.5; then a fresh drift critic on the docs.
+1. A design pass on the panel's open items (wide panes, Settings columns, one grid,
+   spacing), then a fresh panel (the two rounds of slice 6 are used); a fresh drift
+   critic on the docs.
 2. Open from the critics: Forge's "unsaved?" ask before a pane closes an app; ranges with
    several parts get 416; music and Forge reading run under zenithd's one lock.
 3. zenith-host next: restart zenithd if it stops while the window is open, a desktop

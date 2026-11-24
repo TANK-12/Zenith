@@ -72,6 +72,8 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Forge frame contract in a Zenith pane: five real apps](docs/reviews/2026-11-25-frame-contract-check.md)
 - [Shell face review by Gemini Neon, round 2 (slice 3)](docs/reviews/2026-11-25-shell-neon-review-2.md)
 - [Shell face review by Gemini Neon, round 3](docs/reviews/2026-11-25-shell-neon-review-3.md)
+- [Shell face: scored design panel, round 1 (slice 6)](docs/reviews/2026-11-25-shell-panel-round-1.md)
+- [Shell face: scored design panel, round 2 (slice 6, the last round allowed)](docs/reviews/2026-11-25-shell-panel-round-2.md)
 
 ### Plans
 

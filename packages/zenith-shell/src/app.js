@@ -68,7 +68,6 @@ function save({ id, before, after }) {
         changes: { [id]: after },
       });
       take(answer.values);
-      noteUndo(answer);
     } catch (err) {
       settings.set(id, before);
       say(
@@ -92,7 +91,6 @@ function step(redo) {
         redo ? "/api/settings/redo" : "/api/settings/undo",
       );
       take(answer.settings.values);
-      noteUndo(answer.settings);
       if (!answer.what) say(redo ? "Nothing to redo" : "Nothing to undo");
       else say(`${redo ? "Redone" : "Undone"}: ${answer.what}`);
     } catch (err) {
@@ -154,19 +152,7 @@ const APP_ACTIONS = [
 
 function strip(p, app = null) {
   pane.dataset.gear = p.id === "settings" || app ? "off" : "on";
-  const undo = settingsUndo;
-  pane.dataset.actions = app
-    ? JSON.stringify(APP_ACTIONS)
-    : p.id === "settings"
-    ? JSON.stringify([{
-      id: "undo",
-      icon: "undo",
-      label: undo && undo.length <= 48 ? "Undo" : "Undo last change",
-      detail: undo && undo.length <= 48 ? undo : "",
-      text: true,
-      disabled: !undo,
-    }])
-    : "[]";
+  pane.dataset.actions = app ? JSON.stringify(APP_ACTIONS) : "[]";
 }
 
 // Each show() takes a number; a place that finishes loading after the next show() began
@@ -233,16 +219,6 @@ function showSetting(id) {
   const f = page.querySelector(`[data-setting="${CSS.escape(id)}"]`);
   f?.scrollIntoView({ block: "center" });
   f?.querySelector("button, input, textarea")?.focus();
-}
-
-let settingsUndo = null;
-
-/** What undo would take back, for the strip's labelled Undo. */
-function noteUndo(answer) {
-  settingsUndo = answer?.undo?.what ?? null;
-  if (current === "settings" && !pane.dataset.app) {
-    strip(PLACES.find((x) => x.id === "settings"));
-  }
 }
 
 function wire() {
@@ -372,7 +348,6 @@ async function start() {
     place.unreachable(page, err.message, start);
     return;
   }
-  noteUndo(answer);
   const { values, refused } = acceptable(
     withValues(answer.values),
     (id, v) => new Settings({ [id]: v }),

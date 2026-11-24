@@ -99,9 +99,10 @@ function row(app, ctx, said = ["running"]) {
     el("span", "zs-row-text", app.label),
     el("span", "z-meta", `${state}${app.tagline}`),
   );
+  text.title = `${app.label}: ${app.tagline}`;
   li.append(tile(app), text);
   if (app.state === "running" || app.state === "asleep") {
-    const open = el("button", "z-btn z-btn-secondary", "Open");
+    const open = el("button", "z-btn z-btn-quiet", "Open");
     open.type = "button";
     open.setAttribute("aria-label", `Open ${app.label}`);
     open.addEventListener("click", () => ctx.openApp(app));

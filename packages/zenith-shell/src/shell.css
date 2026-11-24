@@ -52,7 +52,7 @@
   gap: var(--z-space-3);
   min-height: 4rem;
   padding: var(--z-space-3);
-  border: 1px solid var(--z-border);
+  border: 1px solid transparent;
   border-radius: var(--z-radius-m);
   background: var(--z-surface-2);
   color: var(--z-ink);
@@ -135,8 +135,8 @@
   margin-bottom: var(--z-space-3);
 }
 
-/* The one link style (All N running, Change folders, Open Recovery): quiet ink, underlined,
-   a 24px target, the same for a link and a button. */
+/* The one link style (All N running, Change folders, Open Recovery): the accent, as
+   DESIGN gives links, underlined, a 24px target, the same for a link and a button. */
 .zs-link {
   display: inline-flex;
   align-items: center;
@@ -144,11 +144,11 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--z-ink);
+  color: var(--z-accent);
   font: inherit;
   font-size: var(--z-text-s);
   text-decoration: underline;
-  text-decoration-color: var(--z-ink-2);
+  text-decoration-color: color-mix(in oklab, var(--z-accent) 55%, transparent);
   text-underline-offset: 3px;
   cursor: pointer;
 }
@@ -232,9 +232,29 @@
   padding-block: var(--z-space-1);
 }
 
-.zs-app-row + .zs-app-row,
-.zs-track-list > li + li {
-  border-top: 1px solid var(--z-border);
+/* App and track lists flow in columns of at least 26rem (two on a wide pane, one on a
+   narrow one), so rows carry no dividers: the tile and the spacing set them apart. */
+.zs-row.zs-app-row + .zs-row.zs-app-row {
+  border-top: 0;
+}
+
+#apps-all .zs-list,
+#apps-asleep .zs-list,
+#apps-running .zs-list,
+#music-tracks .zs-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr));
+  column-gap: var(--z-space-7);
+  row-gap: var(--z-space-1);
+  max-width: 64rem;
+}
+
+/* Settings groups: two columns on a wide pane, one on a narrow one. */
+.zs-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 30rem));
+  column-gap: var(--z-space-7);
+  align-items: start;
 }
 
 .zs-row-main {
@@ -330,9 +350,11 @@
   background: var(--z-surface-2);
 }
 
+/* The 8px hover pill reaches into the gutter, so the words sit on the 24px reading axis. */
 .zs-track {
   display: grid;
-  width: 100%;
+  width: calc(100% + 2 * var(--z-space-2));
+  margin-inline: calc(-1 * var(--z-space-2));
   min-height: 2.75rem;
   padding: var(--z-space-1) var(--z-space-2);
   border: 0;
@@ -360,8 +382,4 @@
 .zs-track:focus-visible {
   outline: 3px solid var(--z-focus);
   outline-offset: -3px;
-}
-
-#music-tracks .zs-list {
-  max-width: 35rem;
 }

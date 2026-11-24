@@ -792,7 +792,7 @@ z-pane[hidden] {
   height: calc(var(--z-strip) - 1px);
   display: flex;
   align-items: center;
-  padding: 0 var(--z-space-1) 0 var(--z-space-6);
+  padding: 0 var(--z-space-3) 0 var(--z-space-6);
   border-bottom: 1px solid var(--z-border);
 }
 
@@ -1199,35 +1199,26 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   background: var(--z-surface-2);
 }
 
-/* A segmented control with more choices than one row holds (Style): no track, each choice
-   its own 32px pill sized to its words, 8px apart, wrapping, so no row ends in an empty
-   cell; the unchosen ones keep a border so they still read as buttons. */
+/* A segmented control with more choices (Style, Arrangement): the same track and chosen
+   state as every other one, in a single row while each choice gets 5.5rem; narrower, the
+   choices wrap onto even rows of the same track. */
 .z-seg.z-seg-wrap {
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
   height: auto;
-  padding: 0;
-  background: none;
 }
 
 .z-seg.z-seg-wrap > .z-seg-item {
-  flex: 0 0 auto;
-  height: 32px;
-  padding: 0 var(--z-space-3);
+  height: 28px;
 }
 
-.z-seg.z-seg-wrap > .z-seg-item:not([aria-checked="true"]) {
-  box-shadow: inset 0 0 0 1px var(--z-border-strong);
-}
-
-/* A labelled action in a pane strip: 28px with a resting border so it reads as a button,
-   its icon beside the words, then any detail (what it acts on) in ink-2 at 400. */
+/* A labelled action in a pane strip: a quiet 28px pill (surface-2 on hover), its icon
+   beside the words, then any detail (what it acts on) in ink-2 at 400. */
 .z-strip-text {
   margin-inline: 0;
   height: 28px;
   gap: var(--z-space-1);
   padding: 0 10px;
-  border: 1px solid var(--z-border);
   border-radius: var(--z-radius-s);
   font-size: var(--z-text-s);
   font-weight: 500;

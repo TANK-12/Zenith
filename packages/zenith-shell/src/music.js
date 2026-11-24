@@ -136,7 +136,7 @@ export async function music(page, ctx) {
       ? `${trackTitle(t.title)} · ${trackWhere(t)}`
       : answer.plays
       ? "Nothing yet. Pick a track below."
-      : "Nothing plays yet.";
+      : "Nothing is playing.";
     playBtn.innerHTML = player.playing
       ? `${icon("pause", { size: 16 })}<span>Pause</span>`
       : `${icon("play", { size: 16 })}<span>Play</span>`;

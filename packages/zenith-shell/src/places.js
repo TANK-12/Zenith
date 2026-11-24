@@ -64,7 +64,7 @@ export async function home(page, ctx) {
         el(
           "p",
           "z-help",
-          "No wishes yet. Use Change this on any screen to say what you want reshaped.",
+          'No wishes yet. Use "Change this" (top right) on any screen to say what you want reshaped.',
         ),
       );
     }
@@ -92,12 +92,15 @@ export function settings(page, ctx) {
   none.hidden = true;
   page.replaceChildren(bar, none);
   const groups = [...new Set(SETTINGS.map((s) => s.group))];
+  // On a wide pane the groups sit in two columns, one below 61rem.
+  const columns = el("div", "zs-groups");
+  page.append(columns);
   const drawn = [];
   for (const g of groups) {
     const s = section(g, `settings-${g.toLowerCase().replace(/\W+/g, "-")}`);
     const box = el("div", "zs-fields");
     s.append(box);
-    page.append(s);
+    columns.append(s);
     for (const field of renderSettings(box, ctx.settings, { group: g })) {
       drawn.push({ section: s, field });
     }

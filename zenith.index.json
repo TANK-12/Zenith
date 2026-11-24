@@ -289,6 +289,14 @@
     {
       "path": "docs/reviews/2026-11-25-shell-neon-review-3.md",
       "title": "Shell face review by Gemini Neon, round 3"
+    },
+    {
+      "path": "docs/reviews/2026-11-25-shell-panel-round-1.md",
+      "title": "Shell face: scored design panel, round 1 (slice 6)"
+    },
+    {
+      "path": "docs/reviews/2026-11-25-shell-panel-round-2.md",
+      "title": "Shell face: scored design panel, round 2 (slice 6, the last round allowed)"
     }
   ],
   "plans": [
