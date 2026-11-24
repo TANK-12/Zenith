@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "zenith-core"
 version = "0.0.0"
+
+[[package]]
+name = "zenithd"
+version = "0.0.0"
+dependencies = [
+ "zenith-core",
+]

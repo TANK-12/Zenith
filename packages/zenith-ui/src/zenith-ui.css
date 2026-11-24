@@ -553,6 +553,17 @@ z-header {
   background: var(--z-accent-soft);
 }
 
+.z-option-group {
+  padding: var(--z-space-3) var(--z-space-3) var(--z-space-1);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-xs);
+  font-weight: var(--z-weight-strong);
+}
+
+.z-option-group:first-child {
+  padding-top: var(--z-space-1);
+}
+
 .z-option-empty {
   color: var(--z-ink-2);
   cursor: default;

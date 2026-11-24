@@ -42,6 +42,52 @@
       ],
       "uses": [],
       "readme": "crates/zenith-core/README.md",
+      "used_by": [
+        "zenithd"
+      ]
+    },
+    {
+      "id": "zenithd",
+      "path": "crates/zenithd",
+      "kind": "crate",
+      "area": "crates",
+      "manifest": "Cargo.toml",
+      "name": "zenithd",
+      "summary": "Zenith's core service: one local server for the faces, settings with one-move undo, wishes, search and the recovery page",
+      "entry": [
+        "src/main.rs",
+        "src/lib.rs"
+      ],
+      "tests": [
+        "cargo",
+        "test",
+        "-q"
+      ],
+      "uses": [
+        "zenith-core"
+      ],
+      "readme": "crates/zenithd/README.md",
+      "used_by": []
+    },
+    {
+      "id": "zenith-shell",
+      "path": "packages/zenith-shell",
+      "kind": "package",
+      "area": "packages",
+      "manifest": "package.json",
+      "name": "@zenith/zenith-shell",
+      "summary": "Zenith's shell face: places, ask and search, Change this and settings, all kept by zenithd",
+      "entry": [
+        "src/app.js"
+      ],
+      "tests": [
+        "node",
+        "--test"
+      ],
+      "uses": [
+        "zenith-ui"
+      ],
+      "readme": "packages/zenith-shell/README.md",
       "used_by": []
     },
     {
@@ -61,7 +107,9 @@
       ],
       "uses": [],
       "readme": "packages/zenith-ui/README.md",
-      "used_by": []
+      "used_by": [
+        "zenith-shell"
+      ]
     },
     {
       "id": "zenith-dev",
@@ -122,7 +170,7 @@
     {
       "id": "ADR-006",
       "title": "ADR-006: Rust core with web faces",
-      "status": "accepted for the Rust core (Emerson decided 2026-11-24 18:06); the window host part is proposed.",
+      "status": "accepted (Rust core: Emerson decided 2026-11-24 18:06; window host: wry, picked from the measurements in `docs/reviews/2026-11-24-window-host-bench.md`, task 1394).",
       "path": "docs/DECISIONS/ADR-006-rust-core-web-faces.md"
     },
     {
@@ -136,6 +184,12 @@
       "title": "ADR-008: Fresh copies, check and redo",
       "status": "proposed: waiting for Emerson to confirm this reading of his words.",
       "path": "docs/DECISIONS/ADR-008-fresh-copies-from-forge.md"
+    },
+    {
+      "id": "ADR-009",
+      "title": "ADR-009: One local core service with strict change rules",
+      "status": "accepted (task 1394, Phase 1; designed in and checked after the plan critic)",
+      "path": "docs/DECISIONS/ADR-009-local-core-service.md"
     }
   ],
   "docs": [
@@ -194,9 +248,17 @@
     {
       "path": "docs/reviews/2026-11-24-looks-round-1.md",
       "title": "Looks round 1: Zenith's own looks"
+    },
+    {
+      "path": "docs/reviews/2026-11-24-window-host-bench.md",
+      "title": "Window host bench: wry against Tauri 2"
     }
   ],
   "plans": [
+    {
+      "path": "docs/PLANS/2026-11-24-phase-1-plan.md",
+      "title": "Zenith Phase 1 plan: core and window"
+    },
     {
       "path": "docs/PLANS/2026-11-24-zenith-plan-a-refined-studio.md",
       "title": "Zenith plan A: Refined Studio"

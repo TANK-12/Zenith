@@ -594,19 +594,21 @@ fn rollback_keeps_the_data_it_replaces_and_roll_forward_undoes_it() {
 
 #[test]
 fn a_failed_start_keeps_the_data_for_roll_forward() {
-    use std::cell::Cell;
-    use std::rc::Rc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
     let dir = TempDir::new("failed-start-kept");
     let mut s = store(&dir);
     s.install("app", &[("app.bin", b"one")]).unwrap();
     s.update("app", &[("app.bin", b"two")]).unwrap();
     write_data(&s, "app", "notes.txt", b"work done under two");
-    let first = Rc::new(Cell::new(true));
-    let probe_first = Rc::clone(&first);
-    s.set_start_probe(move |_, _| match probe_first.replace(false) {
-        true => Err("port busy for a moment".to_string()),
-        false => Ok(()),
-    });
+    let first = Arc::new(AtomicBool::new(true));
+    let probe_first = Arc::clone(&first);
+    s.set_start_probe(
+        move |_, _| match probe_first.swap(false, Ordering::SeqCst) {
+            true => Err("port busy for a moment".to_string()),
+            false => Ok(()),
+        },
+    );
     assert_eq!(s.start("app").unwrap().version, 1);
     assert_eq!(data(&s, "app"), BTreeMap::new());
     assert_eq!(s.roll_forward("app").unwrap(), 2);
@@ -676,22 +678,25 @@ fn sockets_in_data_are_skipped_by_snapshots() {
 
 #[test]
 fn changes_hold_the_store_lock() {
-    use std::cell::Cell;
-    use std::rc::Rc;
+    use std::sync::{Arc, Mutex};
     let dir = TempDir::new("lock");
     let mut s = store(&dir);
     s.install("app", &[("app.bin", b"one")]).unwrap();
     let lock = dir.path().join("lock");
-    let held = Rc::new(Cell::new(None));
-    let (probe_lock, probe_held) = (lock.clone(), Rc::clone(&held));
+    let held = Arc::new(Mutex::new(None));
+    let (probe_lock, probe_held) = (lock.clone(), Arc::clone(&held));
     s.set_start_probe(move |_, _| {
         let other = fs::File::open(&probe_lock).unwrap();
         let busy = matches!(other.try_lock(), Err(fs::TryLockError::WouldBlock));
-        probe_held.set(Some(busy));
+        *probe_held.lock().unwrap() = Some(busy);
         Ok(())
     });
     s.start("app").unwrap();
-    assert_eq!(held.get(), Some(true), "start ran without the lock");
+    assert_eq!(
+        *held.lock().unwrap(),
+        Some(true),
+        "start ran without the lock"
+    );
     fs::File::open(&lock).unwrap().try_lock().unwrap();
 }
 
@@ -741,4 +746,35 @@ fn a_roll_forward_line_reads_back() {
         change: Change::RolledForward { from: 1, to: 2 },
     };
     assert_eq!(Journal::decode(&journal.encode()), Some(journal));
+}
+
+#[test]
+fn a_lock_wait_gives_up_with_busy_and_changes_nothing() {
+    let dir = TempDir::new("lock-wait");
+    let mut s = store(&dir);
+    s.install("app", &[("a.txt", b"1")]).unwrap();
+    let holder = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.path().join("lock"))
+        .unwrap();
+    holder.lock().unwrap();
+    s.set_lock_wait(Some(std::time::Duration::from_millis(60)));
+    let err = s.update("app", &[("a.txt", b"2")]).unwrap_err();
+    assert!(
+        matches!(err, Error::Busy { waited_ms } if waited_ms >= 60),
+        "{err}"
+    );
+    assert_eq!(s.current("app").unwrap(), 1);
+    holder.unlock().unwrap();
+    assert_eq!(s.update("app", &[("a.txt", b"2")]).unwrap(), 2);
+}
+
+#[test]
+fn a_store_can_move_to_another_thread() {
+    fn is_send<T: Send>(_: &T) {}
+    let dir = TempDir::new("send");
+    let mut s = store(&dir);
+    s.set_start_probe(|_, _| Ok(()));
+    is_send(&s);
 }

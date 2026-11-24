@@ -1,7 +1,7 @@
 {
   "project": "Zenith",
   "updated": "2026-11-24",
-  "current_phase": "0",
+  "current_phase": "1",
   "about": "The one progress tracker (ADR-003). verified needs evidence: the command run and its result. reasoned means thought through, not run. planned means not started.",
   "phases": [
     {
@@ -129,32 +129,37 @@
     {
       "id": "1",
       "name": "Core and window",
-      "state": "planned",
+      "state": "in progress",
       "items": [
         {
           "what": "Rust core running on Linux",
-          "state": "planned",
-          "evidence": ""
+          "state": "verified",
+          "evidence": "`crates/zenithd`: `cargo test -q -p zenithd` 34 passed (unit and end-to-end tests over TCP); ran live on the laptop with a scratch home, answering /api/health at 3.9 MB resident memory (task 1394)."
         },
         {
-          "what": "Window host picked from measured numbers: Tauri 2 or wry",
+          "what": "Window host picked from measured numbers: wry (Tauri 2 measured too)",
+          "state": "verified",
+          "evidence": "wry picked: `docs/reviews/2026-11-24-window-host-bench.md` (cold build 67 s against 146 s, target 577 MB against 1.1 GB, binary 1.2 MB against 6.3 MB; start and memory close; measured headless under Broadway). ADR-006 updated."
+        },
+        {
+          "what": "Window host crate on wry that opens zenithd's pages, checked headless",
           "state": "planned",
           "evidence": ""
         },
         {
           "what": "Shell with places, search and ask",
-          "state": "planned",
-          "evidence": ""
+          "state": "in progress",
+          "evidence": "`packages/zenith-shell`: Home and Settings built; ask box searches through zenithd and records questions; `node --test` 8 passed; headless Chrome shots of Home and Settings in light and dark at 1536x864 and 1920x1080 looked at. Other places say they are not built; no design panel round yet."
         },
         {
           "what": "Change this button that records a wish",
-          "state": "planned",
-          "evidence": ""
+          "state": "in progress",
+          "evidence": "zenithd records wishes (end-to-end test wishes_and_asks_are_recorded_and_found passes); the shell passes a store hook to zenith-ui's dialog. The click-to-save path in a browser is reasoned, not yet driven by a test."
         },
         {
           "what": "Settings registry and recovery page",
-          "state": "planned",
-          "evidence": ""
+          "state": "verified",
+          "evidence": "zenithd tests: settings change, undo and redo across restarts; a registry change becomes store version 2 and rolls back with its values; the recovery page has forms and no scripts and works when the store will not open. Shots of the Settings place and /recovery looked at (task 1394)."
         },
         {
           "what": "Sound setting from off to full and a simple music player",
@@ -315,6 +320,7 @@
     "Emerson: payments provider",
     "Emerson: refunds",
     "Emerson: code signing",
-    "Emerson: which of Zenith's own looks (Abyss, Corona, Hive, Nacre) to keep, drop or mix (asked on WhatsApp, task 1430)"
+    "Emerson: which of Zenith's own looks (Abyss, Corona, Hive, Nacre) to keep, drop or mix (asked on WhatsApp, task 1430)",
+    "Emerson: Gemini's three shell questions (which places stay in the rail, whether Touches allows music, what a stopped Forge app does when picked); see the end of packages/zenith-shell/DESIGN.md"
   ]
 }

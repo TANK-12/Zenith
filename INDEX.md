@@ -31,6 +31,8 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 | Unit | Kind | What it owns | Entry points | Tests |
 |---|---|---|---|---|
 | `crates/zenith-core` | crate | Zenith's core: the undo store, where every change to a unit undoes in one move | `crates/zenith-core/src/lib.rs` | `cargo test -q` |
+| `crates/zenithd` | crate | Zenith's core service: one local server for the faces, settings with one-move undo, wishes, search and the recovery page | `crates/zenithd/src/main.rs`, `crates/zenithd/src/lib.rs` | `cargo test -q` |
+| `packages/zenith-shell` | package | Zenith's shell face: places, ask and search, Change this and settings, all kept by zenithd | `packages/zenith-shell/src/app.js` | `node --test` |
 | `packages/zenith-ui` | package | Zenith's look and shared shell pieces: OKLCH design tokens, light, dark and wallpaper-tinted themes, the rail, the focus-aware header and the context drawers | `packages/zenith-ui/src/index.js` | `node --test` |
 | `tools/zenith-dev` | tool | Agent and developer CLI: repo map, generated index, dependency graph and one-command checks, all driven by registries | `tools/zenith-dev/zenith_dev/cli.py` | `python3 -m unittest discover -s tests -q` |
 
@@ -43,9 +45,10 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 | [ADR-003](docs/DECISIONS/ADR-003-one-status-tracker.md) | ADR-003: docs/STATUS.json is the one tracker | accepted (2026-11-24, Phase 0). |
 | [ADR-004](docs/DECISIONS/ADR-004-tokens-as-oklch-data.md) | ADR-004: Design tokens as OKLCH data with one resolve function | accepted (2026-11-24, Phase 0). |
 | [ADR-005](docs/DECISIONS/ADR-005-plain-web-platform-ui.md) | ADR-005: zenith-ui is the plain web platform | accepted (2026-11-24, Phase 0). |
-| [ADR-006](docs/DECISIONS/ADR-006-rust-core-web-faces.md) | ADR-006: Rust core with web faces | accepted for the Rust core (Emerson decided 2026-11-24 18:06); the window host part is proposed. |
+| [ADR-006](docs/DECISIONS/ADR-006-rust-core-web-faces.md) | ADR-006: Rust core with web faces | accepted (Rust core: Emerson decided 2026-11-24 18:06; window host: wry, picked from the measurements in `docs/reviews/2026-11-24-window-host-bench.md`, task 1394). |
 | [ADR-007](docs/DECISIONS/ADR-007-dev-tools-stdlib-python.md) | ADR-007: Dev tools stay stdlib Python, outside the product | accepted (2026-11-24, Phase 0). |
 | [ADR-008](docs/DECISIONS/ADR-008-fresh-copies-from-forge.md) | ADR-008: Fresh copies, check and redo | proposed: waiting for Emerson to confirm this reading of his words. |
+| [ADR-009](docs/DECISIONS/ADR-009-local-core-service.md) | ADR-009: One local core service with strict change rules | accepted (task 1394, Phase 1; designed in and checked after the plan critic) |
 
 ### Docs
 
@@ -63,9 +66,11 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Zenith design panel, result round 1](docs/reviews/2026-11-24-design-round-1.md)
 - [Zenith design panel, result round 2](docs/reviews/2026-11-24-design-round-2.md)
 - [Looks round 1: Zenith's own looks](docs/reviews/2026-11-24-looks-round-1.md)
+- [Window host bench: wry against Tauri 2](docs/reviews/2026-11-24-window-host-bench.md)
 
 ### Plans
 
+- [Zenith Phase 1 plan: core and window](docs/PLANS/2026-11-24-phase-1-plan.md)
 - [Zenith plan A: Refined Studio](docs/PLANS/2026-11-24-zenith-plan-a-refined-studio.md)
 - [Zenith plan B: Living Core](docs/PLANS/2026-11-24-zenith-plan-b-living-core.md)
 - [Zenith plan C: Everywhere](docs/PLANS/2026-11-24-zenith-plan-c-everywhere.md)

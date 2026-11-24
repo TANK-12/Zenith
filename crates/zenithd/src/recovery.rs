@@ -1,0 +1,190 @@
+//! The recovery page: plain HTML with forms and no JavaScript, so it works
+//! when a face is broken. It shows what Zenith did by itself, every part of
+//! Zenith in the undo store with its versions, the latest settings changes,
+//! and buttons to roll back, roll forward, undo a settings change or repair.
+
+use crate::core::Core;
+use crate::settings;
+use crate::util::{html, utc_minute};
+
+const STYLE: &str = "
+:root{color-scheme:light dark;--bg:#f6f7f9;--ink:#1d2330;--ink2:#4d5566;--line:#d5d9e0;--card:#fff;--accent:#2f5fb3}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--ink:#e6e9ef;--ink2:#a7afbd;--line:#323844;--card:#1b1f27;--accent:#8fb0f0}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 24px 64px}
+h1{font-size:28px;margin:0 0 8px}h2{font-size:20px;margin:32px 0 8px}
+p{margin:0 0 12px;color:var(--ink2)}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:12px 0}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--ink2);font-weight:600;border-top:0}.now{font-weight:600}
+form{display:inline}button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;margin:4px 8px 4px 0}
+button:hover{border-color:var(--accent)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.msg{border-left:4px solid var(--accent)}ul{margin:0;padding-left:20px}a{color:var(--accent)}
+";
+
+fn button(action: &str, token: &str, fields: &[(&str, &str)], label: &str) -> String {
+    let mut hidden = format!(
+        "<input type=\"hidden\" name=\"token\" value=\"{}\">",
+        html(token)
+    );
+    for (k, v) in fields {
+        hidden.push_str(&format!(
+            "<input type=\"hidden\" name=\"{}\" value=\"{}\">",
+            html(k),
+            html(v)
+        ));
+    }
+    format!(
+        "<form method=\"post\" action=\"{}\">{hidden}<button type=\"submit\">{}</button></form>",
+        html(action),
+        html(label)
+    )
+}
+
+/// The page, with an optional message from the last action.
+pub fn page(core: &Core, token: &str, message: Option<&str>) -> String {
+    let mut b = String::new();
+    b.push_str("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\">");
+    b.push_str("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
+    b.push_str("<title>Zenith recovery</title><style>");
+    b.push_str(STYLE);
+    b.push_str("</style></head><body><main>");
+    b.push_str("<h1>Zenith recovery</h1>");
+    b.push_str("<p>This page works even when the rest of Zenith does not. Nothing here deletes anything: rolling back keeps what it replaces, so you can roll forward again.</p>");
+    b.push_str("<p><a href=\"/\">Back to Zenith</a></p>");
+    if let Some(m) = message {
+        b.push_str(&format!(
+            "<div class=\"card msg\" role=\"status\"><p>{}</p></div>",
+            html(m)
+        ));
+    }
+
+    b.push_str("<h2>The store</h2><div class=\"card\">");
+    match &core.store_error {
+        None => b.push_str(&format!(
+            "<p>The undo store is open at {}.</p>",
+            html(&core.store_root().display().to_string())
+        )),
+        Some(e) => {
+            b.push_str(&format!(
+                "<p>The undo store at {} will not open: {}</p><p>What is in its folder:</p><ul>",
+                html(&core.store_root().display().to_string()),
+                html(e)
+            ));
+            let listing = core.store_listing();
+            if listing.is_empty() {
+                b.push_str("<li>Nothing, or the folder cannot be read.</li>");
+            }
+            for l in listing {
+                b.push_str(&format!("<li>{}</li>", html(&l)));
+            }
+            b.push_str("</ul>");
+        }
+    }
+    b.push_str(&button("/recovery/repair", token, &[], "Check and repair"));
+    b.push_str("</div>");
+
+    b.push_str("<h2>What Zenith did by itself</h2><div class=\"card\">");
+    if core.notices.is_empty() {
+        b.push_str("<p>Nothing since it started.</p>");
+    } else {
+        b.push_str("<ul>");
+        for n in core.notices.iter().rev() {
+            b.push_str(&format!(
+                "<li>{}: {}</li>",
+                html(&utc_minute(n.at)),
+                html(&n.text)
+            ));
+        }
+        b.push_str("</ul>");
+    }
+    b.push_str("</div>");
+
+    b.push_str("<h2>Settings changes</h2><div class=\"card\">");
+    match &core.settings {
+        None => b.push_str("<p>Settings are not available until the store opens.</p>"),
+        Some(s) => {
+            let recent = s.recent(10);
+            if recent.is_empty() {
+                b.push_str("<p>No settings have changed yet.</p>");
+            } else {
+                b.push_str("<table><tr><th>When</th><th>What changed</th><th>State</th></tr>");
+                for (c, undone) in recent {
+                    b.push_str(&format!(
+                        "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+                        html(&utc_minute(c.at)),
+                        html(&settings::describe(c, &core.registry)),
+                        if undone { "undone" } else { "in effect" }
+                    ));
+                }
+                b.push_str("</table>");
+            }
+            if let Some(c) = s.undo_next() {
+                let label = format!("Undo: {}", settings::describe(c, &core.registry));
+                b.push_str(&button("/recovery/settings-undo", token, &[], &label));
+            }
+            if let Some(c) = s.redo_next() {
+                let label = format!("Redo: {}", settings::describe(c, &core.registry));
+                b.push_str(&button("/recovery/settings-redo", token, &[], &label));
+            }
+        }
+    }
+    b.push_str("</div>");
+
+    b.push_str("<h2>Parts of Zenith and their versions</h2>");
+    let units = core.units_json();
+    let list = units.as_array().unwrap_or(&[]);
+    if list.is_empty() {
+        b.push_str("<div class=\"card\"><p>No parts are installed in the store yet.</p></div>");
+    }
+    for u in list {
+        let name = u.str_of("name").unwrap_or("");
+        let current = u.get("current").and_then(|v| v.as_f64()).map(|v| v as u64);
+        b.push_str(&format!(
+            "<div class=\"card\"><p><strong>{}</strong>: version {} is in use.</p>",
+            html(name),
+            current
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "unknown".into())
+        ));
+        b.push_str("<table><tr><th>Version</th><th>State</th><th>History</th></tr>");
+        for v in u.get("versions").and_then(|v| v.as_array()).unwrap_or(&[]) {
+            let n = v.get("version").and_then(|x| x.as_f64()).unwrap_or(0.0) as u64;
+            let is_now = v.get("current") == Some(&crate::json::Value::Bool(true));
+            let intact = v.get("intact") == Some(&crate::json::Value::Bool(true));
+            let state = match (is_now, intact) {
+                (true, true) => "in use",
+                (true, false) => "in use, damaged",
+                (false, true) => "kept",
+                (false, false) => "damaged",
+            };
+            let changes: Vec<String> = v
+                .get("changes")
+                .and_then(|c| c.as_array())
+                .unwrap_or(&[])
+                .iter()
+                .filter_map(|c| c.as_str().map(html))
+                .collect();
+            b.push_str(&format!(
+                "<tr{}><td>{n}</td><td>{state}</td><td>{}</td></tr>",
+                if is_now { " class=\"now\"" } else { "" },
+                changes.join("<br>")
+            ));
+        }
+        b.push_str("</table>");
+        b.push_str(&button(
+            "/recovery/rollback",
+            token,
+            &[("unit", name)],
+            "Roll back one version",
+        ));
+        b.push_str(&button(
+            "/recovery/roll-forward",
+            token,
+            &[("unit", name)],
+            "Roll forward",
+        ));
+        b.push_str("</div>");
+    }
+    b.push_str("</main></body></html>");
+    b
+}

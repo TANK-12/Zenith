@@ -21,8 +21,9 @@ use crate::error::{Error, Result};
 use crate::format::{self, Change, Entry, Event, Journal, Meta, Reason};
 use crate::fsx::{self, io, Fs};
 use std::collections::BTreeSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const LOCK: &str = "lock";
 const UNITS: &str = "units";
@@ -43,7 +44,7 @@ const COMPLETE: &str = "complete";
 /// store's own integrity check. It gets the unit name and version number and
 /// returns `Err(why)` for a failed start. Tests use it to mark a version as
 /// failing; Phase 1 will plug in the real "did it come up" check.
-pub type StartProbe = Box<dyn Fn(&str, u64) -> std::result::Result<(), String>>;
+pub type StartProbe = Box<dyn Fn(&str, u64) -> std::result::Result<(), String> + Send>;
 
 /// The result of a start check on one version.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,6 +186,7 @@ pub struct Store {
     root: PathBuf,
     fs: Fs,
     probe: Option<StartProbe>,
+    lock_wait: Option<Duration>,
 }
 
 impl Store {
@@ -199,6 +201,7 @@ impl Store {
             root,
             fs: Fs::default(),
             probe: None,
+            lock_wait: None,
         })
     }
 
@@ -211,7 +214,7 @@ impl Store {
     /// started (see [`StartProbe`]).
     pub fn set_start_probe(
         &mut self,
-        probe: impl Fn(&str, u64) -> std::result::Result<(), String> + 'static,
+        probe: impl Fn(&str, u64) -> std::result::Result<(), String> + Send + 'static,
     ) {
         self.probe = Some(Box::new(probe));
     }
@@ -451,13 +454,36 @@ impl Store {
         self.fs.steps()
     }
 
+    /// Sets how long a change waits for the store's lock before it gives up
+    /// with [`Error::Busy`]. `None`, the default, waits as long as it takes.
+    pub fn set_lock_wait(&mut self, wait: Option<Duration>) {
+        self.lock_wait = wait;
+    }
+
     /// Waits for, then holds, the store's exclusive lock until the file
-    /// returned is dropped.
+    /// returned is dropped. With a lock wait set, gives up after it.
     fn lock(&self) -> Result<File> {
         let path = self.root.join(LOCK);
         let file = open_lock_file(&path)?;
-        file.lock().map_err(io("lock", &path))?;
-        Ok(file)
+        let Some(wait) = self.lock_wait else {
+            file.lock().map_err(io("lock", &path))?;
+            return Ok(file);
+        };
+        let started = Instant::now();
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(TryLockError::WouldBlock) if started.elapsed() < wait => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(TryLockError::WouldBlock) => {
+                    return Err(Error::Busy {
+                        waited_ms: started.elapsed().as_millis() as u64,
+                    })
+                }
+                Err(TryLockError::Error(e)) => return Err(io("lock", &path)(e)),
+            }
+        }
     }
 
     fn unit(&self, name: &str) -> Result<UnitDir> {

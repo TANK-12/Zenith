@@ -52,11 +52,44 @@ section 8; registry `packages/zenith-ui/tokens/looks.json`, one stylesheet each 
 - Reasoned only: corner-shape needs Chrome 139+; other engines fall back to round corners.
 - Waiting on Emerson: which looks to keep or mix (asked on WhatsApp).
 
+## Phase 1, slices 1 and 2 (task 1394, 2026-11-24 night)
+Emerson said "get building Zenith" (22:13) after seeing Phase 0, with Opus and
+Gemini together. Plan: `docs/PLANS/2026-11-24-phase-1-plan.md`; an Opus plan
+critic's findings were designed in before building (token in a header, not a
+cookie; settings undo as one-move changes, not store versions; wishes outside
+the store; recovery that works with a broken store; no second launcher for
+Forge apps).
+- Built: `crates/zenithd` (the core service, ADR-009), `packages/zenith-shell`
+  (Home, Settings, ask and search, Change this, undo through zenithd),
+  zenith-core `set_lock_wait` and a Send store, two additive hooks in zenith-ui
+  (`header.search`/`header.askable`, a `store` for Change this).
+- Window host: wry, from measured numbers (`docs/reviews/2026-11-24-window-host-bench.md`).
+- Gemini wrote the shell design brief (`packages/zenith-shell/DESIGN.md`);
+  Opus built it and lists where the build differs at its top.
+- Verified: `cargo test -q -p zenithd` 34 passed, zenith-core 31 passed,
+  zenith-shell `node --test` 8 passed; live zenithd on a scratch home served
+  the shell; headless shots of Home and Settings (light, dark, 1536x864 and
+  1920x1080) and /recovery looked at. Results of `bin/zenith-dev check --tests`
+  are in the task's State.
+- Run it: `ZENITH_HOME=/tmp/zh cargo run -q -p zenithd`, then open
+  http://127.0.0.1:47860/ in a browser (never on Emerson's screen for checks).
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed); the seed direction in
 `docs/CREED.md` (candidate); the business picks in `docs/STATUS.json` waiting_on.
 
 ## Next steps
+1. Phase 1 slice 3: Music place and the sound level; the Forge bridge (list
+   apps from manifests and Store, open running ones in a sandboxed pane,
+   "Start in Forge" for stopped ones; test the frame contract on five real
+   apps); `zenithd import --dry-run`.
+2. Slice 4 (planned): a crates/zenith-host unit on wry (copy from ~/.cache/zenith-host-bench/wry),
+   starting zenithd if needed, checked headless under Broadway.
+3. Slice 5: kill-and-corrupt sweep against the real zenithd process; budgets
+   set first, then measured. Slice 6: design panel on the shell screens.
+4. Phase 0 leftovers below still stand.
+
+### Phase 0 leftovers
 1. One scored panel round on the current screens, then accept or fix once more.
 2. Phase 0 exit items still open: a fresh session from another provider adds a toy unit
    using only `AGENTS.md`; a measured cheap-laptop profile.

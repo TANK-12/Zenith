@@ -2,7 +2,7 @@
 date: 2026-11-24
 
 ## Status
-accepted for the Rust core (Emerson decided 2026-11-24 18:06); the window host part is proposed.
+accepted (Rust core: Emerson decided 2026-11-24 18:06; window host: wry, picked from the measurements in `docs/reviews/2026-11-24-window-host-bench.md`, task 1394).
 
 ## Context
 Plan B wanted a Python core first; plan C wanted Rust. Emerson chose Rust
@@ -16,8 +16,13 @@ is built on). Rust builds are slow and big on the laptop.
   members are every folder in `crates/`. Phase 0 holds one crate,
   `crates/zenith-core`, standard library only, with unsafe code forbidden.
 - Faces are web pages built with zenith-ui (ADR-005).
-- Proposed: the window host is picked in Phase 1 from measured start time,
-  memory and disk, not from opinion.
+- The window host is wry (with tao), picked from measured build time,
+  disk, binary size, start time and memory (wry 67 s cold build, 577 MB
+  target, 1.2 MB binary; Tauri 2 146 s, 1.1 GB, 6.3 MB; start and memory
+  close). It is the one exception to standard-library-only crates, and only
+  for the window: zenithd and zenith-core stay standard library only.
+- The faces are served by zenithd over http on 127.0.0.1 (ADR-009), so the
+  window, a browser and later a phone all show the same pages.
 - Rust builds may run on the Halo, which has more power and disk.
 
 ## Consequences

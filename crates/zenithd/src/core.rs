@@ -1,0 +1,503 @@
+//! zenithd's state: the undo store, the settings registry and values, the
+//! records, and the notices that say what Zenith did by itself.
+//!
+//! Everything here runs under one lock in the server, so a settings save and
+//! a store change never overlap. When the store will not open, the core
+//! still comes up without it, so the recovery page can say why and try again.
+
+use crate::config::Config;
+use crate::json::{self, Value};
+use crate::records::Records;
+use crate::settings::{self, Registry, Settings};
+use crate::util::now_ms;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use zenith_core::{Change, Reason, Repair, Store};
+
+/// The store unit that holds the settings registry (its versions) and the
+/// values (its data folder).
+pub const SETTINGS_UNIT: &str = "settings";
+/// How long a change waits for the store's lock before giving up.
+pub const LOCK_WAIT: Duration = Duration::from_secs(10);
+/// How many notices are kept.
+pub const NOTICE_LIMIT: usize = 50;
+
+/// Something Zenith did by itself or could not do, in plain words.
+#[derive(Clone, Debug)]
+pub struct Notice {
+    /// When, in milliseconds since the epoch.
+    pub at: u64,
+    /// What happened.
+    pub text: String,
+}
+
+/// zenithd's state.
+pub struct Core {
+    /// Where it lives.
+    pub config: Config,
+    /// The undo store, when it opened.
+    pub store: Option<Store>,
+    /// Why the store did not open.
+    pub store_error: Option<String>,
+    /// The settings registry, from the settings unit's current version.
+    pub registry: Registry,
+    /// The values, when the store opened.
+    pub settings: Option<Settings>,
+    /// Wishes and asks.
+    pub records: Records,
+    /// The latest notices, oldest first.
+    pub notices: Vec<Notice>,
+    /// `registry/settings-sources.json`.
+    pub settings_sources: Value,
+    /// `registry/search-sources.json`.
+    pub search_sources: Value,
+}
+
+impl Core {
+    /// Opens everything, repairing the store after a crash. Never fails:
+    /// what goes wrong becomes a notice.
+    pub fn open(config: Config) -> Core {
+        let mut core = Core {
+            records: Records::new(&config.home),
+            config,
+            store: None,
+            store_error: None,
+            registry: Registry::default(),
+            settings: None,
+            notices: Vec::new(),
+            settings_sources: Value::Null,
+            search_sources: Value::Null,
+        };
+        core.settings_sources = core.own_registry("settings-sources.json");
+        core.search_sources = core.own_registry("search-sources.json");
+        core.start_store();
+        core
+    }
+
+    /// Adds a notice.
+    pub fn notice(&mut self, text: impl Into<String>) {
+        self.notices.push(Notice {
+            at: now_ms(),
+            text: text.into(),
+        });
+        if self.notices.len() > NOTICE_LIMIT {
+            self.notices.remove(0);
+        }
+    }
+
+    /// zenithd's own registry folder in the repo.
+    pub fn registry_dir(&self) -> PathBuf {
+        self.config
+            .repo
+            .join("crates")
+            .join("zenithd")
+            .join("registry")
+    }
+
+    fn own_registry(&mut self, name: &str) -> Value {
+        let path = self.registry_dir().join(name);
+        match fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| json::parse(&t).map_err(|e| e.to_string()))
+        {
+            Ok(v) => v,
+            Err(e) => {
+                self.notice(format!("Could not read {}: {e}.", path.display()));
+                Value::Null
+            }
+        }
+    }
+
+    /// Opens the store (again), repairs it, brings the settings unit up to
+    /// date with the repo and loads the values.
+    pub fn start_store(&mut self) {
+        self.store = None;
+        self.settings = None;
+        self.store_error = None;
+        let root = self.config.home.join("store");
+        let mut store = match Store::open(&root) {
+            Ok(s) => s,
+            Err(e) => {
+                let why = e.to_string();
+                self.notice(format!(
+                    "The undo store at {} would not open: {why}. Settings cannot change until it does.",
+                    root.display()
+                ));
+                self.store_error = Some(why);
+                return;
+            }
+        };
+        store.set_lock_wait(Some(LOCK_WAIT));
+        match store.recover() {
+            Ok(repairs) => {
+                for r in repairs {
+                    self.notice(describe_repair(&r));
+                }
+            }
+            Err(e) => self.notice(format!("Repair after a stop did not finish: {e}.")),
+        }
+        self.store = Some(store);
+        self.sync_settings_unit();
+        self.load_settings();
+    }
+
+    fn sync_settings_unit(&mut self) {
+        let Some(store) = self.store.as_ref() else {
+            return;
+        };
+        let mut notes: Vec<String> = Vec::new();
+        match settings::registry_files(&self.config.repo, &self.settings_sources) {
+            Err(e) => notes.push(format!(
+                "Could not read the settings registry from the repo ({e}); Zenith keeps the copy it has."
+            )),
+            Ok(files) => {
+                let reg = settings::build_registry(&files, &self.settings_sources);
+                let refs: Vec<(&str, &[u8])> =
+                    files.iter().map(|(p, b)| (p.as_str(), b.as_slice())).collect();
+                let installed = store
+                    .units()
+                    .map(|u| u.iter().any(|n| n == SETTINGS_UNIT))
+                    .unwrap_or(false);
+                if reg.entries.is_empty() {
+                    notes.push("The settings registry in the repo has no usable settings; Zenith keeps the copy it has.".into());
+                } else if !installed {
+                    if let Err(e) = store.install(SETTINGS_UNIT, &refs) {
+                        notes.push(format!("Could not install the settings registry: {e}."));
+                    }
+                } else {
+                    match store.current(SETTINGS_UNIT) {
+                        Ok(cur) if version_has(store, cur, &files) => {}
+                        Ok(cur) => {
+                            let earlier = store
+                                .history(SETTINGS_UNIT)
+                                .unwrap_or_default()
+                                .into_iter()
+                                .find(|v| version_has(store, v.version, &files));
+                            match earlier {
+                                Some(v) => notes.push(format!(
+                                    "The settings registry in the repo matches settings version {}, not the current version {cur}, so Zenith stays on {cur}. The recovery page moves between them.",
+                                    v.version
+                                )),
+                                None => match store.update(SETTINGS_UNIT, &refs) {
+                                    Ok(n) => notes.push(format!(
+                                        "The settings registry changed in the repo, so settings moved to version {n}. Your values were copied first: rolling back brings both back."
+                                    )),
+                                    Err(e) => notes.push(format!("Could not update the settings registry: {e}.")),
+                                },
+                            }
+                        }
+                        Err(e) => notes.push(format!("Could not read the settings version: {e}.")),
+                    }
+                }
+            }
+        }
+        if let Ok(installed) = store.units() {
+            if installed.iter().any(|n| n == SETTINGS_UNIT) {
+                match store.start(SETTINGS_UNIT) {
+                    Ok(started) => {
+                        for f in started.fell_back {
+                            notes.push(format!(
+                                "Settings version {} did not start ({}), so Zenith went back to version {}.",
+                                f.version, f.why, f.went_back_to
+                            ));
+                        }
+                    }
+                    Err(e) => notes.push(format!("Settings would not start: {e}.")),
+                }
+            }
+        }
+        for n in notes {
+            self.notice(n);
+        }
+    }
+
+    /// Reloads the registry from the settings unit's current version and
+    /// the values from its data folder.
+    pub fn load_settings(&mut self) {
+        self.settings = None;
+        let Some(store) = self.store.as_ref() else {
+            return;
+        };
+        let found = store
+            .current(SETTINGS_UNIT)
+            .and_then(|v| store.version_files(SETTINGS_UNIT, v))
+            .map_err(|e| e.to_string())
+            .and_then(|dir| settings::registry_files(&dir, &self.settings_sources))
+            .and_then(|files| {
+                store
+                    .data_dir(SETTINGS_UNIT)
+                    .map(|d| (files, d))
+                    .map_err(|e| e.to_string())
+            });
+        match found {
+            Ok((files, data)) => {
+                self.registry = settings::build_registry(&files, &self.settings_sources);
+                let (s, notes) = Settings::load(&data);
+                self.settings = Some(s);
+                if !self.registry.problems.is_empty() {
+                    let list = self.registry.problems.join("; ");
+                    self.notice(format!(
+                        "Some settings in the registry were left out: {list}."
+                    ));
+                }
+                for n in notes {
+                    self.notice(n);
+                }
+            }
+            Err(e) => self.notice(format!("Settings could not load: {e}.")),
+        }
+    }
+
+    /// Rolls a unit back one version (recovery page).
+    pub fn rollback(&mut self, unit: &str) -> Result<String, String> {
+        let store = self.store.as_ref().ok_or("the store is not open")?;
+        let v = store.rollback(unit).map_err(|e| e.to_string())?;
+        self.after_store_change(unit);
+        Ok(format!("{unit} is back on version {v}."))
+    }
+
+    /// Undoes the latest rollback of a unit (recovery page).
+    pub fn roll_forward(&mut self, unit: &str) -> Result<String, String> {
+        let store = self.store.as_ref().ok_or("the store is not open")?;
+        let v = store.roll_forward(unit).map_err(|e| e.to_string())?;
+        self.after_store_change(unit);
+        Ok(format!("{unit} is forward on version {v} again."))
+    }
+
+    /// Opens the store again and repairs it (recovery page).
+    pub fn repair(&mut self) -> String {
+        self.start_store();
+        match &self.store_error {
+            None => "Zenith checked and repaired the store.".into(),
+            Some(e) => format!("The store still will not open: {e}"),
+        }
+    }
+
+    fn after_store_change(&mut self, unit: &str) {
+        if unit == SETTINGS_UNIT {
+            self.load_settings();
+        }
+    }
+
+    /// The settings as the faces see them.
+    pub fn settings_json(&self) -> Result<Value, String> {
+        let s = self
+            .settings
+            .as_ref()
+            .ok_or("settings are not available: the recovery page says why")?;
+        let (eff, ignored) = s.effective(&self.registry);
+        let step = |c: Option<&settings::Change>| match c {
+            Some(c) => json::obj([
+                ("seq", Value::from(c.seq)),
+                ("what", Value::from(settings::describe(c, &self.registry))),
+                (
+                    "ids",
+                    Value::Arr(
+                        c.set
+                            .iter()
+                            .map(|(id, _, _)| Value::from(id.as_str()))
+                            .collect(),
+                    ),
+                ),
+            ]),
+            None => Value::Null,
+        };
+        Ok(json::obj([
+            ("values", Value::Obj(eff)),
+            (
+                "ignored",
+                Value::Arr(
+                    ignored
+                        .into_iter()
+                        .map(|(id, why)| {
+                            json::obj([("id", Value::from(id)), ("why", Value::from(why))])
+                        })
+                        .collect(),
+                ),
+            ),
+            ("undo", step(s.undo_next())),
+            ("redo", step(s.redo_next())),
+            (
+                "version",
+                self.settings_version()
+                    .map(Value::from)
+                    .unwrap_or(Value::Null),
+            ),
+        ]))
+    }
+
+    /// The settings unit's current version.
+    pub fn settings_version(&self) -> Option<u64> {
+        self.store.as_ref()?.current(SETTINGS_UNIT).ok()
+    }
+
+    /// Applies one change of several settings.
+    pub fn set_settings(&mut self, changes: &[(String, Value)]) -> Result<Value, String> {
+        let reg = &self.registry;
+        let s = self.settings.as_mut().ok_or("settings are not available")?;
+        s.apply(reg, changes)?;
+        self.settings_json()
+    }
+
+    /// Undoes (or with `redo`, redoes) one settings change.
+    pub fn step_settings(&mut self, redo: bool) -> Result<(Option<String>, Value), String> {
+        let reg = &self.registry;
+        let s = self.settings.as_mut().ok_or("settings are not available")?;
+        let change = if redo { s.redo()? } else { s.undo()? };
+        let what = change.map(|c| settings::describe(&c, reg));
+        Ok((what, self.settings_json()?))
+    }
+
+    /// Every unit in the store with its versions, for the faces and the
+    /// recovery page.
+    pub fn units_json(&self) -> Value {
+        let Some(store) = self.store.as_ref() else {
+            return Value::Arr(Vec::new());
+        };
+        let names = store.units().unwrap_or_default();
+        Value::Arr(
+            names
+                .iter()
+                .map(|name| {
+                    let current = store.current(name).ok();
+                    let versions = store
+                        .history(name)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|v| {
+                            json::obj([
+                                ("version", Value::from(v.version)),
+                                (
+                                    "previous",
+                                    v.previous.map(Value::from).unwrap_or(Value::Null),
+                                ),
+                                ("current", Value::from(v.current)),
+                                ("intact", Value::from(v.intact)),
+                                (
+                                    "changes",
+                                    Value::Arr(
+                                        v.changes
+                                            .iter()
+                                            .map(|e| Value::from(describe_change(&e.change)))
+                                            .collect(),
+                                    ),
+                                ),
+                            ])
+                        })
+                        .collect();
+                    json::obj([
+                        ("name", Value::from(name.as_str())),
+                        ("current", current.map(Value::from).unwrap_or(Value::Null)),
+                        ("versions", Value::Arr(versions)),
+                    ])
+                })
+                .collect(),
+        )
+    }
+
+    /// The notices, newest first.
+    pub fn notices_json(&self) -> Value {
+        Value::Arr(
+            self.notices
+                .iter()
+                .rev()
+                .map(|n| {
+                    json::obj([
+                        ("at", Value::from(n.at)),
+                        ("text", Value::from(n.text.as_str())),
+                    ])
+                })
+                .collect(),
+        )
+    }
+
+    /// The store folder's top entries, read-only, for when it will not open.
+    pub fn store_listing(&self) -> Vec<String> {
+        let root = self.config.home.join("store");
+        let mut out: Vec<String> = fs::read_dir(&root)
+            .map(|rd| {
+                rd.filter_map(|e| e.ok())
+                    .map(|e| {
+                        let kind = match e.file_type() {
+                            Ok(t) if t.is_dir() => "folder",
+                            Ok(_) => "file",
+                            Err(_) => "unreadable",
+                        };
+                        format!("{} ({kind})", e.file_name().to_string_lossy())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort();
+        out
+    }
+
+    /// The store's folder.
+    pub fn store_root(&self) -> PathBuf {
+        self.config.home.join("store")
+    }
+}
+
+/// Whether version `v` of the settings unit holds exactly these bytes at
+/// these paths.
+fn version_has(store: &Store, v: u64, files: &[(String, Vec<u8>)]) -> bool {
+    let Ok(dir) = store.version_files(SETTINGS_UNIT, v) else {
+        return false;
+    };
+    files.iter().all(|(p, b)| {
+        fs::read(dir.join(p))
+            .map(|have| have == *b)
+            .unwrap_or(false)
+    }) && count_files(&dir) == files.len()
+}
+
+fn count_files(dir: &Path) -> usize {
+    let Ok(rd) = fs::read_dir(dir) else { return 0 };
+    rd.filter_map(|e| e.ok())
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => count_files(&e.path()),
+            Ok(_) => 1,
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+/// A store change in plain words.
+pub fn describe_change(c: &Change) -> String {
+    match *c {
+        Change::Installed { version } => format!("installed as version {version}"),
+        Change::Updated { from, to } => format!("version {to} made while {from} was current"),
+        Change::RolledBack { from, to, reason } => match reason {
+            Reason::Asked => format!("rolled back from {from} to {to}, as asked"),
+            Reason::FailedStart => {
+                format!("rolled back from {from} to {to} by itself: {from} did not start")
+            }
+        },
+        Change::RolledForward { from, to } => format!("rolled forward from {from} to {to}"),
+    }
+}
+
+fn describe_repair(r: &Repair) -> String {
+    match r {
+        Repair::RemovedPartialInstall { unit } => {
+            format!("{unit}: an install that stopped part way was cleared away.")
+        }
+        Repair::Finished { unit, change } => {
+            format!(
+                "{unit}: a change that stopped part way was finished ({}).",
+                describe_change(change)
+            )
+        }
+        Repair::Undone { unit, change } => {
+            format!(
+                "{unit}: a change that stopped part way was undone ({}).",
+                describe_change(change)
+            )
+        }
+        Repair::FellBack { unit, failed } => format!(
+            "{unit}: version {} did not start ({}), so Zenith went back to version {}.",
+            failed.version, failed.why, failed.went_back_to
+        ),
+    }
+}

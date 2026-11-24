@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Zenith</title>
+    <link rel="stylesheet" href="../zenith-ui/dist/tokens.css">
+    <link rel="stylesheet" href="../zenith-ui/src/zenith-ui.css">
+    <link rel="stylesheet" href="src/shell.css">
+    <script type="module" src="src/app.js"></script>
+  </head>
+  <body class="z-app">
+    <z-shell>
+      <z-rail current="home"></z-rail>
+      <z-header address="zenith://home"></z-header>
+      <z-drawer side="left" label="Sections">
+        <nav class="zs-sections" aria-label="Sections of this place"></nav>
+        <p data-drawer-foot><span>Show or hide</span><kbd
+            class="z-kbd">Ctrl Alt B</kbd></p>
+      </z-drawer>
+      <div class="z-panes">
+        <z-pane
+          data-pane="a"
+          data-title="Home"
+          data-place="home"
+          data-address="zenith://home"
+          data-module="shell.home"
+        >
+          <div class="zs-page" id="page" aria-live="polite"></div>
+        </z-pane>
+      </div>
+      <z-drawer side="right" label="Look and sound">
+        <div class="zs-group" id="quick-look">
+          <h3 class="zs-group-title">Look</h3>
+        </div>
+        <div class="zs-group" id="quick-sound">
+          <h3 class="zs-group-title">Sound</h3>
+        </div>
+      </z-drawer>
+    </z-shell>
+  </body>
+</html>

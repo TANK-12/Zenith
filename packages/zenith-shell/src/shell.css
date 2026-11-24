@@ -1,0 +1,164 @@
+/* The shell face's own layout; every colour, size and radius comes from zenith-ui's
+   --z-* tokens, so light, dark, tint and Zenith's own looks work unchanged. */
+
+.zs-page {
+  padding: var(--z-space-6) var(--z-space-6) var(--z-space-9);
+  max-width: 64rem;
+}
+
+.zs-greeting {
+  max-width: 68ch;
+  margin-bottom: var(--z-space-6);
+}
+
+.zs-title {
+  margin: 0 0 var(--z-space-1);
+  font-size: var(--z-text-xxl);
+  font-weight: var(--z-weight-strong);
+  color: var(--z-ink);
+}
+
+.zs-section {
+  margin-top: var(--z-space-7);
+}
+
+.zs-heading {
+  margin: 0 0 var(--z-space-3);
+  font-size: var(--z-text-l);
+  font-weight: var(--z-weight-strong);
+  color: var(--z-ink);
+}
+
+.zs-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 9rem));
+  gap: var(--z-space-3);
+}
+
+.zs-card {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-3);
+  min-height: 4rem;
+  padding: var(--z-space-3);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+  font: inherit;
+  font-size: var(--z-text-m);
+  font-weight: var(--z-weight-medium);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.zs-card svg {
+  color: var(--z-ink-2);
+  flex: none;
+}
+
+.zs-card:hover {
+  border-color: var(--z-border-strong);
+}
+
+.zs-card:focus-visible,
+.zs-link:focus-visible {
+  outline: 3px solid var(--z-focus);
+  outline-offset: 2px;
+}
+
+.zs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 30rem;
+}
+
+.zs-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 2.75rem;
+  border-top: 1px solid var(--z-border);
+}
+
+.zs-row-text {
+  color: var(--z-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-4);
+}
+
+.zs-filter {
+  width: min(22rem, 100%);
+}
+
+.zs-link {
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.zs-fields {
+  display: grid;
+  gap: var(--z-space-4);
+  max-width: 30rem;
+}
+
+.zs-filtered {
+  display: none;
+}
+
+.zs-none {
+  margin-top: var(--z-space-5);
+}
+
+.zs-empty,
+.zs-alert {
+  max-width: 30rem;
+  padding-top: var(--z-space-7);
+  display: grid;
+  gap: var(--z-space-3);
+  justify-items: start;
+  color: var(--z-ink-2);
+}
+
+.zs-alert {
+  padding: var(--z-space-5);
+  border: 1px solid var(--z-danger);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface);
+}
+
+.zs-group {
+  padding: var(--z-space-3) var(--z-space-4);
+  display: grid;
+  gap: var(--z-space-3);
+}
+
+.zs-group-title {
+  margin: 0;
+  font-size: var(--z-text-s);
+  font-weight: var(--z-weight-strong);
+  color: var(--z-ink-2);
+}
+
+.zs-sections {
+  display: grid;
+  padding: var(--z-space-2);
+}
+
+.zs-planned {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2);
+}

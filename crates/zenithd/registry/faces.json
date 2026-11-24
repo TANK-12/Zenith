@@ -1,0 +1,14 @@
+{
+  "about": "The web faces zenithd serves: each mount is served at /ui/<mount>/ from a repo folder. home is where / goes. Hidden files, paths with .. and links that lead outside a folder are never served. Adding a face is one entry here.",
+  "home": "/ui/zenith-shell/",
+  "faces": [
+    {
+      "mount": "zenith-ui",
+      "dir": "packages/zenith-ui"
+    },
+    {
+      "mount": "zenith-shell",
+      "dir": "packages/zenith-shell"
+    }
+  ]
+}

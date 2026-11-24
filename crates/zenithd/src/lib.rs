@@ -1,0 +1,27 @@
+//! zenithd, Zenith's core service.
+//!
+//! One local server, on 127.0.0.1 only, that serves the web faces and owns
+//! what must never break: settings with one-move undo, recorded wishes and
+//! asks, search, and the recovery page that works without JavaScript. It
+//! keeps its state in plain files under its home folder and uses
+//! zenith-core's undo store for versioned units. Standard library only.
+
+pub mod config;
+pub mod core;
+pub mod http;
+pub mod json;
+pub mod records;
+pub mod recovery;
+pub mod search;
+pub mod server;
+pub mod settings;
+pub mod util;
+
+pub use config::Config;
+pub use server::Server;
+
+/// The crate's name, for logs and the map.
+pub const NAME: &str = "zenithd";
+
+#[cfg(test)]
+mod tests;

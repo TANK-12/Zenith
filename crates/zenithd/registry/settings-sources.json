@@ -1,0 +1,19 @@
+{
+  "about": "Where zenithd's settings registry comes from. Each source is a list of settings inside a repo file (same entry format as zenith-ui's src/settings.json: id, type choice|toggle|range|planned, default, options or optionsFrom, min/max/step). optionsFrom names other registries a choice takes its options from: items are keys in that file holding one object or a list, value is the field used. Adding a source is one entry here. These files are copied into the store's settings unit, so a registry change is a new version that rolls back with its values.",
+  "sources": [
+    {
+      "file": "packages/zenith-ui/src/settings.json",
+      "list": "settings"
+    }
+  ],
+  "optionsFrom": {
+    "looks": {
+      "file": "packages/zenith-ui/tokens/looks.json",
+      "items": [
+        "plain",
+        "looks"
+      ],
+      "value": "id"
+    }
+  }
+}

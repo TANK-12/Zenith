@@ -1,0 +1,17 @@
+[package]
+name = "zenithd"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Zenith's core service: one local server for the faces, settings with one-move undo, wishes, search and the recovery page"
+
+[package.metadata.zenith]
+entry = ["src/main.rs", "src/lib.rs"]
+tests = ["cargo", "test", "-q"]
+uses = ["zenith-core"]
+
+[dependencies]
+zenith-core = { path = "../zenith-core" }
+
+[lints]
+workspace = true

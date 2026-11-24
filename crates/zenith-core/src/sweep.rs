@@ -13,15 +13,14 @@
 
 use crate::testkit::{digest, read_files, Rng, TempDir};
 use crate::{Change, Error, Reason, StartCheck, Store};
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 type Files = BTreeMap<String, Vec<u8>>;
-type Marks = Rc<RefCell<BTreeSet<(String, u64)>>>;
+type Marks = Arc<Mutex<BTreeSet<(String, u64)>>>;
 
 const KINDS: [&str; 6] = [
     "install",
@@ -108,7 +107,7 @@ struct WontStart {
 impl WontStart {
     fn fails(&self, unit: &str, version: u64) -> bool {
         let key = (unit.to_string(), version);
-        self.marked.borrow().contains(&key) || self.damaged.contains(&key)
+        self.marked.lock().unwrap().contains(&key) || self.damaged.contains(&key)
     }
 }
 
@@ -345,9 +344,9 @@ fn pairs(files: &Files) -> Vec<(&str, &[u8])> {
 
 fn open(root: &Path, marks: &Marks) -> Store {
     let mut store = Store::open(root).expect("open the store");
-    let marks = Rc::clone(marks);
+    let marks = Arc::clone(marks);
     store.set_start_probe(move |unit, version| {
-        if marks.borrow().contains(&(unit.to_string(), version)) {
+        if marks.lock().unwrap().contains(&(unit.to_string(), version)) {
             Err("marked as failing by the test".to_string())
         } else {
             Ok(())
@@ -542,7 +541,7 @@ impl<'a> Run<'a> {
                 }
             }
             Op::Mark(unit, version) => {
-                self.wont.marked.borrow_mut().insert((unit, version));
+                self.wont.marked.lock().unwrap().insert((unit, version));
             }
             Op::Damage(unit, version) => {
                 let dir = self

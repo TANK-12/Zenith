@@ -46,10 +46,11 @@ export function wishesAsText(list) {
 let dialog = null;
 
 function draw(list) {
+  dialog.list = list;
   const ul = dialog.querySelector(".z-wishes");
   ul.replaceChildren();
   dialog.querySelector(".z-wish-count").textContent = list.length
-    ? `${list.length} saved in this browser`
+    ? `${list.length} saved ${dialog.store?.where ?? "in this browser"}`
     : "Nothing saved yet";
   for (const w of list.slice(0, 4)) {
     const li = document.createElement("li");
@@ -64,8 +65,13 @@ function draw(list) {
   dialog.querySelector(".z-wish-file").disabled = !list.length;
 }
 
-/** Open the dialog for a screen (its address). `onSaved(text)` runs after a save. */
-export function openChangeThis(screen, { onSaved } = {}) {
+/**
+ * Open the dialog for a screen (its address). `onSaved(text)` runs after a save. A shell
+ * with a core passes `store = {load(), save(text, screen), where}`: both resolve to the
+ * list of wishes ([{text, screen, at}], newest first) and `where` says where they are kept.
+ * Without one, wishes stay in this browser.
+ */
+export function openChangeThis(screen, { onSaved, store } = {}) {
   if (!dialog) {
     dialog = document.createElement("dialog");
     dialog.className = "z-dialog";
@@ -91,6 +97,7 @@ export function openChangeThis(screen, { onSaved } = {}) {
           <button class="z-btn z-btn-quiet" value="close">Cancel</button>
           <button type="button" class="z-btn z-btn-primary z-wish-save">Save wish</button>
         </div>
+        <p class="z-help z-quiet-error z-wish-error" role="alert" hidden></p>
         <div class="z-wish-list"><h3 class="z-wish-count"></h3><ul class="z-wishes"></ul></div>
       </form>`;
     document.body.append(dialog);
@@ -101,13 +108,34 @@ export function openChangeThis(screen, { onSaved } = {}) {
         area.focus();
         return;
       }
-      draw(saveWish(text, dialog.dataset.screen));
-      area.value = "";
-      dialog.close();
-      dialog.onSavedHook?.(text);
+      const done = (list) => {
+        draw(list);
+        area.value = "";
+        dialog.close();
+        dialog.onSavedHook?.(text);
+      };
+      const err = dialog.querySelector(".z-wish-error");
+      err.hidden = true;
+      if (!dialog.store) {
+        done(saveWish(text, dialog.dataset.screen));
+        return;
+      }
+      dialog.store.save(text, dialog.dataset.screen).then(done, (e) => {
+        err.textContent =
+          `Could not save the wish: ${e.message}. Save as file keeps it safe.`;
+        err.hidden = false;
+      });
     });
     dialog.querySelector(".z-wish-file").addEventListener("click", () => {
-      const blob = new Blob([wishesAsText(loadWishes())], {
+      const text = dialog.querySelector("textarea").value.trim();
+      const draft = text
+        ? [{
+          text,
+          screen: dialog.dataset.screen,
+          at: new Date().toISOString(),
+        }]
+        : [];
+      const blob = new Blob([wishesAsText([...draft, ...dialog.list])], {
         type: "text/plain",
       });
       const a = document.createElement("a");
@@ -119,8 +147,11 @@ export function openChangeThis(screen, { onSaved } = {}) {
   }
   dialog.dataset.screen = screen;
   dialog.onSavedHook = onSaved;
+  dialog.store = store ?? null;
+  dialog.querySelector(".z-wish-error").hidden = true;
   dialog.querySelector(".z-change-screen").textContent = screen;
-  draw(loadWishes());
+  if (store) store.load().then(draw, () => draw([]));
+  else draw(loadWishes());
   dialog.showModal();
   dialog.querySelector("textarea").focus();
   return dialog;

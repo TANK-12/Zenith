@@ -1,0 +1,12 @@
+{
+  "name": "@zenith/zenith-shell",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zenith's shell face: places, ask and search, Change this and settings, all kept by zenithd",
+  "zenith": {
+    "entry": ["src/app.js"],
+    "tests": ["node", "--test"],
+    "uses": ["zenith-ui"]
+  }
+}

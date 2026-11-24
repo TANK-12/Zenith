@@ -1,0 +1,36 @@
+{
+  "about": "What the search and ask palette searches, in the order groups are shown. A file source reads a list in a repo file: title, detail and open name fields of each item, words adds more fields to match, open_as names the key the face gets (address, app, track), hide_when leaves out items whose fields match. builtin sources are settings (the registry), wishes and asks (the records). Adding a source is one entry here.",
+  "sources": [
+    {
+      "id": "places",
+      "label": "Places",
+      "file": "packages/zenith-ui/src/places.json",
+      "list": "places",
+      "title": "label",
+      "detail": "address",
+      "open": "address",
+      "open_as": "address",
+      "words": [
+        "id"
+      ],
+      "hide_when": {
+        "status": "planned"
+      }
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "builtin": "settings"
+    },
+    {
+      "id": "wishes",
+      "label": "Wishes",
+      "builtin": "wishes"
+    },
+    {
+      "id": "asks",
+      "label": "Asks",
+      "builtin": "asks"
+    }
+  ]
+}

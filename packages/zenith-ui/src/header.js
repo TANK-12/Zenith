@@ -175,7 +175,16 @@ export class ZHeader extends HTMLElement {
     };
     const draw = () => {
       list.replaceChildren();
+      let group = null;
       results.forEach((r, i) => {
+        if (r.group && r.group !== group) {
+          group = r.group;
+          const head = document.createElement("div");
+          head.className = "z-option-group";
+          head.setAttribute("role", "presentation");
+          head.textContent = r.group;
+          list.append(head);
+        }
         const opt = document.createElement("div");
         opt.className = "z-option";
         opt.id = `z-ask-opt-${i}`;
@@ -196,8 +205,9 @@ export class ZHeader extends HTMLElement {
       if (!results.length && input.value.trim()) {
         const none = document.createElement("div");
         none.className = "z-option z-option-empty";
-        none.textContent =
-          "Nothing matches yet. Ask will answer questions once its model is in.";
+        none.textContent = this.search
+          ? `No matches for "${input.value.trim()}".`
+          : "Nothing matches yet. Ask will answer questions once its model is in.";
         list.append(none);
       }
       const show = Boolean(input.value.trim());
@@ -221,11 +231,36 @@ export class ZHeader extends HTMLElement {
       close();
       this.#emit("z-ask", { result: r });
     };
-    input.addEventListener("input", () => {
-      results = searchRegistries(input.value, registries, 7);
+    // A shell may set `header.search = async (text) => results` to search elsewhere (a
+    // core service); the newest answer wins. `header.askable = true` adds an Ask row that
+    // records the text as a question (Shift+Enter picks it straight away).
+    let asked = 0;
+    const askRow = (text) => ({
+      kind: "ask",
+      group: "Ask",
+      label: `Ask Zenith: "${text}"`,
+      detail: "Saved for later; nothing answers yet",
+      question: text,
+    });
+    const refresh = async () => {
+      const text = input.value.trim();
+      const mine = ++asked;
+      let found = [];
+      try {
+        found = this.search
+          ? (text ? await this.search(text) : [])
+          : searchRegistries(input.value, registries, 7);
+      } catch (err) {
+        if (mine === asked) {
+          this.say(`Search did not work: ${err.message}`, { error: true });
+        }
+      }
+      if (mine !== asked) return;
+      results = this.askable && text ? [...found, askRow(text)] : found;
       active = results.length ? 0 : -1;
       draw();
-    });
+    };
+    input.addEventListener("input", refresh);
     input.addEventListener("keydown", (e) => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         if (!results.length) return;
@@ -235,7 +270,10 @@ export class ZHeader extends HTMLElement {
         draw();
       } else if (e.key === "Enter") {
         e.preventDefault();
-        pick(active);
+        if (e.shiftKey && this.askable && input.value.trim()) {
+          results = [askRow(input.value.trim())];
+          pick(0);
+        } else pick(active);
       } else if (e.key === "Escape") {
         if (!list.hidden || input.value) {
           e.preventDefault();

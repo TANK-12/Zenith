@@ -23,7 +23,8 @@ that version expects; running it twice changes nothing.
 - `src/lib.rs`: everything public is re-exported here.
 - Store: open, root, install, update, rollback, roll_forward, start, check,
   recover, history, events, current, units, data_dir, version_files,
-  set_start_probe; the constant NAME, the crate's name for the map and logs.
+  set_start_probe, set_lock_wait (give up with Error::Busy instead of
+  waiting for ever); the constant NAME. A Store can move to another thread.
 - Types: Error, Result, Change, Event, Reason, Started, FailedStart,
   StartCheck, StartProbe, Repair, VersionInfo.
 
@@ -52,8 +53,7 @@ that version expects; running it twice changes nothing.
 ## Boundaries
 - Standard library only, no crates.io dependencies, no unsafe code.
 - Uses no other unit; never imports front-end or tool code.
-- v0 is a library and nothing more. Not built yet (Phase 1): no daemon, no
-  IPC, no window. Also not built: pruning old versions and kept data,
+- v0 is a library; zenithd (Phase 1) is the service that uses it. Also not built: pruning old versions and kept data,
   keeping file permissions and timestamps in copies.
 - The crash tests stop an operation in-process after a step and leave its
   partial files. They cannot show what a real power cut does to writes not

@@ -81,6 +81,12 @@ pub enum Error {
         /// Why it failed.
         why: String,
     },
+    /// Another change held the store's lock for longer than the lock wait
+    /// (see [`crate::Store::set_lock_wait`]).
+    Busy {
+        /// How long this change waited, in milliseconds.
+        waited_ms: u64,
+    },
     /// Tests only: the failure-injection hook stopped the operation here,
     /// as if the machine had lost power.
     #[cfg(test)]
@@ -136,6 +142,10 @@ impl fmt::Display for Error {
             Error::NoVersionStarts { unit, version, why } => write!(
                 f,
                 "{unit} version {version} does not start ({why}) and there is no earlier version to fall back on"
+            ),
+            Error::Busy { waited_ms } => write!(
+                f,
+                "the store is busy: another change held its lock for {waited_ms} ms"
             ),
             #[cfg(test)]
             Error::InjectedCrash { step } => write!(f, "test crash injected after step {step}"),

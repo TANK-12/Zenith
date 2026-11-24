@@ -33,6 +33,9 @@ shows what really exists. This page explains how the pieces fit.
   Both scored design rounds ran and neither passed (round 2: 8.07 against
   8.5, `docs/reviews/2026-11-24-design-round-2.md`); a third round or
   acceptance waits on a choice (DESIGN.md section 7).
+- `packages/zenith-shell/`: the shell face (Phase 1): Home and Settings,
+  ask and search, Change this and undo, all kept by zenithd. Served at
+  /ui/zenith-shell/. Design brief by Gemini: `packages/zenith-shell/DESIGN.md`.
 - Packages may use other packages only. They stay free of tool and core code
   so any face can load them (ADR-005).
 
@@ -42,7 +45,11 @@ shows what really exists. This page explains how the pieces fit.
   the data it replaces, so a roll forward can undo it; every change holds a
   lock on the store's lock file; recover finishes or undoes a change a crash
   stopped. Tested by a randomised crash and rollback sweep. Standard library
-  only, a library with no daemon or window yet.
+  only.
+- `crates/zenithd/`: the core service (Phase 1): http on 127.0.0.1 that
+  serves the faces, keeps settings with one-move undo (registry versions in
+  the store), records wishes and asks, searches, and serves the recovery
+  page with no JavaScript. Change rules: ADR-009.
 - `Cargo.toml`: the workspace at the repo root (members `crates/*`), with one
   shared `target/` folder that git ignores.
 - The crate kind is in the areas and boundaries registries: crates may use
@@ -64,21 +71,22 @@ shows what really exists. This page explains how the pieces fit.
  tools/zenith-dev  ───────────────►  every unit, doc and registry
                                      (never imported by product code)
 
- packages/zenith-ui  ◄── loaded by ──  faces (planned: the window, later the phone)
+ packages/zenith-ui  ◄── loaded by ──  packages/zenith-shell (later the phone face)
                                           │
-                                          │ talks over a bridge (planned)
+                                          │ http on 127.0.0.1 (ADR-009)
                                           ▼
-                                    crates/zenith-core
+                     crates/zenithd ──uses──► crates/zenith-core
 ```
 - The core holds the parts that must never break: storage, undo, updates.
-- Faces are web pages drawn with zenith-ui. They ask the core for things
-  through a bridge; they never touch its files directly (planned, Phase 1).
+- Faces are web pages drawn with zenith-ui. They ask zenithd for things over
+  http through `packages/zenith-shell/src/api.js`; they never touch its
+  files directly.
 - `bin/zenith-dev graph` reads each unit's declared `uses` and its real
   imports, and fails on an undeclared import, a use the boundaries table
   forbids, or a cycle.
 
 ## Future areas (names not picked yet)
-- A window host unit, Tauri 2 or wry, picked from measured numbers (planned, Phase 1).
+- A window host unit on wry, picked from measured numbers (ADR-006); its crate is planned for Phase 1.
 - Faces: the main window first, the phone later (planned, Phases 1 and 3).
 - Services: speech in and out, the new Habit Net (planned, Phase 3).
 - Contracts: the unit schema, marked unstable at first (planned).
