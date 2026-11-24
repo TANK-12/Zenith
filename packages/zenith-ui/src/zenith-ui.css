@@ -1,0 +1,1623 @@
+/* zenith-ui: the shell's look (DESIGN.md sections 1 to 3). Every colour, size and duration
+   comes from the --z-* custom properties in dist/tokens.css (or the runtime theme, which
+   writes the same names). The only extra properties are the shell's own layout values:
+   --z-rail-w, --z-top, --z-push-left, --z-push-right and --z-ask-w. */
+
+/* The one bundled font (DESIGN.md section 3): Adwaita Sans, variable weight, OFL (fonts/OFL.txt). */
+@font-face {
+  font-family: "Adwaita Sans";
+  src: url("../fonts/AdwaitaSans.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+z-shell,
+z-rail,
+z-header,
+z-pane,
+z-drawer {
+  display: block;
+  box-sizing: border-box;
+}
+
+z-shell *,
+z-shell *::before,
+z-shell *::after,
+.z-menu,
+.z-menu *,
+.z-tooltip,
+.z-dialog,
+.z-dialog * {
+  box-sizing: border-box;
+}
+
+z-shell [hidden],
+.z-menu [hidden],
+.z-dialog [hidden] {
+  display: none !important;
+}
+
+html {
+  background: var(--z-bg);
+  color: var(--z-ink);
+}
+
+body.z-app {
+  margin: 0;
+  font-family: var(--z-font);
+  font-size: var(--z-text-m);
+  line-height: var(--z-leading-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Shell frame ------------------------------------------------------------------------ */
+
+z-shell {
+  --z-rail-w: var(--z-rail);
+  --z-top: calc(var(--z-header) + var(--z-gutter));
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: var(--z-bg);
+  color: var(--z-ink);
+  font-family: var(--z-font);
+}
+
+z-shell[data-rail="words"] {
+  --z-rail-w: var(--z-rail-wide);
+}
+
+/* Tint (design round 2, F1): the rail, the header, the outer margin and the gutters are one
+   plane, the blurred wallpaper under a bg wash whose alpha is computed so header and rail
+   text and the focused pane bar keep their contrast over the wall's lo and hi. The rail and
+   the header draw no fill of their own, so they are that plane. Panes stay solid; drawers
+   are glass over the same image. */
+:root[data-z-wall] z-shell {
+  background: linear-gradient(var(--z-wash), var(--z-wash)),
+    var(--z-wall-blurred) center / cover fixed;
+}
+
+/* On the plane ink-2 is ink-2-wash: ink-2 itself, or strengthened toward ink when the wash
+   reached its 0.70 cap (tokens/color.json). Without a wall the two are the same. */
+z-rail,
+z-header {
+  --z-ink-2: var(--z-ink-2-wash);
+}
+
+:root[data-z-glass] z-drawer {
+  background: linear-gradient(var(--z-glass), var(--z-glass)),
+    var(--z-wall-blurred) center / cover fixed;
+}
+
+z-shell[data-instant],
+z-shell[data-instant] *,
+:root[data-z-instant] * {
+  transition: none !important;
+}
+
+.z-sr {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* One focus language: a 3px ink ring, 2px out, with a 1px surface halo inside it. The
+   general rule carries only (0,1,0), so the placed rings below override it. */
+:where(z-shell, .z-menu, .z-dialog) :focus-visible {
+  outline: var(--z-focus-width) solid var(--z-focus);
+  outline-offset: var(--z-focus-offset);
+  box-shadow: 0 0 0 1px var(--z-surface);
+}
+
+/* A pane or drawer with focus: the ring sits 6px inside the card, clear of the pane bar
+   (3px) by 3px, and the card keeps its own shadow. */
+z-shell :is(z-pane, z-drawer):focus-visible {
+  outline: var(--z-focus-width) solid var(--z-focus);
+  outline-offset: -6px;
+  box-shadow: var(--z-shadow-1);
+}
+
+z-shell z-drawer[data-mode="overlay"]:focus-visible {
+  box-shadow: var(--z-shadow-2);
+}
+
+/* Inside a 36px strip the controls are 28px boxes and the ring is drawn inset, so it keeps
+   3px of strip clear of the pane bar above and the tab underline below. */
+z-shell .z-strip :focus-visible {
+  outline-offset: -5px;
+  box-shadow: none;
+}
+
+/* Icons follow the Text size setting: 20px and 16px at 100%. */
+svg.z-icon[width="20"] {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+svg.z-icon[width="24"] {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+svg.z-glyph[width="16"] {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Rail ------------------------------------------------------------------------------- */
+
+z-rail {
+  position: absolute;
+  z-index: 3;
+  inset: 0 auto 0 0;
+  width: var(--z-rail-w);
+}
+
+.z-rail-nav {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--z-space-1) var(--z-gutter);
+}
+
+.z-rail-mark {
+  flex: none;
+  height: var(--z-header);
+  margin-bottom: var(--z-gutter);
+  display: grid;
+  place-items: center;
+  color: var(--z-accent);
+}
+
+z-shell[data-rail="words"] .z-rail-mark {
+  justify-items: start;
+  padding-left: 9px;
+}
+
+.z-rail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-1);
+}
+
+.z-rail-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-1);
+}
+
+.z-rail-item {
+  position: relative;
+  width: 100%;
+  height: 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--z-space-3);
+  padding: 0;
+  border: 0;
+  border-radius: var(--z-radius-m);
+  background: transparent;
+  color: var(--z-ink-2);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--z-dur-fast) var(--z-ease), color
+    var(--z-dur-fast) var(--z-ease);
+}
+
+.z-rail-item:is(:hover, .z-hover) {
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+}
+
+.z-rail-item[aria-current="page"] {
+  color: var(--z-accent);
+}
+
+.z-rail-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--z-space-1));
+  top: 10px;
+  bottom: 10px;
+  width: var(--z-accent-bar);
+  border-radius: 0 var(--z-accent-bar) var(--z-accent-bar) 0;
+  background: var(--z-accent);
+}
+
+.z-rail-word {
+  display: none;
+  font-size: var(--z-text-s);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+z-shell[data-rail="words"] .z-rail-item {
+  justify-content: flex-start;
+  padding: 0 var(--z-space-3) 0 10px;
+}
+
+z-shell[data-rail="words"] .z-rail-word {
+  display: inline;
+}
+
+.z-rail-item[aria-current="page"] .z-rail-word {
+  color: var(--z-ink);
+}
+
+/* Header ----------------------------------------------------------------------------- */
+
+z-header {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: var(--z-rail-w);
+  right: 0;
+  height: var(--z-header);
+  container: zheader / inline-size;
+}
+
+.z-header-bar {
+  height: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--z-space-4);
+  padding: 0 var(--z-space-4) 0 var(--z-gutter);
+}
+
+.z-header-start {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The crumb keeps one width whichever pane has focus (no layout shift): a share of the
+   header, never under 120px. header.js widens it into free header space first (up to 34%
+   of the header, 24rem at most) and narrows it last (--z-crumb-w). A long address drops
+   "zenith://" first, then loses whole leading segments behind an ellipsis, so the last
+   segment stays whole; the full address is in the tooltip and the name. */
+.z-crumb {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: var(--z-crumb-w, clamp(120px, 24cqw, 24rem));
+  min-width: 120px;
+  height: var(--z-pill);
+  margin-left: var(--z-space-2);
+  padding: 0 var(--z-space-2) 0 var(--z-space-3);
+  border: 0;
+  border-radius: var(--z-radius-s);
+  background: transparent;
+  color: var(--z-ink);
+  font: 500 var(--z-text-s) / 1 var(--z-font);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.z-crumb:is(:hover, .z-hover) {
+  background: var(--z-surface-2);
+}
+
+.z-crumb-scheme {
+  flex: none;
+  color: var(--z-ink-2);
+  font-weight: 400;
+}
+
+.z-crumb-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.z-crumb .z-icon {
+  flex: none;
+  margin-left: var(--z-space-1);
+  color: var(--z-ink-2);
+}
+
+/* Back and forward with no history in that direction: still a 32px target, drawn quiet. */
+.z-icon-btn[aria-disabled="true"],
+.z-icon-btn[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--z-ink-3);
+  cursor: default;
+}
+
+:root[data-z-glass] .z-icon-btn[aria-disabled="true"] {
+  color: var(--z-ink-2);
+  opacity: 0.5;
+}
+
+/* The quiet line: one message, Undo after a change. In the header it sits in the middle;
+   while a drawer overlays (the header is inert) the same line shows in that drawer's head. */
+.z-quiet {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--z-space-2);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  opacity: 0;
+  transition: opacity var(--z-dur-med) var(--z-ease);
+}
+
+.z-quiet[data-shown="true"] {
+  opacity: 1;
+}
+
+.z-quiet-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.z-quiet-error {
+  color: var(--z-ink);
+}
+
+.z-quiet-undo {
+  flex: none;
+  height: 28px;
+  padding: 0 var(--z-space-2);
+  border: 0;
+  border-radius: var(--z-radius-s);
+  background: transparent;
+  color: var(--z-ink);
+  font: 600 var(--z-text-s) / 1 var(--z-font);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.z-quiet-undo:hover {
+  background: var(--z-surface-2);
+}
+
+.z-header-end {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
+  justify-self: end;
+}
+
+/* Change this and the two drawer toggles: 8px between hit boxes. */
+.z-header-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
+}
+
+/* Ask: a solid surface-2 field with a 1px edge (1.3:1 or more on glass, tested), the
+   strong border (3:1) on hover and focus. Its width comes from the header fit. */
+.z-ask {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
+  width: var(--z-ask-w, 17.5rem);
+  height: var(--z-pill);
+  padding: 0 5px 0 11px;
+  border: 1px solid var(--z-edge);
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface-2);
+  color: var(--z-ink-2);
+  transition: border-color var(--z-dur-fast) var(--z-ease);
+}
+
+.z-ask:hover,
+.z-ask:focus-within {
+  border-color: var(--z-border-strong);
+}
+
+.z-ask:has(.z-ask-input:focus-visible) {
+  outline: var(--z-focus-width) solid var(--z-focus);
+  outline-offset: var(--z-focus-offset);
+  box-shadow: 0 0 0 1px var(--z-surface);
+}
+
+.z-ask-icon {
+  flex: none;
+}
+
+.z-ask-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--z-ink);
+  font: 400 var(--z-text-s) / 1 var(--z-font);
+}
+
+.z-ask .z-ask-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.z-ask-input::placeholder {
+  color: var(--z-ink-2);
+  opacity: 1;
+}
+
+/* Keyboard chips: 13px, 20px tall (13px is for kbd chips and zenith:// addresses only). */
+.z-ask-hint,
+.z-kbd {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--z-border);
+  border-radius: 6px;
+  background: var(--z-surface);
+  color: var(--z-ink-2);
+  font: 500 var(--z-text-xs) / 1 var(--z-font);
+  white-space: nowrap;
+}
+
+.z-ask-open {
+  display: none !important;
+}
+
+.z-ask-results {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 22rem;
+  max-height: 60vh;
+  overflow: auto;
+  padding: var(--z-space-1);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface);
+  box-shadow: var(--z-shadow-2);
+}
+
+.z-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+  min-height: 36px;
+  padding: 0 var(--z-space-3);
+  border-radius: var(--z-radius-s);
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  cursor: pointer;
+}
+
+.z-option:hover {
+  background: var(--z-surface-2);
+}
+
+.z-option[aria-selected="true"] {
+  background: var(--z-accent-soft);
+}
+
+.z-option-empty {
+  color: var(--z-ink-2);
+  cursor: default;
+  padding-block: var(--z-space-2);
+  line-height: 1.4;
+}
+
+/* Collapse by the free space right of the crumb (header.js sets data-fit): the Ctrl K hint
+   goes first, then Ask narrows to 160px, then Ask becomes a search icon, then Change this
+   becomes its pencil; the crumb narrows last, never under 120px. */
+z-header:not([data-fit="hint"]) .z-ask-hint {
+  display: none;
+}
+
+z-header:is([data-fit="ask-icon"], [data-fit="icons"]) .z-ask {
+  width: auto;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+z-header:is([data-fit="ask-icon"], [data-fit="icons"]) :is(.z-ask-input, .z-ask-icon) {
+  display: none;
+}
+
+z-header:is([data-fit="ask-icon"], [data-fit="icons"]) .z-ask-open {
+  display: inline-grid !important;
+}
+
+z-header.z-ask-forced .z-ask {
+  position: absolute;
+  z-index: 5;
+  right: var(--z-gutter);
+  width: min(20rem, calc(100cqw - 16px));
+  padding: 0 5px 0 11px;
+  border-color: var(--z-border-strong);
+  background: var(--z-surface-2);
+  box-shadow: var(--z-shadow-2);
+}
+
+z-header.z-ask-forced :is(.z-ask-input, .z-ask-icon) {
+  display: block;
+}
+
+z-header.z-ask-forced .z-ask-open {
+  display: none !important;
+}
+
+z-header[data-fit="icons"] .z-change-word {
+  display: none;
+}
+
+z-header[data-fit="icons"] .z-header-tools .z-change {
+  width: var(--z-pill);
+  padding: 0;
+}
+
+z-header[data-fit="icons"] .z-header-tools .z-change .z-icon {
+  margin: 0;
+}
+
+/* Buttons ---------------------------------------------------------------------------- */
+
+.z-icon-btn {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--z-pill);
+  height: var(--z-pill);
+  padding: 0;
+  border: 0;
+  border-radius: var(--z-radius-s);
+  background: transparent;
+  color: var(--z-ink-2);
+  cursor: pointer;
+  transition: background-color var(--z-dur-fast) var(--z-ease), color
+    var(--z-dur-fast) var(--z-ease);
+}
+
+.z-icon-btn:is(:hover, .z-hover) {
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+}
+
+/* Drawer toggles: a 4px filled side bar marks them apart from the pane split icon; pressed,
+   they sit on a 32px accent-soft pill with the icon in accent (3:1, tested) and the filled
+   half shown. */
+.z-icon .z-ic-fill {
+  opacity: 0;
+  transition: opacity var(--z-dur-fast) var(--z-ease);
+}
+
+.z-toggle[aria-expanded="true"],
+.z-toggle[aria-expanded="true"]:hover {
+  background: var(--z-accent-soft);
+  color: var(--z-accent);
+  box-shadow: inset 0 0 0 1.5px var(--z-accent);
+}
+
+.z-toggle[aria-expanded="true"] .z-ic-fill {
+  opacity: 1;
+}
+
+.z-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--z-space-2);
+  height: var(--z-pill);
+  padding: 0 var(--z-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--z-radius-s);
+  background: transparent;
+  color: var(--z-ink);
+  font: 500 var(--z-text-s) / 1 var(--z-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--z-dur-fast) var(--z-ease), border-color
+    var(--z-dur-fast) var(--z-ease);
+}
+
+.z-btn .z-icon {
+  flex: none;
+  margin-left: -4px;
+}
+
+.z-btn-primary {
+  background: var(--z-accent);
+  color: var(--z-accent-ink);
+  font-weight: 600;
+}
+
+.z-btn-primary:hover {
+  background: color-mix(in oklab, var(--z-accent) 86%, var(--z-ink));
+}
+
+.z-btn-secondary {
+  border-color: var(--z-border);
+  background: var(--z-surface);
+  box-shadow: var(--z-shadow-1);
+}
+
+.z-btn-secondary:hover,
+.z-btn-quiet:hover,
+.z-btn-danger:hover {
+  background: var(--z-surface-2);
+}
+
+/* Quiet and danger buttons have no resting shape: 8px side padding and -8px inline margin,
+   so their text keeps the row's 16px rhythm and two hover pills only touch. */
+.z-btn-quiet,
+.z-btn-danger {
+  margin-inline: calc(-1 * var(--z-space-2));
+  padding: 0 calc(var(--z-space-2) - 1px);
+}
+
+.z-btn-quiet .z-icon {
+  margin-left: 0;
+}
+
+/* Change this at rest: the Ask field's 1px edge, 32px tall, 12px side padding. */
+.z-header-tools .z-change {
+  margin: 0;
+  padding: 0 var(--z-space-3);
+  border-color: var(--z-edge);
+  color: var(--z-ink);
+}
+
+.z-header-tools .z-change .z-icon {
+  margin-left: -4px;
+  color: var(--z-ink-2);
+}
+
+.z-btn-danger {
+  color: var(--z-danger);
+}
+
+.z-btn:disabled,
+.z-btn[aria-disabled="true"] {
+  border-color: var(--z-border);
+  background: transparent;
+  color: var(--z-ink-3);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Panes and strips ------------------------------------------------------------------- */
+
+.z-panes {
+  position: absolute;
+  z-index: 1;
+  top: var(--z-top);
+  bottom: var(--z-gutter);
+  left: calc(var(--z-rail-w) + var(--z-gutter) + var(--z-push-left, 0px));
+  right: calc(var(--z-gutter) + var(--z-push-right, 0px));
+  display: flex;
+  gap: var(--z-gutter);
+}
+
+/* A pane is a card: 14px radius, a 1px border all round and the first shadow. The pane bar
+   lies over the card's top edge and follows its top corner arcs. */
+z-pane {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-l);
+  background: var(--z-surface);
+  box-shadow: var(--z-shadow-1);
+  outline: none;
+}
+
+z-pane[hidden] {
+  display: none;
+}
+
+/* The strip, shared by pane strips and drawer heads: 36px from the card's top edge to the
+   hairline (the card border is part of it), title and text at the 24px inset, controls as
+   28px boxes centred in it. */
+.z-strip {
+  flex: none;
+  height: calc(var(--z-strip) - 1px);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--z-space-1) 0 var(--z-space-6);
+  border-bottom: 1px solid var(--z-border);
+}
+
+/* The bar layer covers the card's border box and is clipped to its 14px corners; its 3px
+   bar lies across the full width at the top, so the bar follows the top arcs. Every pane
+   reserves it; only the focused pane paints it (accent), the others keep their 1px top
+   hairline like their other sides. The bar is the only focus cue: titles are all ink. */
+.z-strip-bar {
+  position: absolute;
+  z-index: 1;
+  inset: -1px;
+  overflow: hidden;
+  border-radius: var(--z-radius-l);
+  pointer-events: none;
+}
+
+.z-strip-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--z-accent-bar);
+  background: transparent;
+  transition: background-color var(--z-dur-med) var(--z-ease);
+}
+
+z-pane[focused] .z-strip-bar::before {
+  background: var(--z-accent);
+}
+
+.z-strip-title {
+  flex: 0 1 auto;
+  min-width: 3em;
+  margin: 0;
+  overflow: hidden;
+  color: var(--z-ink);
+  font-size: var(--z-text-l);
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Between the title and the first tab: a 16px hairline with 12px each side. */
+.z-strip-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--z-space-3);
+  background: var(--z-border);
+}
+
+.z-strip .z-switch-panes {
+  flex: none;
+  width: auto;
+  height: 28px;
+  margin: 0 var(--z-space-3) 0 calc(-1 * var(--z-space-2));
+}
+
+.z-strip .z-switch-panes .z-seg-item {
+  flex: none;
+  height: 24px;
+  padding: 0 var(--z-space-3);
+}
+
+.z-tabs {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.z-tab {
+  position: relative;
+  height: 28px;
+  padding: 0 var(--z-space-3);
+  border: 0;
+  border-radius: var(--z-radius-s);
+  background: transparent;
+  color: var(--z-ink-2);
+  font: 500 var(--z-text-s) / 1 var(--z-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--z-dur-fast) var(--z-ease), color
+    var(--z-dur-fast) var(--z-ease);
+}
+
+.z-tab:is(:hover, .z-hover) {
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+}
+
+.z-tab[aria-selected="true"] {
+  color: var(--z-ink);
+}
+
+/* The active tab's 2px underline lies on the strip's hairline, 4px under the tab box. */
+.z-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: var(--z-space-3);
+  right: var(--z-space-3);
+  bottom: -4px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--z-accent);
+}
+
+/* Strip actions: the pane's own first, then the shared set in a fixed order (the pane
+   split, settings). 18px icons in 28px boxes, 4px apart. */
+.z-strip-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-1);
+  margin-left: auto;
+}
+
+.z-strip .z-icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.z-strip .z-icon-btn svg.z-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.z-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  container: zpane / inline-size;
+  padding: var(--z-space-6);
+  border-radius: 0 0 calc(var(--z-radius-l) - 1px) calc(var(--z-radius-l) -
+    1px);
+}
+
+/* Scroll cue: while more lies below, the scroller's last 40px fade out through a mask (so
+   it works on glass with no dark band), and a 6px thumb shows only while scrolling
+   (pane.js and drawer.js set data-more and data-scrolling). */
+:is(.z-pane-body, .z-drawer-body)::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+:is(.z-pane-body, .z-drawer-body)::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:is(.z-pane-body, .z-drawer-body)::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: transparent;
+}
+
+:is(.z-pane-body, .z-drawer-body)[data-scrolling]::-webkit-scrollbar-thumb {
+  background: var(--z-border-strong);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  :is(.z-pane-body, .z-drawer-body) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--z-border-strong) transparent;
+  }
+}
+
+:is(z-pane, z-drawer)[data-more] > :is(.z-pane-body, .z-drawer-body) {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - 40px),
+    transparent calc(100% - 4px)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - 40px),
+    transparent calc(100% - 4px)
+  );
+}
+
+/* Drawers ---------------------------------------------------------------------------- */
+
+/* Drawers are cards in every mode, like the panes: 14px radius, a 1px border, the first
+   shadow and 8px gutters; glass in tint mode. */
+z-drawer {
+  position: absolute;
+  z-index: 2;
+  top: var(--z-top);
+  bottom: var(--z-gutter);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-l);
+  background: var(--z-surface);
+  box-shadow: var(--z-shadow-1);
+  outline: none;
+  visibility: hidden;
+  transition: transform var(--z-dur-med) var(--z-ease-exit), visibility 0s
+    linear var(--z-dur-med);
+}
+
+z-drawer[side="left"] {
+  left: calc(var(--z-rail-w) + var(--z-gutter));
+  width: var(--z-drawer-left);
+  transform: translateX(calc(-100% - var(--z-gutter) - var(--z-rail-w)));
+}
+
+z-drawer[side="right"] {
+  right: var(--z-gutter);
+  width: var(--z-drawer-right);
+  transform: translateX(calc(100% + var(--z-gutter)));
+}
+
+z-drawer[data-state="open"] {
+  visibility: visible;
+  transform: none;
+  transition: transform var(--z-dur-med) var(--z-ease), visibility 0s;
+}
+
+z-drawer[data-mode="overlay"] {
+  box-shadow: var(--z-shadow-2);
+}
+
+:root[data-z-motion="calm"] z-drawer {
+  transform: none;
+  opacity: 0;
+  transition: opacity var(--z-dur-fast) var(--z-ease-exit), visibility 0s linear
+    var(--z-dur-fast);
+}
+
+:root[data-z-motion="calm"] z-drawer[data-state="open"] {
+  opacity: 1;
+  transition: opacity var(--z-dur-fast) var(--z-ease), visibility 0s;
+}
+
+/* The drawer head reads like a pane strip: title, the 16px divider, the context word. */
+.z-drawer-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+}
+
+.z-drawer-name .z-strip-sep {
+  align-self: center;
+}
+
+.z-drawer-title {
+  flex: none;
+  min-width: 0;
+  color: var(--z-ink);
+}
+
+.z-drawer-context {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+z-drawer:not([data-mode="overlay"]) .z-drawer-close {
+  display: none;
+}
+
+/* The quiet line under an overlaying drawer's title, so Undo stays in reach. */
+.z-drawer-quiet {
+  flex: none;
+  justify-content: flex-start;
+  min-height: 36px;
+  padding: 0 var(--z-space-3) 0 var(--z-space-6);
+  border-bottom: 1px solid var(--z-border);
+  opacity: 1;
+}
+
+.z-drawer-quiet:not([data-shown="true"]),
+z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
+  display: none;
+}
+
+.z-drawer-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--z-space-3) var(--z-space-4) var(--z-space-6) var(--z-space-6);
+}
+
+/* Lists bleed their hover pill into the inset, so row text keeps the 24px line. */
+:is(.z-pane-body, .z-drawer-body) .z-list {
+  margin-inline: calc(-1 * var(--z-space-3));
+}
+
+/* A drawer's foot, pinned 16px from its bottom edge with a hairline above. */
+.z-drawer-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-2);
+  margin: 0 var(--z-space-3);
+  padding: var(--z-space-3) var(--z-space-3) var(--z-space-4);
+  border-top: 1px solid var(--z-border);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+}
+
+.z-scrim {
+  position: absolute;
+  z-index: 15;
+  inset: 0;
+  background: var(--z-scrim);
+}
+
+/* Components ------------------------------------------------------------------------- */
+
+.z-label {
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  font-weight: 500;
+  line-height: var(--z-leading-heading);
+}
+
+/* Help lines that carry meaning: 15px ink-2. */
+.z-help {
+  margin: 0;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-help);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.z-meta {
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A zenith:// address as metadata: one of the two places 13px is used (kbd chips the other). */
+.z-address {
+  color: var(--z-ink-2);
+  font-family: var(--z-font-mono);
+  font-size: var(--z-text-xs);
+}
+
+/* Setting rows stay within the pane minimum, so a label and its control sit together. */
+.z-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+  max-width: var(--z-pane-min);
+}
+
+.z-field + .z-field {
+  margin-top: var(--z-space-4);
+}
+
+.z-field-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+}
+
+.z-field-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.z-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--z-space-2);
+}
+
+.z-field-head-center {
+  align-items: center;
+}
+
+.z-field-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--z-space-2);
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Segmented control: unchosen segments are clear on the surface-2 track in ink-2; the
+   chosen one has an accent-soft fill, a 1.5px inset accent edge (4.8:1 on surface-2,
+   tested) inside its box and ink at 600, the same in every mode. */
+.z-seg {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 32px;
+  padding: 2px;
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface-2);
+}
+
+.z-seg-item {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--z-space-1);
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--z-ink-2);
+  font: 500 var(--z-text-s) / 1 var(--z-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--z-dur-fast) var(--z-ease), color
+    var(--z-dur-fast) var(--z-ease);
+}
+
+.z-seg-item:is(:hover, .z-hover) {
+  color: var(--z-ink);
+}
+
+.z-seg-item[aria-checked="true"] {
+  background: var(--z-accent-soft);
+  color: var(--z-ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1.5px var(--z-accent);
+}
+
+.z-switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--z-border-strong);
+  border-radius: var(--z-radius-pill);
+  background: var(--z-surface-2);
+  cursor: pointer;
+  transition: background-color var(--z-dur-fast) var(--z-ease), border-color
+    var(--z-dur-fast) var(--z-ease);
+}
+
+.z-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--z-ink-2);
+  transition: transform var(--z-dur-fast) var(--z-ease), background-color
+    var(--z-dur-fast) var(--z-ease);
+}
+
+.z-switch[aria-checked="true"] {
+  border-color: var(--z-accent);
+  background: var(--z-accent);
+}
+
+.z-switch[aria-checked="true"] .z-switch-knob {
+  transform: translateX(16px);
+  background: var(--z-accent-ink);
+}
+
+.z-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--z-space-3);
+  border: 1px solid var(--z-border-strong);
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface);
+  color: var(--z-ink);
+  font: 400 var(--z-text-m) / 1.25 var(--z-font);
+}
+
+.z-input::placeholder {
+  color: var(--z-ink-2);
+  opacity: 1;
+}
+
+.z-textarea {
+  height: auto;
+  padding: var(--z-space-2) var(--z-space-3);
+  line-height: var(--z-leading-body);
+  resize: vertical;
+}
+
+.z-range {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.z-range::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: var(--z-radius-pill);
+  background: var(--z-surface-2);
+  box-shadow: inset 0 0 0 1px var(--z-border);
+}
+
+.z-range::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -6px;
+  border: 2px solid var(--z-ink);
+  border-radius: 50%;
+  background: var(--z-surface);
+  box-shadow: var(--z-shadow-1);
+  appearance: none;
+}
+
+.z-range::-moz-range-track {
+  height: 8px;
+  border-radius: var(--z-radius-pill);
+  background: var(--z-surface-2);
+}
+
+.z-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--z-ink);
+  border-radius: 50%;
+  background: var(--z-surface);
+}
+
+/* The fixed hue track: 6px of hues at OKLCH L 0.70, C 0.08 with a 1px border-strong edge
+   (3:1 on the surface, tested), drawn behind a clear range track and inset by half the
+   knob, so a hue sits under the knob that picks it. Hues the guard moves (2-85 and
+   125-175) lie under solid ink-3 at 35% with a 1px ink-3 tick at each edge: they are
+   skipped, and the readout says so. */
+.z-hue-range {
+  position: relative;
+}
+
+.z-hue-track {
+  position: absolute;
+  top: 9px;
+  left: 10px;
+  right: 10px;
+  height: 6px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--z-border-strong);
+  pointer-events: none;
+}
+
+.z-hue-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--z-ink-3) 35%, transparent);
+}
+
+.z-hue-band::before,
+.z-hue-band::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--z-ink-3);
+}
+
+.z-hue-band::before {
+  left: 0;
+}
+
+.z-hue-band::after {
+  right: 0;
+}
+
+.z-hue-range .z-range {
+  position: relative;
+}
+
+.z-hue-range .z-range::-webkit-slider-runnable-track {
+  height: 6px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.z-hue-range .z-range::-webkit-slider-thumb {
+  margin-top: -7px;
+}
+
+.z-hue-range .z-range::-moz-range-track {
+  height: 6px;
+  background: transparent;
+}
+
+.z-hue-swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--z-accent);
+  box-shadow: inset 0 0 0 1px var(--z-border);
+}
+
+.z-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--z-space-3) 0 var(--z-space-2);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-pill);
+  background: var(--z-surface);
+  color: var(--z-ink);
+  font: 500 var(--z-text-s) / 1 var(--z-font);
+  white-space: nowrap;
+}
+
+.z-chip .z-glyph {
+  flex: none;
+}
+
+.z-chip[data-status="verified"] .z-glyph {
+  color: var(--z-ok);
+}
+
+.z-chip[data-status="waiting"] .z-glyph {
+  color: var(--z-warn);
+}
+
+.z-chip[data-status="reasoned"] .z-glyph,
+.z-chip[data-status="planned"] .z-glyph {
+  color: var(--z-ink-2);
+}
+
+.z-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: var(--z-pane-min);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.z-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-3);
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--z-space-3);
+  border: 0;
+  border-radius: var(--z-radius-s);
+  background: transparent;
+  color: var(--z-ink);
+  font: 400 var(--z-text-s) / 1.25 var(--z-font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--z-dur-fast) var(--z-ease);
+}
+
+.z-row:is(:hover, .z-hover) {
+  background: var(--z-surface-2);
+}
+
+.z-row:is([aria-selected="true"], [aria-current="true"]) {
+  background: var(--z-accent-soft);
+  font-weight: 500;
+}
+
+/* The row's accent bar sits on the pill's flat left edge: 8px in from top and bottom. */
+.z-row:is([aria-selected="true"], [aria-current="true"])::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: var(--z-accent-bar);
+  border-radius: 2px;
+  background: var(--z-accent);
+}
+
+.z-row > .z-icon {
+  flex: none;
+  color: var(--z-ink-2);
+}
+
+.z-row > .z-meta,
+.z-row > .z-chip {
+  margin-left: auto;
+}
+
+.z-card {
+  padding: var(--z-space-4);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface);
+  box-shadow: var(--z-shadow-1);
+}
+
+.z-card-title {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-l);
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+}
+
+/* Menus, tooltips and dialogs -------------------------------------------------------- */
+
+.z-menu {
+  position: fixed;
+  z-index: 40;
+  min-width: 13rem;
+  padding: var(--z-space-1);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface);
+  box-shadow: var(--z-shadow-2);
+  font-family: var(--z-font);
+}
+
+.z-menu-heading {
+  padding: var(--z-space-2) var(--z-space-3) var(--z-space-1);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+}
+
+.z-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-3);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--z-space-3);
+  border: 0;
+  border-radius: var(--z-radius-s);
+  background: transparent;
+  color: var(--z-ink);
+  font: 400 var(--z-text-s) / 1 var(--z-font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.z-menu-item:hover,
+.z-menu-item:focus-visible {
+  background: var(--z-surface-2);
+}
+
+.z-menu-item .z-icon {
+  color: var(--z-ink-2);
+}
+
+.z-menu-item[aria-disabled="true"] {
+  color: var(--z-ink-2);
+  cursor: default;
+}
+
+.z-menu-gap {
+  width: 20px;
+}
+
+.z-menu-detail {
+  margin-left: auto;
+  padding-left: var(--z-space-4);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+}
+
+.z-menu-sep {
+  height: 1px;
+  margin: var(--z-space-1) var(--z-space-2);
+  background: var(--z-border);
+}
+
+.z-tooltip {
+  position: fixed;
+  z-index: 50;
+  top: 0;
+  left: 0;
+  padding: 6px var(--z-space-2);
+  border-radius: 6px;
+  background: var(--z-ink);
+  color: var(--z-surface);
+  font: 500 var(--z-text-s) / 1.2 var(--z-font);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--z-shadow-2);
+}
+
+.z-tooltip kbd {
+  margin-left: var(--z-space-2);
+  color: var(--z-surface-2);
+  font: inherit;
+  font-weight: 400;
+}
+
+.z-dialog {
+  width: 100%;
+  max-width: min(34rem, calc(100vw - 32px));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--z-ink);
+  font-family: var(--z-font);
+}
+
+.z-dialog::backdrop {
+  background: var(--z-scrim);
+}
+
+.z-dialog-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-3);
+  padding: var(--z-space-5) var(--z-space-6) var(--z-space-6);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-l);
+  background: var(--z-surface);
+  box-shadow: var(--z-shadow-2);
+}
+
+.z-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+}
+
+.z-dialog-head h2 {
+  margin: 0;
+  font-size: var(--z-text-xl);
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+}
+
+.z-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-4);
+}
+
+.z-grow {
+  flex: 1;
+}
+
+.z-wish-list h3 {
+  margin: var(--z-space-2) 0 var(--z-space-2);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  font-weight: 600;
+}
+
+.z-wishes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.z-wishes li {
+  padding: var(--z-space-2) var(--z-space-3);
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface-2);
+}
+
+.z-wishes p {
+  margin: 0 0 2px;
+  font-size: var(--z-text-s);
+}

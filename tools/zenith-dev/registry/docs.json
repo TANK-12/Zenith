@@ -1,0 +1,37 @@
+{
+  "about": "Rules that keep the docs short, true and in step with the code. zenith-dev check enforces all of them.",
+  "limits": [
+    {"path": "AGENTS.md", "max_lines": 120},
+    {"path": "README.md", "max_lines": 150},
+    {"path": "INDEX.md", "max_lines": 250},
+    {"path": "docs/MAP.md", "max_lines": 150}
+  ],
+  "pointers": {"files": ["CLAUDE.md", "GEMINI.md", "CODEX.md"], "max_lines": 5, "must_mention": "AGENTS.md"},
+  "unit_readme": {
+    "max_lines": 60,
+    "headings": ["What it owns", "Public entry points", "Key files", "Tests & checks", "Boundaries"]
+  },
+  "adr": {
+    "dir": "docs/DECISIONS",
+    "pattern": "^ADR-(\\d{3})-[a-z0-9-]+\\.md$",
+    "headings": ["Status", "Context", "Decision", "Consequences"],
+    "statuses": ["proposed", "accepted", "rejected", "superseded"]
+  },
+  "path_refs": {
+    "about": "Every `backticked/path` in these docs must exist (from the repo root or the doc's folder) unless its line says (planned) or the root .gitignore names it (generated output such as docs/shots/, which a clean checkout never has).",
+    "docs": ["*.md", "docs/*.md", "docs/DECISIONS/*.md", "docs/GUIDES/*.md", "crates/*/README.md", "packages/*/README.md", "tools/*/README.md"],
+    "planned_marker": "(planned)",
+    "extensions": [".md", ".json", ".js", ".mjs", ".css", ".html", ".py", ".toml", ".png", ".jpg", ".webp"]
+  },
+  "index": {
+    "markdown": "INDEX.md",
+    "json": "zenith.index.json",
+    "begin": "<!-- zenith-dev index: begin (generated, do not edit by hand) -->",
+    "end": "<!-- zenith-dev index: end -->"
+  },
+  "status": {
+    "path": "docs/STATUS.json",
+    "states": ["verified", "reasoned", "planned", "in progress", "waiting", "blocked"],
+    "evidence_required_for": ["verified"]
+  }
+}

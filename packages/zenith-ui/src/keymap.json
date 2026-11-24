@@ -1,0 +1,33 @@
+{
+  "about": "Zenith's keys (DESIGN.md section 2). Tooltips read their hints from here and tests/keymap.test.mjs checks every chord against src/reserved-keys.json. yieldsToEditor: a focused text field or editor keeps the chord.",
+  "keys": [
+    {
+      "id": "drawer.left",
+      "keys": "Ctrl+Alt+B",
+      "label": "Show or hide the left drawer"
+    },
+    {
+      "id": "drawer.right",
+      "keys": "Ctrl+Alt+I",
+      "label": "Show or hide the right drawer"
+    },
+    { "id": "nav.back", "keys": "Alt+Left", "label": "Go back" },
+    { "id": "nav.forward", "keys": "Alt+Right", "label": "Go forward" },
+    { "id": "pane.a", "keys": "Ctrl+1", "label": "Focus pane A" },
+    { "id": "pane.b", "keys": "Ctrl+2", "label": "Focus pane B" },
+    { "id": "region.next", "keys": "F6", "label": "Next region" },
+    { "id": "region.prev", "keys": "Shift+F6", "label": "Previous region" },
+    {
+      "id": "ask",
+      "keys": "Ctrl+K",
+      "label": "Ask or search",
+      "yieldsToEditor": true
+    },
+    {
+      "id": "undo",
+      "keys": "Ctrl+Z",
+      "label": "Undo the last change",
+      "yieldsToEditor": true
+    }
+  ]
+}

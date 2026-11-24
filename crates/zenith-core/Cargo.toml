@@ -1,0 +1,14 @@
+[package]
+name = "zenith-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Zenith's core: the undo store, where every change to a unit undoes in one move"
+
+[package.metadata.zenith]
+entry = ["src/lib.rs"]
+tests = ["cargo", "test", "-q"]
+uses = []
+
+[lints]
+workspace = true

@@ -1,0 +1,220 @@
+{
+  "about": "The one settings registry (DESIGN.md sections 2 and 4). The right drawer's Look and Sound and each pane's gear are filtered views of it, never a second settings home. type: choice, toggle, range or planned. module: which part of Zenith a setting belongs to.",
+  "settings": [
+    {
+      "id": "look.mode",
+      "group": "Look",
+      "module": "shell",
+      "label": "Mode",
+      "type": "choice",
+      "default": "auto",
+      "help": "Auto follows the wallpaper when tint is on, otherwise the system.",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto"
+        },
+        {
+          "value": "light",
+          "label": "Light"
+        },
+        {
+          "value": "dark",
+          "label": "Dark"
+        }
+      ]
+    },
+    {
+      "id": "look.tint",
+      "group": "Look",
+      "module": "shell",
+      "label": "Wallpaper tint",
+      "type": "toggle",
+      "default": false,
+      "help": "Takes the hue and its strength from the wallpaper."
+    },
+    {
+      "id": "look.hueSource",
+      "group": "Look",
+      "module": "shell",
+      "label": "Hue",
+      "type": "choice",
+      "default": "wallpaper",
+      "options": [
+        {
+          "value": "wallpaper",
+          "label": "Wallpaper"
+        },
+        {
+          "value": "fixed",
+          "label": "Fixed"
+        }
+      ],
+      "when": "look.tint"
+    },
+    {
+      "id": "look.hue",
+      "group": "Look",
+      "module": "shell",
+      "label": "Fixed hue",
+      "type": "range",
+      "default": 250,
+      "min": 0,
+      "max": 359,
+      "step": 1,
+      "unit": "°",
+      "track": "hue",
+      "when": "look.hueSource=fixed|!look.tint"
+    },
+    {
+      "id": "look.glass",
+      "group": "Look",
+      "module": "shell",
+      "label": "Glass",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        {
+          "value": "on",
+          "label": "On"
+        },
+        {
+          "value": "solid",
+          "label": "Solid"
+        }
+      ],
+      "when": "look.tint"
+    },
+    {
+      "id": "look.text",
+      "group": "Look",
+      "module": "shell",
+      "label": "Text size",
+      "type": "choice",
+      "default": "100",
+      "options": [
+        {
+          "value": "100",
+          "label": "100%"
+        },
+        {
+          "value": "112",
+          "label": "112%"
+        },
+        {
+          "value": "125",
+          "label": "125%"
+        },
+        {
+          "value": "150",
+          "label": "150%"
+        }
+      ]
+    },
+    {
+      "id": "look.motion",
+      "group": "Look",
+      "module": "shell",
+      "label": "Motion",
+      "type": "choice",
+      "default": "system",
+      "options": [
+        {
+          "value": "system",
+          "label": "System"
+        },
+        {
+          "value": "calm",
+          "label": "Calm"
+        },
+        {
+          "value": "off",
+          "label": "Off"
+        }
+      ]
+    },
+    {
+      "id": "shell.rail",
+      "group": "Shell",
+      "module": "shell",
+      "label": "Rail",
+      "type": "choice",
+      "default": "icons",
+      "options": [
+        {
+          "value": "icons",
+          "label": "Icons"
+        },
+        {
+          "value": "words",
+          "label": "Icons and words"
+        }
+      ]
+    },
+    {
+      "id": "sound.level",
+      "group": "Sound",
+      "module": "shell",
+      "label": "Sound",
+      "type": "choice",
+      "default": "off",
+      "help": "Nothing plays unless you choose it.",
+      "options": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "touches",
+          "label": "Touches"
+        },
+        {
+          "value": "full",
+          "label": "Full"
+        }
+      ]
+    },
+    {
+      "id": "sound.speech",
+      "group": "Sound",
+      "module": "shell",
+      "label": "Speech",
+      "type": "planned",
+      "help": "In and out, with small local models loaded only when used."
+    },
+    {
+      "id": "sound.player",
+      "group": "Sound",
+      "module": "shell",
+      "label": "Music player",
+      "type": "planned",
+      "help": "A built-in player and visualiser, silent until you press play."
+    },
+    {
+      "id": "tokens.values",
+      "group": "Tokens",
+      "module": "showcase.tokens",
+      "label": "Show colours as",
+      "type": "choice",
+      "default": "hex",
+      "options": [
+        {
+          "value": "hex",
+          "label": "Hex"
+        },
+        {
+          "value": "oklch",
+          "label": "OKLCH"
+        }
+      ]
+    },
+    {
+      "id": "components.disabled",
+      "group": "Components",
+      "module": "showcase.components",
+      "label": "Show disabled states",
+      "type": "toggle",
+      "default": false
+    }
+  ]
+}

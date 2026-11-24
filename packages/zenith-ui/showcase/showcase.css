@@ -1,0 +1,639 @@
+/* Showcase-only layout. Like the package CSS it uses only --z-* custom properties. */
+
+/* One reading axis: pane content starts at the strip title's 24px inset, left-aligned, at
+   most 1024px wide (prose 68ch). */
+.sc-page {
+  max-width: 64rem;
+  margin: 0;
+}
+
+/* Section headings inside panes: 20/600 ink, 32px above and 12px below (the strip title
+   stays 18/600). A help line under a heading carries on 12px further down. */
+.sc-section + .sc-section {
+  margin-top: var(--z-space-7);
+}
+
+.sc-h {
+  margin: 0 0 var(--z-space-3);
+  color: var(--z-ink);
+  font-size: var(--z-text-section);
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+}
+
+.sc-note {
+  margin: 0;
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+
+/* Colour-role groups flow in two columns of at least 480px, 32px apart, each group kept
+   whole, so a group never waits on its neighbour's height. Groups stack 32px apart: 24px
+   here plus the 8px each tile keeps under its captions. */
+.sc-groups {
+  margin-top: var(--z-space-5);
+  columns: 2 30rem;
+  column-gap: var(--z-space-7);
+}
+
+.sc-group-block {
+  break-inside: avoid;
+  padding-bottom: var(--z-space-6);
+}
+
+/* Group labels: 14/600 ink headings. */
+.sc-subhead {
+  margin: 0 0 var(--z-space-2);
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+}
+
+/* Colour role swatches: each sample draws the pair it measures. showcase.js sets the tile
+   columns per group (as many 9rem tiles as fit, never one alone on a row). */
+.sc-swatches {
+  display: grid;
+  grid-template-columns: repeat(var(--sc-cols, 3), minmax(0, 1fr));
+  gap: var(--z-space-1);
+  margin: 0 calc(-1 * var(--z-space-1));
+}
+
+.sc-swatch {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--z-space-1) var(--z-space-1) var(--z-space-2);
+  border: 0;
+  border-radius: var(--z-radius-m);
+  background: transparent;
+  color: var(--z-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sc-swatch:hover {
+  background: var(--z-surface-2);
+}
+
+/* No swatch looks chosen until you pick one; then it is the one the inspector shows. */
+.sc-swatch[aria-pressed="true"] {
+  background: var(--z-accent-soft);
+}
+
+.sc-sample {
+  position: relative;
+  height: 48px;
+  margin-bottom: var(--z-space-2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--z-space-3);
+  border-radius: var(--z-radius-s);
+  box-shadow: inset 0 0 0 1px var(--z-border);
+  overflow: hidden;
+}
+
+.sc-on-glass {
+  background: linear-gradient(var(--z-glass), var(--z-glass)),
+    var(--z-wall-blurred) center / cover fixed !important;
+}
+
+/* In tint the glass tile shows a crop of the wall from under the right drawer. */
+.sc-on-glass[data-crop] {
+  background: linear-gradient(var(--z-glass), var(--z-glass)),
+    var(--z-wall-blurred) var(--sc-crop) no-repeat !important;
+}
+
+.sc-on-wash {
+  background: linear-gradient(var(--z-wash), var(--z-wash)),
+    var(--z-wall-blurred) center / cover fixed !important;
+}
+
+.sc-aa {
+  font-size: var(--z-text-l);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sc-ratio {
+  margin-left: auto;
+  font-size: var(--z-text-s);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-sample[data-mark] .sc-ratio {
+  color: var(--z-ink-2);
+}
+
+.sc-mark-line {
+  width: 40%;
+  height: 0;
+  border-top: 1px solid currentColor;
+}
+
+.sc-mark-box {
+  width: 28px;
+  height: 20px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+
+.sc-mark-bar {
+  width: 40%;
+  height: var(--z-accent-bar);
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.sc-mark-bar-short {
+  width: 28px;
+  margin-left: var(--z-space-2);
+}
+
+.sc-mark-circle {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.sc-mark-ring {
+  width: 24px;
+  height: 16px;
+  border-radius: 6px;
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+  margin-left: 5px;
+}
+
+.sc-swatch-name {
+  overflow: hidden;
+  padding-left: 2px;
+  font-size: var(--z-text-s);
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-swatch-value,
+.sc-swatch-pair {
+  overflow: hidden;
+  padding-left: 2px;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-swatch-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-verdict {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
+  margin: 0;
+  padding: var(--z-space-2) var(--z-space-3);
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+}
+
+.sc-verdict .z-glyph {
+  flex: none;
+  color: var(--z-ok);
+}
+
+.sc-verdict[data-status="error"] .z-glyph {
+  color: var(--z-danger);
+}
+
+/* Type, space, radius, icons. */
+.sc-type {
+  margin-top: var(--z-space-3);
+  display: flex;
+  flex-direction: column;
+}
+
+.sc-type-row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--z-space-3);
+  padding: var(--z-space-2) 0;
+  border-bottom: 1px solid var(--z-border);
+}
+
+.sc-type-row:last-child {
+  border-bottom: 0;
+}
+
+.sc-type-meta {
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-type-sample {
+  overflow: hidden;
+  line-height: var(--z-leading-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-stairs {
+  margin-top: var(--z-space-4);
+  display: flex;
+  align-items: flex-end;
+  gap: var(--z-space-4);
+  flex-wrap: wrap;
+}
+
+.sc-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--z-space-2);
+}
+
+.sc-step-box {
+  display: block;
+  border-radius: 2px;
+  background: var(--z-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--z-accent);
+}
+
+.sc-radii {
+  margin-top: var(--z-space-4);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--z-space-3);
+}
+
+.sc-radius {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sc-radius-box {
+  height: 48px;
+  margin-bottom: var(--z-space-2);
+  border: 1px solid var(--z-border-strong);
+  background: var(--z-surface-2);
+}
+
+.sc-radius-label {
+  font-size: var(--z-text-s);
+  font-weight: 500;
+}
+
+.sc-icons {
+  margin-top: var(--z-space-4);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: var(--z-space-2);
+}
+
+.sc-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--z-space-2);
+  padding: var(--z-space-3) var(--z-space-1) var(--z-space-2);
+  border-radius: var(--z-radius-m);
+  background: var(--z-bg);
+  color: var(--z-ink);
+}
+
+.sc-icon .z-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Components. */
+.sc-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--z-space-8);
+}
+
+.sc-controls > .sc-section + .sc-section {
+  margin-top: var(--z-space-7);
+}
+
+.sc-row {
+  margin-top: var(--z-space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2);
+}
+
+/* Buttons: every visible gap is 16px (quiet buttons carry -8px margins, zenith-ui.css). */
+.sc-buttons {
+  gap: var(--z-space-4);
+}
+
+.sc-section > .z-field,
+.sc-section > .sc-narrow,
+.sc-section > .z-list,
+.sc-section > .z-card {
+  margin-top: var(--z-space-3);
+}
+
+/* Straight under a heading, content starts at the heading's 12px. */
+.sc-section > .sc-h + :not(.sc-note) {
+  margin-top: 0;
+}
+
+/* The Components pane's one measure, 352px: the text field, the segmented control, toggle
+   rows (switch at the right edge) and list rows, whose pills bleed 12px each side so their
+   text keeps the same edges. */
+.sc-narrow,
+.sc-controls .z-field {
+  max-width: 22rem;
+}
+
+.sc-controls .z-list {
+  max-width: calc(22rem + 2 * var(--z-space-3));
+}
+
+.sc-places .z-row > span:not(.z-address, .z-chip) {
+  flex: none;
+}
+
+.sc-places .z-row > .z-address {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-card {
+  max-width: 26rem;
+}
+
+.sc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+}
+
+.sc-card-text {
+  margin: var(--z-space-2) 0 var(--z-space-3);
+  color: var(--z-ink);
+  font-size: var(--z-text-m);
+  line-height: var(--z-leading-body);
+}
+
+.sc-card .z-meta {
+  margin: 0;
+}
+
+.sc-state {
+  margin-top: var(--z-space-3);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--z-space-2);
+  padding: var(--z-space-5);
+  border: 1px dashed var(--z-border-strong);
+  border-radius: var(--z-radius-m);
+  color: var(--z-ink-2);
+}
+
+.sc-state h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
+  margin: var(--z-space-1) 0 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-l);
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+}
+
+.sc-state .z-help {
+  max-width: 52ch;
+}
+
+.sc-state .z-btn {
+  margin-top: var(--z-space-2);
+}
+
+.sc-state-error {
+  border-style: solid;
+  border-color: var(--z-border);
+  border-left: var(--z-accent-bar) solid var(--z-danger);
+}
+
+.sc-state-error .z-glyph {
+  color: var(--z-danger);
+}
+
+.sc-state-page {
+  max-width: 32rem;
+  margin: var(--z-space-9) auto 0;
+}
+
+/* Hues view. */
+.sc-hues {
+  width: 100%;
+  margin-top: var(--z-space-4);
+  border-collapse: separate;
+  border-spacing: var(--z-space-1);
+  font-size: var(--z-text-s);
+}
+
+.sc-hues th {
+  color: var(--z-ink-2);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sc-hues tbody th {
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-hue-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
+  height: 52px;
+  padding: 0 var(--z-space-2);
+  border-radius: var(--z-radius-s);
+}
+
+.sc-hue-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
+  height: 36px;
+  padding: 3px var(--z-space-2) 0;
+  overflow: hidden;
+  border: 1px solid;
+  border-top: 0;
+  border-radius: 6px;
+  font-size: var(--z-text-s);
+  font-weight: 600;
+}
+
+.sc-hue-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+}
+
+.sc-hue-pill {
+  padding: 3px 6px;
+  border-radius: 5px;
+  font-size: var(--z-text-s);
+}
+
+.sc-hue-num {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Drawers. Group labels are 14/600 ink headings, 24px above each later group and 8px
+   below; the items are 15/400 ink. */
+.sc-nav-group {
+  margin: var(--z-space-6) 0 var(--z-space-2);
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+}
+
+.sc-nav-group:first-child {
+  margin-top: var(--z-space-1);
+}
+
+.sc-sections .z-row {
+  font-size: var(--z-text-help);
+}
+
+.sc-eyebrow {
+  margin: 0 0 var(--z-space-2);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  font-weight: 500;
+}
+
+.sc-inspector {
+  padding: var(--z-space-1) 0 var(--z-space-4);
+}
+
+.sc-insp-swatch {
+  height: 56px;
+  margin-bottom: var(--z-space-3);
+  border-radius: var(--z-radius-m);
+  box-shadow: inset 0 0 0 1px var(--z-border);
+}
+
+.sc-insp-title {
+  margin: 0 0 var(--z-space-1);
+  color: var(--z-ink);
+  font-size: var(--z-text-l);
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+}
+
+.sc-inspector .z-help {
+  margin-bottom: var(--z-space-3);
+}
+
+.sc-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--z-space-1) var(--z-space-3);
+  margin: 0;
+  font-size: var(--z-text-s);
+}
+
+.sc-facts dt {
+  color: var(--z-ink-2);
+}
+
+.sc-facts dd {
+  margin: 0;
+  color: var(--z-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--z-space-1);
+}
+
+.sc-tokens code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+  font-family: var(--z-font-mono);
+  font-size: var(--z-text-s);
+}
+
+.sc-group {
+  padding: var(--z-space-4) 0;
+  border-top: 1px solid var(--z-border);
+}
+
+.sc-group:empty {
+  display: none;
+}
+
+.sc-group-title {
+  margin: 0 0 var(--z-space-3);
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  font-weight: 600;
+}
+
+.sc-more summary {
+  margin: 0;
+  color: var(--z-ink-2);
+  cursor: pointer;
+}
+
+.sc-more[open] summary {
+  margin-bottom: var(--z-space-3);
+}
+
+@container zpane (min-width: 44rem) {
+  .sc-controls {
+    display: block;
+    column-count: 2;
+    column-gap: var(--z-space-8);
+  }
+
+  .sc-controls > .sc-section {
+    break-inside: avoid;
+    margin: 0 0 var(--z-space-7);
+    padding-top: 1px;
+  }
+
+  .sc-controls > .sc-section + .sc-section {
+    margin-top: 0;
+  }
+}

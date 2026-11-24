@@ -1,0 +1,12 @@
+{
+  "name": "@zenith/zenith-ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zenith's look and shared shell pieces: OKLCH design tokens, light, dark and wallpaper-tinted themes, the rail, the focus-aware header and the context drawers",
+  "zenith": {
+    "entry": ["src/index.js"],
+    "tests": ["node", "--test"],
+    "uses": []
+  }
+}

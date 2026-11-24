@@ -1,0 +1,16 @@
+[project]
+name = "zenith-dev"
+version = "0.1.0"
+description = "Agent and developer CLI: repo map, generated index, dependency graph and one-command checks, all driven by registries"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.zenith]
+entry = ["zenith_dev/cli.py"]
+tests = ["python3", "-m", "unittest", "discover", "-s", "tests", "-q"]
+uses = []
+
+[tool.ruff]
+# The same import grouping from any folder: the package and the test helpers
+# imported by name are both this unit's own code.
+src = [".", "tests"]

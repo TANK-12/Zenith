@@ -1,0 +1,9 @@
+{
+  "about": "Which files count as a unit manifest and where each keeps its name, summary and Zenith section (entry points, test command, the units it uses). Native manifests are used as they are, so a Rust crate or a Python service needs no new format. 'workspace' names the root file a manifest may inherit its summary from (Cargo's description.workspace = true reads [workspace.package] in the root Cargo.toml). Root files such as that workspace Cargo.toml are never units: only folders inside an area are. When a folder holds several manifests, the one its area's template writes wins.",
+  "manifests": [
+    {"file": "package.json", "format": "json", "name": "name", "summary": "description", "meta": "zenith"},
+    {"file": "pyproject.toml", "format": "toml", "name": "project.name", "summary": "project.description", "meta": "tool.zenith"},
+    {"file": "Cargo.toml", "format": "toml", "name": "package.name", "summary": "package.description", "meta": "package.metadata.zenith", "workspace": {"file": "Cargo.toml", "table": "workspace.package"}},
+    {"file": "zenith.json", "format": "json", "name": "id", "summary": "tagline", "meta": "dev"}
+  ]
+}

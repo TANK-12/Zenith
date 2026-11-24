@@ -1,0 +1,59 @@
+# zenith-ui
+
+Zenith's look and the shell pieces every screen shares, on the plain web
+platform: ES modules, custom elements in light DOM, CSS custom properties; no
+framework, no build step for the shell. Brief: `DESIGN.md`.
+
+## What it owns
+
+- The token data and the generated `dist/tokens.css` (`build/tokens.mjs`), and
+  the bundled font `fonts/AdwaitaSans.ttf` with its licence `fonts/OFL.txt`.
+- The elements `<z-shell>`, `<z-rail>`, `<z-header>`, `<z-pane>` and
+  `<z-drawer side="left|right">`, styled by `src/zenith-ui.css` (`--z-*` only).
+- The runtime theme `src/theme.js`: light, dark or auto, and the wallpaper tint
+  with its pre-blurred wall (the chrome plane and the glass drawers).
+- The registries `src/places.json`, `src/settings.json`, `src/keymap.json` and
+  `src/reserved-keys.json` (his Hyprland binds, copied once on 2026-11-24).
+- The showcase `showcase/index.html` and its self-test.
+
+## Public entry points
+
+- `src/index.js`: defines the five elements; exports `Theme`, `Settings`, `renderSettings`,
+  `icon`, `glyph`, `statusChip`, `openChangeThis`, `openMenu`, `roving`, `showTip`, `QuietLine`.
+- `src/tokens-core.js`: `resolveTheme` and `cssVariables` (what is tested is
+  drawn); `src/wallpaper.js`: `analyseWallpaper(pixels, width, height, prev)`.
+- Shell events: `z-focuschange`, `z-drawerchange`, `z-layout`, `z-place`,
+  `z-navigate` (after a step in the focused pane's history: `{pane, direction,
+  entry}`), `z-ask`, `z-pane-action`, `z-pane-settings`, `z-change-this`.
+
+## Key files
+
+- `src/shell.js`: layout, keys, Esc ladder, focus, undo; the rules live in
+  `src/logic/drawers.js`, `src/logic/focus.js`, `src/logic/keys.js`,
+  `src/logic/look.js`, `src/logic/history.js` and `src/logic/header-fit.js`.
+- `src/pane.js`: strip and history per pane; `src/header.js` follows the focused
+  pane and fits to the free space; `src/quiet.js`; `src/scroll.js`.
+- `src/icons.js`: every icon, hand-drawn on one 24-unit grid; status glyphs.
+- `showcase/showcase.js`, `showcase/params.js`, `showcase/selftest.js`.
+
+## Tests & checks
+
+- `node --test` here: keymap clash gate, layout and Esc rules, focus model, tint
+  maths, registries, showcase parameters and this README.
+- `node build/tokens.mjs --check`: `dist/tokens.css` is not stale.
+- Serve over http (ES modules and canvas sampling fail from file://):
+  `python3 -m http.server 18731 -b 127.0.0.1 -d packages/zenith-ui`, then open
+  /showcase/ with parameters such as `?mode=tint&panes=2&right=open&focus=b`
+  (DESIGN.md section 5).
+- `showcase/selftest.html` on the same server ends with "selftest: N passed,
+  0 failed"; read it headless with `node build/shot.mjs URL --dom` (ours).
+- `node build/shots.mjs --base URL` retakes the DESIGN.md section 6 shots listed
+  in `showcase/shots.json` into `../../docs/shots/` (generated, not kept in git).
+
+## Boundaries
+
+- Uses nothing outside this folder: no packages, nothing fetched. Screenshots
+  need Chrome through Flatpak (`com.google.Chrome`), or `$ZENITH_SHOT`.
+- Pure logic (`src/logic/`, `src/wallpaper.js`, `src/oklch.js`,
+  `src/tokens-core.js`) never touches the DOM, so node tests run it as is.
+- No sound plays unless Sound is above Off; speech and the player say planned.

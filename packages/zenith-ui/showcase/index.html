@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Zenith UI showcase</title>
+    <link rel="stylesheet" href="../dist/tokens.css">
+    <link rel="stylesheet" href="../src/zenith-ui.css">
+    <link rel="stylesheet" href="showcase.css">
+    <script type="module" src="showcase.js"></script>
+  </head>
+  <body class="z-app">
+    <z-shell>
+      <z-rail current="library"></z-rail>
+      <z-header address="zenith://library/zenith-ui"></z-header>
+      <z-drawer side="left" label="Sections">
+        <nav class="sc-sections"
+          aria-label="Sections of the focused pane"></nav>
+        <p data-drawer-foot><span>Show or hide</span><kbd
+            class="z-kbd">Ctrl Alt B</kbd></p>
+      </z-drawer>
+      <div class="z-panes">
+        <z-pane
+          data-pane="a"
+          data-title="Tokens"
+          data-place="library"
+          data-address="zenith://library/zenith-ui/tokens"
+          data-module="showcase.tokens"
+          data-actions='[{"id":"copy","icon":"copy","label":"Copy colours as CSS"},{"id":"beside","icon":"columns","label":"Show both panes"}]'
+        >
+          <div class="sc-page" id="tokens-page"></div>
+          <div class="sc-place" id="place-page" hidden></div>
+        </z-pane>
+        <z-pane
+          data-pane="b"
+          data-title="Components"
+          data-place="library"
+          data-address="zenith://library/zenith-ui/components"
+          data-module="showcase.components"
+          data-actions='[{"id":"beside","icon":"columns","label":"Show both panes"}]'
+        >
+          <section data-tab="Controls" id="b-controls">
+            <div class="sc-page sc-controls" id="controls-page"></div>
+          </section>
+          <section data-tab="States" id="b-states">
+            <div class="sc-page" id="states-page"></div>
+          </section>
+        </z-pane>
+      </div>
+      <z-drawer side="right" label="Inspector">
+        <div class="sc-inspector" id="inspector"></div>
+        <div class="sc-group" id="pane-settings"></div>
+        <div class="sc-group" id="sound-settings">
+          <h3 class="sc-group-title">Sound and speech</h3>
+        </div>
+        <div class="sc-group" id="look-settings">
+          <h3 class="sc-group-title">Look</h3>
+        </div>
+        <details class="sc-group sc-more">
+          <summary class="sc-group-title">Text, motion and rail</summary>
+          <div id="more-settings"></div>
+        </details>
+      </z-drawer>
+    </z-shell>
+  </body>
+</html>

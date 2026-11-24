@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "zenith-ui/tokens/schema.json",
+  "title": "zenith-ui design tokens",
+  "description": "The shape of the token files in tokens/ (color.json holds a theme in both modes; pairs.json the contrast pairs; size.json, type.json and motion.json the static tokens) and of a resolved theme from resolveTheme in src/tokens-core.js ($defs.resolvedTheme).",
+  "anyOf": [
+    { "$ref": "#/$defs/colourFile" },
+    { "$ref": "#/$defs/pairsFile" },
+    { "$ref": "#/$defs/staticFile" }
+  ],
+  "$defs": {
+    "hue": { "type": "number", "minimum": 0, "maximum": 360 },
+    "unit": { "type": "number", "minimum": 0, "maximum": 1 },
+    "hex": { "type": "string", "pattern": "^#[0-9a-f]{6}$" },
+    "hexAlpha": { "type": "string", "pattern": "^#[0-9a-f]{8}$" },
+    "roleName": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "colourSpec": {
+      "type": "object",
+      "description": "One OKLCH colour: lightness l, chroma c (scaled by the chroma kind), hue (neutral = requested hue, accent = guarded hue, or degrees).",
+      "required": ["l", "c", "chroma", "hue"],
+      "properties": {
+        "l": { "$ref": "#/$defs/unit" },
+        "c": { "type": "number", "minimum": 0, "maximum": 0.4 },
+        "chroma": { "enum": ["tint", "cap", "fixed"] },
+        "hue": { "anyOf": [{ "enum": ["neutral", "accent"] }, { "$ref": "#/$defs/hue" }] },
+        "alpha": { "$ref": "#/$defs/unit" }
+      },
+      "additionalProperties": false
+    },
+    "solveSpec": {
+      "type": "object",
+      "description": "A colour whose lightness is solved so it reaches ratio against another role (away from it: darker in light mode, lighter in dark).",
+      "required": ["solve", "c", "chroma", "hue"],
+      "properties": {
+        "solve": {
+          "type": "object",
+          "required": ["against", "ratio"],
+          "properties": {
+            "against": { "$ref": "#/$defs/roleName" },
+            "ratio": { "type": "number", "minimum": 1, "maximum": 21 }
+          },
+          "additionalProperties": false
+        },
+        "c": { "type": "number", "minimum": 0, "maximum": 0.4 },
+        "chroma": { "enum": ["tint", "cap", "fixed"] },
+        "hue": { "anyOf": [{ "enum": ["neutral", "accent"] }, { "$ref": "#/$defs/hue" }] }
+      },
+      "additionalProperties": false
+    },
+    "sameSpec": {
+      "type": "object",
+      "required": ["same"],
+      "properties": { "same": { "$ref": "#/$defs/roleName" } },
+      "additionalProperties": false
+    },
+    "glassSpec": {
+      "type": "object",
+      "description": "Another role's colour with the computed glass alpha.",
+      "required": ["glass"],
+      "properties": { "glass": { "$ref": "#/$defs/roleName" } },
+      "additionalProperties": false
+    },
+    "washSpec": {
+      "type": "object",
+      "description": "Another role's colour with the computed wash alpha (bg over the wallpaper in the gutters).",
+      "required": ["wash"],
+      "properties": { "wash": { "$ref": "#/$defs/roleName" } },
+      "additionalProperties": false
+    },
+    "washInkSpec": {
+      "type": "object",
+      "description": "A text role as drawn on the wash: the named role, or strengthened toward another once the wash alpha reaches its cap.",
+      "required": ["washInk", "toward"],
+      "properties": {
+        "washInk": { "$ref": "#/$defs/roleName" },
+        "toward": { "$ref": "#/$defs/roleName" }
+      },
+      "additionalProperties": false
+    },
+    "roleSpec": {
+      "anyOf": [
+        { "$ref": "#/$defs/colourSpec" },
+        { "$ref": "#/$defs/solveSpec" },
+        { "$ref": "#/$defs/sameSpec" },
+        { "$ref": "#/$defs/glassSpec" },
+        { "$ref": "#/$defs/washSpec" },
+        { "$ref": "#/$defs/washInkSpec" }
+      ]
+    },
+    "shadowLayer": {
+      "type": "object",
+      "required": ["y", "blur", "alpha"],
+      "properties": {
+        "y": { "type": "number" },
+        "blur": { "type": "number", "minimum": 0 },
+        "alpha": { "$ref": "#/$defs/unit" }
+      },
+      "additionalProperties": false
+    },
+    "contractRoles": {
+      "description": "The colour roles DESIGN.md section 5 names; each mode must define them all.",
+      "required": [
+        "bg",
+        "surface",
+        "surface-2",
+        "glass",
+        "wash",
+        "border",
+        "edge",
+        "border-strong",
+        "ink",
+        "ink-2",
+        "ink-3",
+        "ink-2-wash",
+        "accent",
+        "accent-ink",
+        "accent-soft",
+        "focus",
+        "ok",
+        "warn",
+        "danger",
+        "scrim"
+      ]
+    },
+    "modeSpec": {
+      "type": "object",
+      "description": "One mode (light or dark) of the theme.",
+      "required": ["colorScheme", "glassFloor", "neutralCap", "roles", "shadow"],
+      "properties": {
+        "colorScheme": { "enum": ["light", "dark"] },
+        "glassFloor": { "$ref": "#/$defs/unit" },
+        "neutralCap": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["from", "to", "c"],
+              "properties": {
+                "from": { "$ref": "#/$defs/hue" },
+                "to": { "$ref": "#/$defs/hue" },
+                "c": { "type": "number", "minimum": 0 }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "roles": {
+          "type": "object",
+          "allOf": [{ "$ref": "#/$defs/contractRoles" }],
+          "additionalProperties": { "$ref": "#/$defs/roleSpec" }
+        },
+        "shadow": {
+          "type": "object",
+          "required": ["colour", "levels"],
+          "properties": {
+            "colour": { "$ref": "#/$defs/colourSpec" },
+            "levels": {
+              "type": "object",
+              "required": ["1", "2"],
+              "additionalProperties": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "$ref": "#/$defs/shadowLayer" }
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "colourFile": {
+      "type": "object",
+      "description": "tokens/color.json: the theme in both modes.",
+      "required": ["about", "defaults", "capFraction", "neutralMaxChroma", "hueGuard", "glass", "wash", "modes"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "about": { "type": "string" },
+        "defaults": {
+          "type": "object",
+          "required": ["hue", "tint"],
+          "properties": { "hue": { "$ref": "#/$defs/hue" }, "tint": { "$ref": "#/$defs/unit" } },
+          "additionalProperties": false
+        },
+        "capFraction": { "$ref": "#/$defs/unit" },
+        "neutralMaxChroma": { "type": "number", "minimum": 0, "maximum": 0.05 },
+        "hueGuard": {
+          "type": "object",
+          "required": ["bands"],
+          "properties": {
+            "about": { "type": "string" },
+            "bands": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "prefixItems": [{ "$ref": "#/$defs/hue" }, { "$ref": "#/$defs/hue" }],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "glass": {
+          "type": "object",
+          "required": ["step", "headroom"],
+          "properties": {
+            "about": { "type": "string" },
+            "step": { "type": "number", "minimum": 0.01, "maximum": 0.5 },
+            "headroom": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "additionalProperties": false
+        },
+        "wash": {
+          "type": "object",
+          "required": ["floor", "step", "headroom", "cap"],
+          "properties": {
+            "about": { "type": "string" },
+            "floor": { "$ref": "#/$defs/unit" },
+            "cap": { "$ref": "#/$defs/unit" },
+            "step": { "type": "number", "minimum": 0.01, "maximum": 0.5 },
+            "headroom": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "additionalProperties": false
+        },
+        "modes": {
+          "type": "object",
+          "required": ["light", "dark"],
+          "properties": {
+            "light": { "$ref": "#/$defs/modeSpec" },
+            "dark": { "$ref": "#/$defs/modeSpec" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "pairsFile": {
+      "type": "object",
+      "description": "tokens/pairs.json: the contrast pairs the sweep proves.",
+      "required": ["about", "pairs"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "about": { "type": "string" },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["fg", "bg", "kind", "min"],
+            "properties": {
+              "fg": { "$ref": "#/$defs/roleName" },
+              "bg": { "$ref": "#/$defs/roleName" },
+              "kind": { "enum": ["text", "non-text", "step"] },
+              "min": { "type": "number", "minimum": 1, "maximum": 21 },
+              "note": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "staticToken": {
+      "type": "object",
+      "description": "One value: rem, px (emitted in rem when as is rem), ms, a plain number or raw css.",
+      "properties": {
+        "rem": { "type": "number" },
+        "px": { "type": "number" },
+        "as": { "const": "rem" },
+        "ms": { "type": "number" },
+        "number": { "type": "number" },
+        "css": { "type": "string" },
+        "note": { "type": "string" }
+      },
+      "anyOf": [
+        { "required": ["rem"] },
+        { "required": ["px"] },
+        { "required": ["ms"] },
+        { "required": ["number"] },
+        { "required": ["css"] }
+      ],
+      "additionalProperties": false
+    },
+    "staticFile": {
+      "type": "object",
+      "description": "tokens/size.json, type.json and motion.json: tokens that do not depend on the theme.",
+      "required": ["about", "tokens"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "about": { "type": "string" },
+        "tokens": { "type": "object", "additionalProperties": { "$ref": "#/$defs/staticToken" } },
+        "reduced": {
+          "type": "object",
+          "required": ["ms", "tokens"],
+          "properties": {
+            "ms": { "type": "number", "minimum": 0 },
+            "tokens": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resolvedTheme": {
+      "type": "object",
+      "description": "What resolveTheme returns: hex colours ready for cssVariables.",
+      "required": ["mode", "hue", "requestedHue", "tint", "glassAlpha", "washAlpha", "washInk", "roles", "colorScheme", "backdrop", "requested", "shadows"],
+      "properties": {
+        "mode": { "enum": ["light", "dark"] },
+        "hue": { "type": "number", "minimum": 0, "maximum": 360, "description": "after the hue guard" },
+        "requestedHue": { "type": "number", "minimum": 0, "maximum": 360 },
+        "tint": { "$ref": "#/$defs/unit" },
+        "glassAlpha": { "$ref": "#/$defs/unit" },
+        "washAlpha": { "$ref": "#/$defs/unit" },
+        "washInk": {
+          "type": "object",
+          "description": "How far each washInk role was strengthened toward its target, 0 to 1 (0 is the role itself).",
+          "additionalProperties": { "$ref": "#/$defs/unit" }
+        },
+        "colorScheme": { "enum": ["light", "dark"] },
+        "backdrop": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["lo", "hi"],
+              "properties": { "lo": { "$ref": "#/$defs/hex" }, "hi": { "$ref": "#/$defs/hex" } },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "roles": {
+          "type": "object",
+          "allOf": [{ "$ref": "#/$defs/contractRoles" }],
+          "properties": { "glass": { "$ref": "#/$defs/hexAlpha" }, "wash": { "$ref": "#/$defs/hexAlpha" }, "scrim": { "$ref": "#/$defs/hexAlpha" } },
+          "additionalProperties": { "$ref": "#/$defs/hex" }
+        },
+        "requested": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["l", "c", "h"],
+            "properties": {
+              "l": { "$ref": "#/$defs/unit" },
+              "c": { "type": "number", "minimum": 0 },
+              "h": { "$ref": "#/$defs/hue" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "shadows": {
+          "type": "object",
+          "required": ["1", "2"],
+          "additionalProperties": { "type": "string", "pattern": "^0 [0-9]+px [0-9]+px #[0-9a-f]{8}(, 0 [0-9]+px [0-9]+px #[0-9a-f]{8})*$" }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

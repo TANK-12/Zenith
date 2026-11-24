@@ -1,0 +1,359 @@
+// <z-header>: back and forward, the place crumb (the focused pane's address, with Copy
+// address), the quiet line, and on the right, pinned so it never moves: Ask, Change this
+// and the two drawer toggles. The shell keeps the crumb and the arrows on the focused
+// pane (its address and its own history); the boxes never move when focus does.
+
+import keymapData from "./keymap.json" with { type: "json" };
+import placesData from "./places.json" with { type: "json" };
+import { SETTINGS } from "./settings.js";
+import { icon } from "./icons.js";
+import { openMenu } from "./menu.js";
+import { roving } from "./roving.js";
+import { QUIET_MARKUP, QuietLine } from "./quiet.js";
+import { searchRegistries } from "./logic/ask.js";
+import { crumbText, fitHeader, SCHEME } from "./logic/header-fit.js";
+
+const CHANGE_TIP = "Say how this screen should change";
+// The crumb grows into free header space up to this share of the header (24rem at most).
+const CRUMB_SHARE = 0.34;
+
+export class ZHeader extends HTMLElement {
+  static observedAttributes = ["address"];
+
+  connectedCallback() {
+    if (this.bar) return;
+    this.setAttribute("role", "banner");
+    this.bar = document.createElement("div");
+    this.bar.className = "z-header-bar";
+    this.bar.innerHTML = `
+      <div class="z-header-start" role="toolbar" aria-label="Where you are">
+        <button type="button" class="z-icon-btn" data-nav="back" aria-label="Back" data-tip="Back" data-key="nav.back">${
+      icon("back")
+    }</button>
+        <button type="button" class="z-icon-btn" data-nav="forward" aria-label="Forward" data-tip="Forward" data-key="nav.forward">${
+      icon("forward")
+    }</button>
+        <button type="button" class="z-crumb" aria-haspopup="menu" aria-expanded="false" data-tip-only-truncated>
+          <span class="z-crumb-scheme">zenith://</span><span class="z-crumb-path" data-truncates></span>${
+      icon("chevron-down", { size: 16 })
+    }
+        </button>
+      </div>
+      <div class="z-quiet" role="status" aria-live="polite">${QUIET_MARKUP}</div>
+      <div class="z-header-end">
+        <div class="z-ask">
+          ${icon("search", { className: "z-ask-icon" })}
+          <input class="z-ask-input" type="text" role="combobox" aria-label="Ask or search" aria-autocomplete="list"
+            aria-expanded="false" aria-controls="z-ask-results" aria-keyshortcuts="Control+K"
+            placeholder="Ask or search" autocomplete="off" spellcheck="false">
+          <kbd class="z-ask-hint" aria-hidden="true">Ctrl K</kbd>
+          <button type="button" class="z-icon-btn z-ask-open" aria-label="Ask or search" data-tip="Ask or search" data-key="ask">${
+      icon("search")
+    }</button>
+          <div class="z-ask-results" id="z-ask-results" role="listbox" aria-label="Results" hidden></div>
+        </div>
+        <div class="z-header-tools" role="toolbar" aria-label="Screen">
+          <button type="button" class="z-btn z-btn-quiet z-change" aria-label="Change this" data-tip="${CHANGE_TIP}">
+            ${
+      icon("change")
+    }<span class="z-change-word" aria-hidden="true">Change this</span></button>
+          <button type="button" class="z-icon-btn z-toggle" data-drawer="left" aria-expanded="false"
+            aria-label="Left drawer" data-tip="Sections" data-key="drawer.left">${
+      icon("panel-left")
+    }</button>
+          <button type="button" class="z-icon-btn z-toggle" data-drawer="right" aria-expanded="false"
+            aria-label="Right drawer" data-tip="Inspector, look and sound" data-key="drawer.right">${
+      icon("panel-right")
+    }</button>
+        </div>
+      </div>`;
+    this.append(this.bar);
+    this.quiet = new QuietLine();
+    this.quiet.attach(this.bar.querySelector(".z-quiet"));
+    roving(this.bar.querySelector(".z-header-start"), "button");
+    roving(this.bar.querySelector(".z-header-tools"), "button");
+    this.#wire();
+    this.#sync();
+    this.setNav({ back: false, forward: false });
+    this.fitObserver = new ResizeObserver(() => this.fit());
+    this.fitObserver.observe(this);
+    // The crumb measures its text, so measure again once the bundled font has loaded.
+    document.fonts?.ready.then(() => this.fit());
+  }
+
+  attributeChangedCallback() {
+    this.#sync();
+  }
+
+  #sync() {
+    if (!this.bar) return;
+    const address = this.getAttribute("address") ?? "zenith://home";
+    const crumb = this.bar.querySelector(".z-crumb");
+    crumb.setAttribute("aria-label", `Address ${address}`);
+    crumb.dataset.tip = address;
+    this.#fitCrumb();
+  }
+
+  /** Fit the address into the crumb's box (crumbText): scheme first, then leading segments. */
+  #fitCrumb() {
+    const crumb = this.bar.querySelector(".z-crumb");
+    const scheme = crumb.querySelector(".z-crumb-scheme");
+    const pathEl = crumb.querySelector(".z-crumb-path");
+    const address = this.getAttribute("address") ?? "zenith://home";
+    const css = getComputedStyle(crumb);
+    const chevron = crumb.querySelector(".z-icon");
+    const room = crumb.clientWidth - parseFloat(css.paddingLeft) -
+      parseFloat(css.paddingRight) -
+      (chevron ? chevron.getBoundingClientRect().width + 4 : 0);
+    this.measure ??= document.createElement("canvas").getContext("2d");
+    const ctx = this.measure;
+    const font = (el) => {
+      const s = getComputedStyle(el);
+      return `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    };
+    const width = (text) => {
+      ctx.font = font(text === SCHEME ? scheme : pathEl);
+      return ctx.measureText(text).width;
+    };
+    const shown = room > 0
+      ? crumbText(address, room, width)
+      : { scheme: true, path: address.replace(SCHEME, ""), cut: false };
+    scheme.hidden = !shown.scheme;
+    pathEl.textContent = shown.path;
+    if (shown.cut) crumb.dataset.cut = "";
+    else delete crumb.dataset.cut;
+  }
+
+  #emit(name, detail = {}) {
+    this.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
+  }
+
+  #wire() {
+    const bar = this.bar;
+    bar.addEventListener("click", (e) => {
+      const nav = e.target.closest("[data-nav]");
+      if (nav) this.#emit("z-nav-step", { direction: nav.dataset.nav });
+      const toggle = e.target.closest("[data-drawer]");
+      if (toggle) {
+        this.#emit("z-drawer-toggle", { side: toggle.dataset.drawer, toggle });
+      }
+      if (e.target.closest(".z-change")) this.#emit("z-change-this");
+      if (e.target.closest(".z-ask-open")) this.focusAsk();
+    });
+    const crumb = bar.querySelector(".z-crumb");
+    crumb.addEventListener("click", () => {
+      const address = this.getAttribute("address") ?? "";
+      openMenu(crumb, [
+        { heading: address },
+        {
+          label: "Copy address",
+          icon: "copy",
+          run: async () => {
+            try {
+              await navigator.clipboard.writeText(address);
+              this.say("Address copied");
+            } catch {
+              this.say(`Copy did not work here. The address is ${address}`);
+            }
+          },
+        },
+      ], { label: "Address" });
+    });
+    this.#wireAsk();
+  }
+
+  #wireAsk() {
+    const box = this.bar.querySelector(".z-ask");
+    const input = box.querySelector("input");
+    const list = box.querySelector(".z-ask-results");
+    let results = [];
+    let active = -1;
+    const registries = {
+      places: placesData.places,
+      settings: SETTINGS,
+      keymap: keymapData.keys,
+    };
+    const draw = () => {
+      list.replaceChildren();
+      results.forEach((r, i) => {
+        const opt = document.createElement("div");
+        opt.className = "z-option";
+        opt.id = `z-ask-opt-${i}`;
+        opt.setAttribute("role", "option");
+        opt.setAttribute("aria-selected", String(i === active));
+        const label = document.createElement("span");
+        label.textContent = r.label;
+        const detail = document.createElement("span");
+        detail.className = "z-meta";
+        detail.textContent = r.detail;
+        opt.append(label, detail);
+        opt.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          pick(i);
+        });
+        list.append(opt);
+      });
+      if (!results.length && input.value.trim()) {
+        const none = document.createElement("div");
+        none.className = "z-option z-option-empty";
+        none.textContent =
+          "Nothing matches yet. Ask will answer questions once its model is in.";
+        list.append(none);
+      }
+      const show = Boolean(input.value.trim());
+      list.hidden = !show;
+      input.setAttribute("aria-expanded", String(show));
+      if (active >= 0) {
+        input.setAttribute("aria-activedescendant", `z-ask-opt-${active}`);
+      } else input.removeAttribute("aria-activedescendant");
+    };
+    const close = () => {
+      results = [];
+      active = -1;
+      list.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+    };
+    const pick = (i) => {
+      const r = results[i];
+      if (!r) return;
+      input.value = "";
+      close();
+      this.#emit("z-ask", { result: r });
+    };
+    input.addEventListener("input", () => {
+      results = searchRegistries(input.value, registries, 7);
+      active = results.length ? 0 : -1;
+      draw();
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!results.length) return;
+        e.preventDefault();
+        active = (active + (e.key === "ArrowDown" ? 1 : -1) + results.length) %
+          results.length;
+        draw();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        pick(active);
+      } else if (e.key === "Escape") {
+        if (!list.hidden || input.value) {
+          e.preventDefault();
+          e.stopPropagation();
+          input.value = "";
+          close();
+        }
+      }
+    });
+    input.addEventListener("blur", () => setTimeout(close, 0));
+  }
+
+  /**
+   * Fit the right cluster to the free space right of the crumb (src/logic/header-fit.js):
+   * the Ctrl K hint goes first, then Ask narrows to 160px, then Ask becomes an icon, then
+   * Change this becomes its pencil, then the crumb narrows (never under 120px).
+   */
+  fit() {
+    if (!this.bar || !this.isConnected) return;
+    const rootPx =
+      parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    this.dataset.fit = "hint";
+    this.style.removeProperty("--z-ask-w");
+    this.style.removeProperty("--z-crumb-w");
+    const bar = this.bar;
+    const css = getComputedStyle(bar);
+    const inner = bar.clientWidth - parseFloat(css.paddingLeft) -
+      parseFloat(css.paddingRight);
+    const colGap = parseFloat(css.columnGap) || 0;
+    const start = bar.querySelector(".z-header-start").getBoundingClientRect()
+      .width;
+    const tools = bar.querySelector(".z-header-tools");
+    const change = tools.querySelector(".z-change");
+    const word = tools.getBoundingClientRect().width;
+    const icons = word - change.getBoundingClientRect().width + 2 * rootPx;
+    const crumb = bar.querySelector(".z-crumb").getBoundingClientRect().width;
+    const end = bar.querySelector(".z-header-end");
+    const result = fitHeader({
+      free: inner - start - 2 * colGap,
+      ask: { full: 17.5 * rootPx, min: 10 * rootPx, icon: 2 * rootPx },
+      tools: { word, icons },
+      gap: parseFloat(getComputedStyle(end).columnGap) || 0,
+      quiet: 10 * rootPx,
+      crumb: { width: crumb, min: 120 },
+    });
+    this.dataset.fit = result.fit;
+    if (result.ask) this.style.setProperty("--z-ask-w", `${result.ask}px`);
+    if (result.crumb) {
+      this.style.setProperty("--z-crumb-w", `${result.crumb}px`);
+    } else {
+      // The crumb takes free header space first: what the right cluster leaves (the
+      // quiet line's column) up to 34% of the header, 24rem at most. It depends on the
+      // header's size only, never on the address, so it never moves when focus does.
+      const spare = bar.querySelector(".z-quiet").getBoundingClientRect().width;
+      const cap = Math.min(24 * rootPx, CRUMB_SHARE * this.clientWidth);
+      const grown = Math.floor(Math.min(cap, crumb + spare));
+      if (grown > crumb) {
+        this.style.setProperty("--z-crumb-w", `${grown}px`);
+        result.crumb = grown;
+      }
+    }
+    change.dataset.tip = result.fit === "icons" ? "Change this" : CHANGE_TIP;
+    this.#fitCrumb();
+    return result;
+  }
+
+  /** Put the caret in Ask (Ctrl+K). */
+  focusAsk() {
+    const input = this.bar.querySelector(".z-ask-input");
+    if (input.offsetParent === null) this.classList.add("z-ask-forced");
+    input.focus();
+    input.select();
+    input.addEventListener(
+      "blur",
+      () => this.classList.remove("z-ask-forced"),
+      { once: true },
+    );
+  }
+
+  /** The drawer toggle button for a side. */
+  toggleFor(side) {
+    return this.bar.querySelector(`[data-drawer="${side}"]`);
+  }
+
+  /** Keep a toggle's aria in step with its drawer. */
+  setToggle(side, { open, controls }) {
+    const t = this.toggleFor(side);
+    if (!t) return;
+    t.setAttribute("aria-expanded", String(Boolean(open)));
+    if (controls) t.setAttribute("aria-controls", controls);
+  }
+
+  /** Back and forward follow the focused pane's history: an empty direction is disabled. */
+  setNav({ back, forward }) {
+    for (const [dir, can] of [["back", back], ["forward", forward]]) {
+      const b = this.bar?.querySelector(`[data-nav="${dir}"]`);
+      if (!b) continue;
+      if (can) b.removeAttribute("aria-disabled");
+      else b.setAttribute("aria-disabled", "true");
+      const word = dir === "back" ? "Back" : "Forward";
+      b.dataset.tip = can
+        ? word
+        : `${word}: nothing ${
+          dir === "back" ? "further back" : "further forward"
+        } in this pane`;
+    }
+  }
+
+  /**
+   * The quiet line: one message at a time. It clears after 8s unless it is an error or
+   * Undo has the pointer or focus; with undo it carries an Undo button.
+   */
+  say(text, { undo = false, error = false } = {}) {
+    this.quiet?.say(text, { undo, error });
+  }
+
+  /** What the quiet line says now (tests read it). */
+  get quietText() {
+    return this.quiet?.text ?? "";
+  }
+}

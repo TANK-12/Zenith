@@ -1,0 +1,314 @@
+{
+  "project": "Zenith",
+  "updated": "2026-11-24",
+  "current_phase": "0",
+  "about": "The one progress tracker (ADR-003). verified needs evidence: the command run and its result. reasoned means thought through, not run. planned means not started.",
+  "phases": [
+    {
+      "id": "0",
+      "name": "Seed",
+      "state": "in progress",
+      "items": [
+        {
+          "what": "Root docs: AGENTS.md rules, CLAUDE.md, GEMINI.md and CODEX.md pointers, README.md, INDEX.md intro",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): bin/zenith-dev check (no --tests) at 19:45 printed 'ok doc size limits and pointer files' and 'ok paths named in docs exist' for these files. Reconciled with the code by hand: commands from bin/zenith-dev --help and each command's --help, map, status and info on all three units. A fresh drift critic has not read them yet. 2026-11-24 21:40, drift-fix helper (task 1403): after the drift critic, README.md and docs/MAP.md now report both scored design rounds (round 2: 8.07, not passed), README.md lists every tool the check needs, and AGENTS.md says types are Python (pyright) and Rust (clippy) only and that Opus also critiques; check printed 'ok doc size limits and pointer files' and 'ok paths named in docs exist'."
+        },
+        {
+          "what": "docs/MAP.md, docs/ROADMAP.md and docs/GUIDES/add-a-unit.md",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): same check run, same two ok lines. The guide's commands were run on a throwaway copy of the repo in /tmp: new package, new tool and new crate each printed 'made ...'; new crate target, a reused name, Bad_Name and empty, multi-line or control-character summaries were refused; check --tests on the three toy units passed their unit checks and tests except the new tool's tests, whose template has no tests folder (the guide now says so); its other failures were paths to the gitignored docs/shots, absent from the copy."
+        },
+        {
+          "what": "ADRs 001 to 008 in docs/DECISIONS",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): bin/zenith-dev check (no --tests) at 19:45 printed 'ok decision records'. Their statements were compared with the registries, Cargo.toml and the zenith-ui tokens code; ADR-004 and ADR-006 lost stale (planned) marks. ADR-006's window host part and ADR-008 stay proposed."
+        },
+        {
+          "what": "docs/STATUS.json as the one tracker",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): bin/zenith-dev check (no --tests) at 19:45 printed 'ok status file'; bin/zenith-dev status prints every item and the counts line."
+        },
+        {
+          "what": "Generated index: INDEX.md table and zenith.index.json from manifests and docs",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): bin/zenith-dev index, then bin/zenith-dev check (no --tests) 'ok index is fresh'. The table lists zenith-core, zenith-ui and zenith-dev."
+        },
+        {
+          "what": "zenith-dev v0: map, info, index, graph, check, new, driven by registries",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): python3 -m unittest discover -s tests -q in tools/zenith-dev printed 'Ran 64 tests in 1.821s' and 'OK' (after the breaker fixes, task 1403)."
+        },
+        {
+          "what": "zenith-dev: crate kind in the registries (Cargo.toml manifests, crates area, boundaries)",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): bin/zenith-dev map lists 'crates/' with zenith-core (entry src/lib.rs, tests cargo test -q); bin/zenith-dev graph printed 'zenith-core (crate) uses nothing' and 'no boundary problems'; new crate toy-crate on a throwaway copy made a crate whose cargo test passed in the check."
+        },
+        {
+          "what": "zenith-dev: status command that prints docs/STATUS.json",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): bin/zenith-dev status printed 'Status lives in docs/STATUS.json', the Phase 0 items and the counts line; the unit tests above cover it."
+        },
+        {
+          "what": "zenith-dev breaker round: 17 bugs fixed, each with a regression test",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): the same 64-test run includes tests/test_breaker.py and passed. The fixer's own runs of black, ruff and pyright on the tool were clean; this check run printed 'ok black (12 files)', 'ok ruff (12 files)' and 'ok pyright (12 files)'."
+        },
+        {
+          "what": "Cargo workspace at the root with one shared target folder",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): Cargo.toml has members = [\"crates/*\"]; after cargo test -q at the root, target/ exists at the root and crates/zenith-core has no target folder of its own."
+        },
+        {
+          "what": "zenith-core undo store v0: version folders, atomic pointer flip, data snapshots (standard library only)",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): cargo test -q at the root printed 'test result: ok. 29 passed; 0 failed'; cargo fmt --check printed nothing; bin/zenith-dev check (no --tests) 'ok cargo clippy' and 'ok rustfmt (8 files)'. Not tested: what a real power cut does to writes not yet flushed (reasoned, per the crate README)."
+        },
+        {
+          "what": "zenith-core breaker round: 5 bugs fixed (store lock, rollback keeps data, roll forward, read-only folders, sockets in data)",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): cargo test -q -- --list shows the regression tests (changes_hold_the_store_lock, two_stores_on_one_folder_take_turns, rollback_keeps_the_data_it_replaces_and_roll_forward_undoes_it, a_failed_start_keeps_the_data_for_roll_forward, read_only_folders_in_data_do_not_wedge_the_unit, sockets_in_data_are_skipped_by_snapshots, a_damaged_history_is_reported_by_recover, a_roll_forward_line_reads_back); all are in the 29 that passed."
+        },
+        {
+          "what": "zenith-core randomised crash and rollback sweep test",
+          "state": "verified",
+          "evidence": "2026-11-24, docs helper (task 1403): sweep::randomised_crash_sweep and sweep::every_crash_point_of_each_scripted_operation are in the 29 tests that passed in cargo test -q."
+        },
+        {
+          "what": "zenith-ui tokens as OKLCH data with one resolve function shared by build, runtime and tests",
+          "state": "verified",
+          "evidence": "2026-11-24 21:00, final gate helper (task 1403): bin/zenith-dev check --tests printed 'ok tests: zenith-ui (69 passed, 0 failed)' and 'ok zenith-ui tokens css is fresh' (node build/tokens.mjs --check), after the round 2 fixes landed."
+        },
+        {
+          "what": "zenith-ui contrast tests over every hue, tint and both modes",
+          "state": "verified",
+          "evidence": "2026-11-24 21:00, final gate helper (task 1403): the contrast sweep in tests/tokens.test.mjs and the round 2 wash test ('wash over backdrops: the chrome plane's alpha passes every wash pair with headroom, and is the lowest that does') are in the 69 that passed. Open (DESIGN.md section 7): the Ask field's edge on the wash reaches 1.29 against day's lo, under its 1.3 target."
+        },
+        {
+          "what": "zenith-ui themes: light, dark and wallpaper tint",
+          "state": "verified",
+          "evidence": "2026-11-24 21:00, final gate helper (task 1403): showcase/selftest.html served over http (python3 -m http.server) and read headless with forge_shot.py --dom printed 'selftest: 54 passed, 0 failed'. 21:40, drift-fix helper: Zenith's own packages/zenith-ui/build/shot.mjs (a fresh copy of the recipe, ADR-008) now replaces forge_shot.py; node build/shot.mjs URL --dom on the same page printed 'selftest: 54 passed, 0 failed' and an 800x500 tint shot came out right. Shots retaken: docs/shots/zenith-ui-light-1536x864.png, zenith-ui-dark-1536x864.png, zenith-ui-tint-1536x864.png and zenith-ui-tint-day-1536x864.png; the helper looked at light, tint night and tint day: the wall shows through the tint chrome at night. The panel has not passed the looks (see the design panel item)."
+        },
+        {
+          "what": "zenith-ui shell pieces: z-shell, z-rail, z-header, z-pane, z-drawer",
+          "state": "verified",
+          "evidence": "2026-11-24 21:00, final gate helper (task 1403): the same self-test run, 'selftest: 54 passed, 0 failed', drives the real elements; node --test covers the layout, Esc, focus and keymap rules (69 passed). The panel has not passed the screens (see the design panel item)."
+        },
+        {
+          "what": "zenith-ui showcase page and its headless screenshots (28 in showcase/shots.json)",
+          "state": "verified",
+          "evidence": "2026-11-24 21:00, final gate helper (task 1403): node build/shots.mjs --base http://127.0.0.1:18742 retook all 28 into docs/shots (gitignored), 20:54-20:56, after the round 2 fixes; ls docs/shots | wc -l printed 28."
+        },
+        {
+          "what": "Design panel: one plan round on the brief, at most two scored rounds on the screenshots",
+          "state": "waiting",
+          "evidence": "2026-11-24: plan round on the brief (Opus 6.2, Sonnet 6.5, Haiku 5.4 on v0). Scored round 1: panel mean 7.53, lowest critic 7.21, 7 high issues, did not pass (docs/reviews/2026-11-24-design-round-1.md); fixes F1-F35 applied. Scored round 2: panel mean 8.07 (needs 8.5), lowest critic 7.43 (Haiku; needs 7.5), 1 high issue (tint chrome hides the wallpaper), did not pass (docs/reviews/2026-11-24-design-round-2.md); fixes F1-F21 applied (packages/zenith-ui/DESIGN.md section 7) and not scored again. Both allowed rounds are spent, so by the AGENTS.md rule the screens do not count as done: waits on the controller or Emerson to choose a third round or to accept them with the open items listed in DESIGN.md section 7."
+        },
+        {
+          "what": "bin/zenith-dev check --tests passes on the whole tree",
+          "state": "verified",
+          "evidence": "2026-11-24 21:00, final gate helper (task 1403): bin/zenith-dev index, then bin/zenith-dev check --tests: every check ok (tests: zenith-core 29 passed, zenith-ui 69 passed, zenith-dev 64 passed) except 'paths named in docs exist': docs/HANDOFF.md:38 names showcase/selftest.html without its packages/zenith-ui/ folder. The controller owns that file; fixing that line makes the check read 0 problems. 2026-11-24 21:40, drift-fix helper (task 1403): the path rule now skips missing paths the root .gitignore names (generated output such as docs/shots/). bin/zenith-dev check --tests printed 'tests: zenith-core (29 passed, 0 failed)', 'tests: zenith-ui (72 passed, 0 failed)', 'tests: zenith-dev (67 passed, 0 failed)' and 'check: 0 problems (21 fine, 0 skipped)' in the working tree, and the same four lines in a /tmp copy without the git-ignored files (target, .git, __pycache__, .ruff_cache, docs/shots), so a clean checkout passes too."
+        },
+        {
+          "what": "A fresh session given only AGENTS.md adds a toy unit and gets it through the checks",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "First commit of Phase 0 (by the controller)",
+          "state": "planned",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": "1",
+      "name": "Core and window",
+      "state": "planned",
+      "items": [
+        {
+          "what": "Rust core running on Linux",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Window host picked from measured numbers: Tauri 2 or wry",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Shell with places, search and ask",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Change this button that records a wish",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Settings registry and recovery page",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Sound setting from off to full and a simple music player",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Bridge that opens every Forge app inside Zenith",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Importer dry run: fresh copies, checked",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Kill-and-corrupt sweep and light-hardware budgets",
+          "state": "planned",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "name": "The loop and the second machine",
+      "state": "planned",
+      "items": [
+        {
+          "what": "Wishes become checked changes with a slow rollout",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Health checks with automatic rollback",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Headless core on the Halo, pairing and sync",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Jobs sent to the Halo, Rust builds included",
+          "state": "planned",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "name": "Native units, words and voice",
+      "state": "planned",
+      "items": [
+        {
+          "what": "Most used Forge tools rebuilt as Zenith units",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "New Habit Net woven through typing, commands, search, voice and prediction",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Typing help on the desktop, suggest-only at first",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Speech in and out with small CPU models loaded on demand",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Music visualiser",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Phone face",
+          "state": "planned",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "name": "Modules and community",
+      "state": "planned",
+      "items": [
+        {
+          "what": "Module kit and sandbox",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Remix, propose back and a review pipeline",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Catalogue site",
+          "state": "planned",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "name": "Launch",
+      "state": "planned",
+      "items": [
+        {
+          "what": "Code signing and Windows and macOS builds",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Commercial parts Emerson picks",
+          "state": "planned",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "name": "The whole desktop",
+      "state": "planned",
+      "items": [
+        {
+          "what": "Zenith as the desktop session",
+          "state": "planned",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": "7",
+      "name": "Zenith OS",
+      "state": "planned",
+      "items": [
+        {
+          "what": "Arch-based system with one-move undo of updates",
+          "state": "planned",
+          "evidence": ""
+        }
+      ]
+    }
+  ],
+  "waiting_on": [
+    "Emerson: confirm the fresh-copies reading (Forge work comes over as fresh copies, checked and redone, never linked or imported in place; ADR-008)",
+    "Emerson: pricing",
+    "Emerson: licence",
+    "Emerson: marketplace split (creator share and payouts)",
+    "Emerson: remix revenue",
+    "Emerson: payments provider",
+    "Emerson: refunds",
+    "Emerson: code signing"
+  ]
+}

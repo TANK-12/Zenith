@@ -1,0 +1,43 @@
+{
+  "about": "The places in the rail, in order (DESIGN.md section 2). status planned keeps a place out of the rail; the showcase lists it honestly instead. Adding a place is one entry here plus its icon in src/icons.js.",
+  "places": [
+    {
+      "id": "home",
+      "label": "Home",
+      "icon": "home",
+      "address": "zenith://home"
+    },
+    {
+      "id": "projects",
+      "label": "Projects",
+      "icon": "projects",
+      "address": "zenith://projects"
+    },
+    {
+      "id": "make",
+      "label": "Make",
+      "icon": "make",
+      "address": "zenith://make"
+    },
+    {
+      "id": "library",
+      "label": "Library",
+      "icon": "library",
+      "address": "zenith://library"
+    },
+    {
+      "id": "market",
+      "label": "Market",
+      "icon": "market",
+      "address": "zenith://market",
+      "status": "planned",
+      "note": "Not built in Phase 0, so it stays out of the rail."
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "icon": "settings",
+      "address": "zenith://settings"
+    }
+  ]
+}

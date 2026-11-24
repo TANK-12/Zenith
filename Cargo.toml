@@ -1,0 +1,21 @@
+# Zenith's Rust workspace: every folder in crates/ is a member.
+# Standard library only, no crates.io dependencies (creed 8: light).
+# Cargo builds into the shared target folder at the repo root (git ignores it).
+
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+# Line tables keep file and line numbers in backtraces while leaving out the
+# full debug info, which shrinks the target folder by about a third.
+[profile.dev]
+debug = "line-tables-only"

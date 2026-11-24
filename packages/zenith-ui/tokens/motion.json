@@ -1,0 +1,12 @@
+{
+  "$schema": "./schema.json",
+  "about": "Motion (DESIGN.md section 3). Reduced motion (the system setting, or Motion: off through data-z-motion=\"off\" on the root) sets every duration to the reduced value.",
+  "tokens": {
+    "dur-fast": { "ms": 120 },
+    "dur-med": { "ms": 180 },
+    "dur-slow": { "ms": 240 },
+    "ease": { "css": "cubic-bezier(0.2, 0, 0, 1)" },
+    "ease-exit": { "css": "cubic-bezier(0.3, 0, 1, 1)" }
+  },
+  "reduced": { "ms": 0.01, "tokens": ["dur-fast", "dur-med", "dur-slow"] }
+}

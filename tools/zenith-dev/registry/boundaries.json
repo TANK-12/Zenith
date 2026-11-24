@@ -1,0 +1,13 @@
+{
+  "about": "Which kinds of unit may use which. zenith-dev graph reads every unit's declared 'uses' and the imports found in its source files, and fails on an import that is not declared, a use this table does not allow, or a cycle. Each import_scan entry says which files to read, how to 'strip' comments and strings first ('js', 'css' or 'rust'; strings that follow import, from, @import or url( are kept), a regex whose first non-empty group is the import, and how to resolve it: 'path' (the default) takes imports starting with '.' as paths relative to the file; 'module' takes a language module name and finds the unit whose id or manifest name matches with '-' read as '_' (Rust's zenith_core is the unit zenith-core; names that are not units, such as std, are left alone).",
+  "rules": [
+    {"kind": "crate", "may_use": ["crate"], "why": "Rust crates build from Rust crates only, so the core never depends on front-end or tool code"},
+    {"kind": "package", "may_use": ["package"], "why": "Front-end packages stay free of tools, crates and app code so any shell can load them"},
+    {"kind": "tool", "may_use": [], "why": "Repo tools read the repo as files; they never import product code"}
+  ],
+  "import_scan": {
+    "js": {"match": ["*.js", "*.mjs"], "resolve": "path", "pattern": "(?:import|export)\\s[^'\"]*?from\\s*['\"]([^'\"]+)['\"]|import\\(\\s*['\"]([^'\"]+)['\"]\\s*\\)|^\\s*import\\s+['\"]([^'\"]+)['\"]", "strip": "js"},
+    "css": {"match": ["*.css"], "resolve": "path", "pattern": "@import\\s+(?:url\\(\\s*)?['\"]([^'\"]+)['\"]|@import\\s+url\\(\\s*([^'\")\\s]+)\\s*\\)", "strip": "css"},
+    "rust": {"match": ["*.rs"], "resolve": "module", "pattern": "^\\s*(?:pub(?:\\([^)]*\\))?\\s+)?(?:use|extern\\s+crate)\\s+(?:::)?([A-Za-z_]\\w*)\\b|(?<![\\w:])(?:::)?([A-Za-z_]\\w*)::", "strip": "rust"}
+  }
+}

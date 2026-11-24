@@ -1,0 +1,50 @@
+{
+  "about": "Top-level folders that hold units. Every folder directly inside an area is one unit: it needs a README.md and one manifest (see manifests.json). A new kind of thing in the repo is one new entry here, nothing else. 'new' is what zenith-dev new writes for that kind: the manifest, any extra 'files', and a README with the headings from docs.json; its optional 'note' is printed afterwards. In a string template {summary} is escaped for a TOML or JSON string.",
+  "areas": [
+    {
+      "path": "crates",
+      "kind": "crate",
+      "about": "Rust crates of the core, members of the root Cargo workspace",
+      "new": {
+        "manifest": "Cargo.toml",
+        "content": "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\ndescription = \"{summary}\"\npublish = false\n\n[package.metadata.zenith]\nentry = [\"src/lib.rs\"]\ntests = [\"cargo\", \"test\", \"-q\"]\nuses = []\n",
+        "files": {
+          "src/lib.rs": "//! {summary}\n\n/// This crate's name, as the dev map and logs show it.\npub const NAME: &str = \"{name}\";\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn name_matches_the_folder() {\n        assert_eq!(super::NAME, \"{name}\");\n    }\n}\n"
+        },
+        "note": "if the root Cargo.toml lists its members by name, add \"crates/{name}\" there"
+      }
+    },
+    {
+      "path": "packages",
+      "kind": "package",
+      "about": "Shared front-end packages: plain ES modules and CSS, no build step, loadable by any shell",
+      "new": {
+        "manifest": "package.json",
+        "content": {
+          "name": "@zenith/{name}",
+          "version": "0.0.0",
+          "private": true,
+          "type": "module",
+          "description": "{summary}",
+          "zenith": {
+            "entry": [],
+            "tests": [
+              "node",
+              "--test"
+            ],
+            "uses": []
+          }
+        }
+      }
+    },
+    {
+      "path": "tools",
+      "kind": "tool",
+      "about": "Developer tools for this repo (stdlib Python, no venv needed)",
+      "new": {
+        "manifest": "pyproject.toml",
+        "content": "[project]\nname = \"{name}\"\nversion = \"0.0.0\"\ndescription = \"{summary}\"\nrequires-python = \">=3.11\"\ndependencies = []\n\n[tool.zenith]\nentry = []\ntests = [\"python3\", \"-m\", \"unittest\", \"discover\", \"-s\", \"tests\", \"-q\"]\nuses = []\n"
+      }
+    }
+  ]
+}

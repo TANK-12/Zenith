@@ -1,0 +1,22 @@
+{
+  "$schema": "./schema.json",
+  "about": "Type (DESIGN.md section 3): Adwaita Sans bundled, system monospace, the size scale (13 is metadata only, never interactive; 15 for help lines and drawer items; 20 for pane section headings), line heights and weights.",
+  "tokens": {
+    "font": { "css": "\"Adwaita Sans\", system-ui, sans-serif" },
+    "font-mono": { "css": "ui-monospace, monospace" },
+    "text-xs": { "px": 13, "as": "rem" },
+    "text-s": { "px": 14, "as": "rem" },
+    "text-help": { "px": 15, "as": "rem", "note": "help lines that carry meaning and drawer list items (design round 2)" },
+    "text-m": { "px": 16, "as": "rem" },
+    "text-l": { "px": 18, "as": "rem" },
+    "text-section": { "px": 20, "as": "rem", "note": "section headings inside panes (design round 2)" },
+    "text-xl": { "px": 22, "as": "rem" },
+    "text-xxl": { "px": 28, "as": "rem" },
+    "text-display": { "px": 36, "as": "rem" },
+    "leading-body": { "number": 1.5 },
+    "leading-heading": { "number": 1.25 },
+    "weight-regular": { "number": 400 },
+    "weight-medium": { "number": 500 },
+    "weight-strong": { "number": 600 }
+  }
+}

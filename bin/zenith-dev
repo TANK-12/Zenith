@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Run zenith-dev from anywhere: bin/zenith-dev map | info | index | graph | check | new | status."""
+
+import importlib
+import pathlib
+import sys
+
+sys.path.insert(
+    0, str(pathlib.Path(__file__).resolve().parent.parent / "tools" / "zenith-dev")
+)
+# Imported by name because the package folder is only on the path from here on.
+cli = importlib.import_module("zenith_dev.cli")
+
+raise SystemExit(cli.main())

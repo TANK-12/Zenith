@@ -1,0 +1,173 @@
+{
+  "about": "The screenshots DESIGN.md section 6 asks for. build/shots.mjs takes them into docs/shots/ from a running http server.",
+  "shots": [
+    {
+      "name": "light-1536x864-closed",
+      "size": "1536,864",
+      "query": "mode=light",
+      "shows": "default: one pane, drawers closed"
+    },
+    {
+      "name": "dark-1536x864-closed",
+      "size": "1536,864",
+      "query": "mode=dark",
+      "shows": "default, dark"
+    },
+    {
+      "name": "tint-1536x864-closed",
+      "size": "1536,864",
+      "query": "mode=tint",
+      "shows": "default, tinted over the night wall"
+    },
+    {
+      "name": "light-1536x864",
+      "size": "1536,864",
+      "query": "mode=light&panes=2&left=open&right=open&focus=b",
+      "shows": "two panes, both drawers pushing, pane B focused"
+    },
+    {
+      "name": "dark-1536x864",
+      "size": "1536,864",
+      "query": "mode=dark&panes=2&left=open&right=open&focus=b",
+      "shows": "the same, dark"
+    },
+    {
+      "name": "tint-1536x864",
+      "size": "1536,864",
+      "query": "mode=tint&panes=2&left=open&right=open&focus=b",
+      "shows": "the same, tinted"
+    },
+    {
+      "name": "light-1920x1080",
+      "size": "1920,1080",
+      "query": "mode=light&panes=2&left=open&right=open&focus=b",
+      "shows": "two panes and both drawers at 1920"
+    },
+    {
+      "name": "dark-1920x1080",
+      "size": "1920,1080",
+      "query": "mode=dark&panes=2&left=open&right=open&focus=b",
+      "shows": "the same, dark"
+    },
+    {
+      "name": "tint-1920x1080",
+      "size": "1920,1080",
+      "query": "mode=tint&panes=2&left=open&right=open&focus=b",
+      "shows": "the same, tinted"
+    },
+    {
+      "name": "tint-1280x720-overlay",
+      "size": "1280,720",
+      "query": "mode=tint&panes=2&right=open&focus=b",
+      "shows": "two panes; the right drawer overlays with a scrim"
+    },
+    {
+      "name": "light-768x864",
+      "size": "768,864",
+      "query": "mode=light",
+      "shows": "a Hyprland half screen, one pane"
+    },
+    {
+      "name": "light-768x864-switcher",
+      "size": "768,864",
+      "query": "mode=light&panes=2&focus=b",
+      "shows": "two panes asked for at 768: one shows, with the A/B switcher"
+    },
+    {
+      "name": "light-1536x864-kfocus-tab",
+      "size": "1536,864",
+      "query": "mode=light&panes=2&kfocus=tab",
+      "shows": "keyboard focus ring on a tab"
+    },
+    {
+      "name": "dark-1536x864-kfocus-tab",
+      "size": "1536,864",
+      "query": "mode=dark&panes=2&kfocus=tab",
+      "shows": "keyboard focus ring on a tab, dark"
+    },
+    {
+      "name": "light-1536x864-kfocus-row",
+      "size": "1536,864",
+      "query": "mode=light&panes=2&kfocus=row",
+      "shows": "keyboard focus ring on a selected row"
+    },
+    {
+      "name": "dark-1536x864-kfocus-row",
+      "size": "1536,864",
+      "query": "mode=dark&panes=2&kfocus=row",
+      "shows": "keyboard focus ring on a selected row, dark"
+    },
+    {
+      "name": "light-1536x864-kfocus-ask",
+      "size": "1536,864",
+      "query": "mode=light&kfocus=ask",
+      "shows": "keyboard focus on the Ask field"
+    },
+    {
+      "name": "light-1536x864-text125",
+      "size": "1536,864",
+      "query": "mode=light&panes=2&left=open&right=open&focus=b&text=125",
+      "shows": "text at 125%: the drawers give way to the panes"
+    },
+    {
+      "name": "light-1536x864-hues",
+      "size": "1536,864",
+      "query": "mode=light&view=hues",
+      "shows": "swatch strips across hues and tints, light"
+    },
+    {
+      "name": "dark-1536x864-hues",
+      "size": "1536,864",
+      "query": "mode=dark&view=hues",
+      "shows": "swatch strips across hues and tints, dark"
+    },
+    {
+      "name": "tint-day-1536x864",
+      "size": "1536,864",
+      "query": "mode=tint&wall=day&panes=2&left=open&right=open&focus=b",
+      "shows": "tint over the bright day wall"
+    },
+    {
+      "name": "tint-grey-1536x864",
+      "size": "1536,864",
+      "query": "mode=tint&wall=grey&panes=2&left=open&right=open&focus=b",
+      "shows": "tint over the mostly grey wall"
+    },
+    {
+      "name": "tint-red-1536x864",
+      "size": "1536,864",
+      "query": "mode=tint&wall=red&panes=2&left=open&right=open&focus=b",
+      "shows": "tint over the saturated red wall"
+    },
+    {
+      "name": "light-1536x864-undo",
+      "size": "1536,864",
+      "query": "mode=light&quiet=undo",
+      "shows": "a real look change at load (Mode: Dark), the quiet line saying so with Undo"
+    },
+    {
+      "name": "light-1536x864-hover-rail",
+      "size": "1536,864",
+      "query": "mode=light&hover=rail",
+      "shows": "the hover pill and the label on a rail place"
+    },
+    {
+      "name": "dark-1536x864-hover-tab",
+      "size": "1536,864",
+      "query": "mode=dark&panes=2&hover=tab",
+      "shows": "the hover pill on a tab, dark"
+    },
+    {
+      "name": "light-1536x864-hover-row",
+      "size": "1536,864",
+      "query": "mode=light&panes=2&hover=row",
+      "shows": "the hover pill on a list row"
+    },
+    {
+      "name": "light-1536x864-kfocus-rail",
+      "size": "1536,864",
+      "query": "mode=light&kfocus=rail",
+      "shows": "keyboard focus on the current rail place, its label shown"
+    }
+  ]
+}

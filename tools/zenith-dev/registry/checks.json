@@ -1,0 +1,17 @@
+{
+  "about": "What zenith-dev check runs. File checks run on matching files: {files} is the whole list, {file} runs the command once per file. Repo checks run once from the repo root. 'fix' is what check --fix runs before the check (same placeholders). 'tool' is the program that must be installed: a missing tool fails the check unless it says optional. 'when_exists' (repo checks) is a repo-relative path: the check is skipped while that path is missing, so the Rust check waits for the root Cargo.toml. 'match' (repo checks) skips the check when check is limited to files and none of them match. Add a language or a generated file by adding an entry.",
+  "file_checks": [
+    {"id": "black", "match": ["*.py"], "cmd": ["black", "--check", "{files}"], "fix": ["black", "-q", "{files}"], "tool": "black"},
+    {"id": "ruff", "match": ["*.py"], "cmd": ["ruff", "check", "-q", "--output-format", "concise", "{files}"], "tool": "ruff"},
+    {"id": "pyright", "match": ["*.py"], "cmd": ["pyright", "{files}"], "tool": "pyright"},
+    {"id": "rustfmt", "match": ["*.rs"], "cmd": ["rustfmt", "--check", "--edition", "2021", "{files}"], "fix": ["rustfmt", "--edition", "2021", "{files}"], "tool": "rustfmt"},
+    {"id": "js syntax", "match": ["*.js", "*.mjs"], "cmd": ["node", "--check", "{file}"], "tool": "node"},
+    {"id": "deno lint", "match": ["*.js", "*.mjs"], "cmd": ["deno", "lint", "--compact", "{files}"], "tool": "deno"},
+    {"id": "deno fmt", "match": ["*.js", "*.mjs"], "cmd": ["deno", "fmt", "--check", "{files}"], "fix": ["deno", "fmt", "-q", "{files}"], "tool": "deno"},
+    {"id": "json", "match": ["*.json"], "builtin": "json"}
+  ],
+  "repo_checks": [
+    {"id": "cargo clippy", "cmd": ["cargo", "clippy", "--workspace", "--all-targets", "-q", "--", "-D", "warnings"], "tool": "cargo-clippy", "when_exists": "Cargo.toml", "match": ["*.rs", "Cargo.toml", "Cargo.lock"]},
+    {"id": "zenith-ui tokens css is fresh", "cmd": ["node", "packages/zenith-ui/build/tokens.mjs", "--check"], "tool": "node", "when_exists": "packages/zenith-ui/build/tokens.mjs", "match": ["packages/zenith-ui/*"]}
+  ]
+}

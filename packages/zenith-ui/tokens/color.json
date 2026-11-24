@@ -1,0 +1,105 @@
+{
+  "$schema": "./schema.json",
+  "about": "Zenith colour roles in OKLCH for both modes (DESIGN.md section 3). src/tokens-core.js resolves them into sRGB hex for a hue and tint; the contrast sweep in tests/tokens.test.mjs proves the pairs in pairs.json at every hue and tint. Role kinds: l + c (a colour), solve (lightness found for a contrast step), same (copy of another role), glass and wash (a role's colour with a computed alpha over the wallpaper), washInk (a text role as drawn on the wash: itself, or strengthened toward another role once the wash alpha reaches its cap). chroma: tint = c times the tint (neutrals), cap = min(c, capFraction x the gamut edge), fixed = c as given. hue: neutral = the requested hue, accent = the hue after the hue guard, or a number of degrees.",
+  "defaults": { "hue": 250, "tint": 1 },
+  "capFraction": 0.9,
+  "neutralMaxChroma": 0.02,
+  "hueGuard": {
+    "about": "The accent hue may not fall inside a band (edges allowed); inside one it moves to the nearest edge, ties to the upper edge. Status hues never move.",
+    "bands": [[2, 85], [125, 175]]
+  },
+  "glass": {
+    "about": "Glass alpha starts at the mode's floor and rises in steps until every pair on glass in pairs.json reaches its min plus headroom over the backdrop's lo and hi colours (the headroom covers the browser's 8-bit compositing); at 1 the glass is solid. With no backdrop the glass is solid.",
+    "step": 0.02,
+    "headroom": 0.05
+  },
+  "wash": {
+    "about": "The wash is bg laid over the blurred wallpaper on the tint chrome plane: the rail, the header, the outer margin and the gutters (design round 2, F1). Its alpha starts at the floor and rises in steps until every pair on wash in pairs.json (header and rail ink and ink-2, the focused pane bar) reaches its min plus headroom over the backdrop's lo and hi. From the cap on, ink-2 on the wash (the ink-2-wash role) may be strengthened toward ink, in twentieths, instead of raising the alpha further; below the cap it is ink-2 itself. At 1 the plane is solid bg. With no backdrop the wash is solid and ink-2-wash is ink-2.",
+    "floor": 0.3,
+    "step": 0.05,
+    "headroom": 0.05,
+    "cap": 0.7
+  },
+  "modes": {
+    "light": {
+      "colorScheme": "light",
+      "glassFloor": 0.76,
+      "neutralCap": null,
+      "roles": {
+        "bg": { "l": 0.955, "c": 0.01, "chroma": "tint", "hue": "neutral" },
+        "surface": { "l": 0.995, "c": 0.004, "chroma": "tint", "hue": "neutral" },
+        "surface-2": { "l": 0.928, "c": 0.012, "chroma": "tint", "hue": "neutral" },
+        "glass": { "glass": "surface" },
+        "wash": { "wash": "bg" },
+        "border": { "solve": { "against": "bg", "ratio": 1.3 }, "c": 0.014, "chroma": "tint", "hue": "neutral" },
+        "edge": { "solve": { "against": "surface", "ratio": 1.8 }, "c": 0.014, "chroma": "tint", "hue": "neutral" },
+        "border-strong": { "l": 0.6, "c": 0.016, "chroma": "tint", "hue": "neutral" },
+        "ink": { "l": 0.22, "c": 0.02, "chroma": "tint", "hue": "neutral" },
+        "ink-2": { "l": 0.46, "c": 0.02, "chroma": "tint", "hue": "neutral" },
+        "ink-3": { "l": 0.62, "c": 0.016, "chroma": "tint", "hue": "neutral" },
+        "ink-2-wash": { "washInk": "ink-2", "toward": "ink" },
+        "accent": { "l": 0.48, "c": 0.13, "chroma": "cap", "hue": "accent" },
+        "accent-ink": { "l": 0.99, "c": 0.005, "chroma": "fixed", "hue": "accent" },
+        "accent-soft": { "l": 0.93, "c": 0.04, "chroma": "cap", "hue": "accent" },
+        "focus": { "same": "ink" },
+        "ok": { "l": 0.48, "c": 0.13, "chroma": "cap", "hue": 150 },
+        "warn": { "l": 0.5, "c": 0.11, "chroma": "cap", "hue": 70 },
+        "danger": { "l": 0.51, "c": 0.17, "chroma": "cap", "hue": 27 },
+        "scrim": { "l": 0.22, "c": 0.02, "chroma": "tint", "hue": "neutral", "alpha": 0.32 }
+      },
+      "shadow": {
+        "colour": { "l": 0.3, "c": 0.02, "chroma": "tint", "hue": "neutral" },
+        "levels": {
+          "1": [
+            { "y": 1, "blur": 2, "alpha": 0.08 },
+            { "y": 1, "blur": 3, "alpha": 0.05 }
+          ],
+          "2": [
+            { "y": 8, "blur": 24, "alpha": 0.12 },
+            { "y": 2, "blur": 6, "alpha": 0.06 }
+          ]
+        }
+      }
+    },
+    "dark": {
+      "colorScheme": "dark",
+      "glassFloor": 0.72,
+      "neutralCap": { "from": 50, "to": 120, "c": 0.006 },
+      "roles": {
+        "bg": { "l": 0.155, "c": 0.014, "chroma": "tint", "hue": "neutral" },
+        "surface": { "l": 0.215, "c": 0.016, "chroma": "tint", "hue": "neutral" },
+        "surface-2": { "l": 0.29, "c": 0.018, "chroma": "tint", "hue": "neutral" },
+        "glass": { "glass": "surface" },
+        "wash": { "wash": "bg" },
+        "border": { "solve": { "against": "bg", "ratio": 1.3 }, "c": 0.016, "chroma": "tint", "hue": "neutral" },
+        "edge": { "solve": { "against": "surface", "ratio": 1.8 }, "c": 0.016, "chroma": "tint", "hue": "neutral" },
+        "border-strong": { "l": 0.56, "c": 0.018, "chroma": "tint", "hue": "neutral" },
+        "ink": { "l": 0.92, "c": 0.008, "chroma": "tint", "hue": "neutral" },
+        "ink-2": { "l": 0.78, "c": 0.012, "chroma": "tint", "hue": "neutral" },
+        "ink-3": { "l": 0.56, "c": 0.012, "chroma": "tint", "hue": "neutral" },
+        "ink-2-wash": { "washInk": "ink-2", "toward": "ink" },
+        "accent": { "l": 0.74, "c": 0.13, "chroma": "cap", "hue": "accent" },
+        "accent-ink": { "l": 0.18, "c": 0.02, "chroma": "fixed", "hue": "accent" },
+        "accent-soft": { "l": 0.3, "c": 0.05, "chroma": "cap", "hue": "accent" },
+        "focus": { "same": "ink" },
+        "ok": { "l": 0.78, "c": 0.13, "chroma": "cap", "hue": 150 },
+        "warn": { "l": 0.82, "c": 0.12, "chroma": "cap", "hue": 70 },
+        "danger": { "l": 0.72, "c": 0.15, "chroma": "cap", "hue": 27 },
+        "scrim": { "l": 0, "c": 0, "chroma": "fixed", "hue": "neutral", "alpha": 0.55 }
+      },
+      "shadow": {
+        "colour": { "l": 0, "c": 0, "chroma": "fixed", "hue": "neutral" },
+        "levels": {
+          "1": [
+            { "y": 1, "blur": 2, "alpha": 0.32 },
+            { "y": 1, "blur": 3, "alpha": 0.2 }
+          ],
+          "2": [
+            { "y": 8, "blur": 24, "alpha": 0.4 },
+            { "y": 2, "blur": 6, "alpha": 0.24 }
+          ]
+        }
+      }
+    }
+  }
+}

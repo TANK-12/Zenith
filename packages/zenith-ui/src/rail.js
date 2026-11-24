@@ -1,0 +1,118 @@
+// <z-rail>: the places (from src/places.json), the Zenith mark, and at its foot the
+// sound control and the device list. nav "Places", one Tab stop, arrow keys inside.
+
+import placesData from "./places.json" with { type: "json" };
+import { icon } from "./icons.js";
+import { openMenu } from "./menu.js";
+import { roving } from "./roving.js";
+
+export const PLACES = placesData.places;
+
+const SOUND_WORDS = {
+  off: "Sound off",
+  touches: "Sound: touches",
+  full: "Sound: full",
+};
+
+export class ZRail extends HTMLElement {
+  static observedAttributes = ["current", "sound"];
+
+  connectedCallback() {
+    if (this.nav) return;
+    this.nav = document.createElement("nav");
+    this.nav.className = "z-rail-nav";
+    this.nav.setAttribute("aria-label", "Places");
+    const items = PLACES.filter((p) => p.status !== "planned")
+      .map(
+        (p) =>
+          `<li><button type="button" class="z-rail-item" data-place="${p.id}" data-tip="${p.label}" data-tip-side="right" aria-label="${p.label}">` +
+          `${
+            icon(p.icon)
+          }<span class="z-rail-word">${p.label}</span></button></li>`,
+      )
+      .join("");
+    this.nav.innerHTML =
+      `<div class="z-rail-mark">${
+        icon("mark", { size: 24, label: "Zenith" })
+      }</div>` +
+      `<ul class="z-rail-list" role="list">${items}</ul>` +
+      `<div class="z-rail-foot">` +
+      `<button type="button" class="z-rail-item z-rail-sound" data-tip-side="right"></button>` +
+      `<button type="button" class="z-rail-item z-rail-device" data-tip="Machines" data-tip-side="right" ` +
+      `aria-label="Machines" aria-haspopup="menu" aria-expanded="false">${
+        icon("laptop")
+      }` +
+      `<span class="z-rail-word">Laptop</span></button></div>`;
+    this.append(this.nav);
+    this.nav.addEventListener("click", (e) => this.#click(e));
+    this.refreshRoving = roving(this.nav, ".z-rail-item", {
+      orientation: "vertical",
+      prefer: '[aria-current="page"]',
+    });
+    this.#sync();
+  }
+
+  attributeChangedCallback() {
+    this.#sync();
+  }
+
+  #click(e) {
+    const item = e.target.closest(".z-rail-item");
+    if (!item) return;
+    if (item.dataset.place) {
+      this.dispatchEvent(
+        new CustomEvent("z-place", {
+          bubbles: true,
+          detail: { place: item.dataset.place },
+        }),
+      );
+    } else if (item.classList.contains("z-rail-sound")) {
+      this.dispatchEvent(new CustomEvent("z-sound-toggle", { bubbles: true }));
+    } else if (item.classList.contains("z-rail-device")) {
+      const offline = globalThis.navigator?.onLine === false;
+      openMenu(
+        item,
+        [
+          { heading: "Machines" },
+          { label: "Laptop", detail: "this machine", icon: "check" },
+          { label: "Halo", detail: "planned", disabled: true },
+          ...(offline
+            ? [{ separator: true }, {
+              label: "Offline",
+              detail: "works on its own",
+              disabled: true,
+            }]
+            : []),
+        ],
+        { side: "right", label: "Machines" },
+      );
+    }
+  }
+
+  #sync() {
+    if (!this.nav) return;
+    const current = this.getAttribute("current");
+    for (const b of this.nav.querySelectorAll("[data-place]")) {
+      if (b.dataset.place === current) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    }
+    const level = this.getAttribute("sound") ?? "off";
+    const sound = this.nav.querySelector(".z-rail-sound");
+    const word = SOUND_WORDS[level] ?? SOUND_WORDS.off;
+    sound.innerHTML = `${
+      icon(`sound-${level in SOUND_WORDS ? level : "off"}`)
+    }<span class="z-rail-word">${word}</span>`;
+    sound.setAttribute("aria-label", word);
+    sound.dataset.tip = word;
+    sound.dataset.level = level;
+    // The Tab stop goes back to the current place, unless the keyboard is in the rail now.
+    if (!this.contains(document.activeElement)) this.refreshRoving?.();
+  }
+
+  /** Focus the current place (F6 into the rail). */
+  focusCurrent() {
+    const el = this.nav.querySelector('[aria-current="page"]') ??
+      this.nav.querySelector(".z-rail-item");
+    el?.focus();
+  }
+}

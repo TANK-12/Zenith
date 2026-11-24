@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8">
+    <title>Zenith UI self-test</title>
+    <link rel="stylesheet" href="../dist/tokens.css">
+    <style>
+    body {
+      margin: 16px;
+      font: 14px/1.5 var(--z-font);
+      background: var(--z-bg);
+      color: var(--z-ink);
+    }
+    iframe {
+      width: 1536px;
+      height: 864px;
+      border: 1px solid var(--z-border);
+      display: block;
+    }
+    #log {
+      font: 13px/1.5 var(--z-font-mono);
+      white-space: pre-wrap;
+    }
+    </style>
+    <script type="module" src="selftest.js"></script>
+  </head>
+  <body>
+    <h1>Zenith UI self-test</h1>
+    <p>Drives the real showcase in the frame below: keys, the Esc ladder, focus, the header and the look.</p>
+    <p id="summary">selftest: running</p>
+    <pre id="log"></pre>
+    <iframe id="frame" title="Showcase under test"
+      src="index.html?mode=light&amp;panes=2"></iframe>
+  </body>
+</html>
