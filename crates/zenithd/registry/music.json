@@ -1,0 +1,20 @@
+{
+  "about": "Music: which files count as sound (extension and the type zenithd serves them as), how deep and how many it looks through in the folders the music.folders setting names, and the sound.level values that let music play (every other level refuses it, in zenithd as well as on screen). Hidden files and folders are skipped; a linked file is listed only when it leads to a file inside the folder, and linked folders are not followed (no loops). Adding a file type is one entry here.",
+  "types": {
+    "mp3": "audio/mpeg",
+    "ogg": "audio/ogg",
+    "oga": "audio/ogg",
+    "opus": "audio/ogg",
+    "flac": "audio/flac",
+    "wav": "audio/wav",
+    "m4a": "audio/mp4",
+    "aac": "audio/aac",
+    "weba": "audio/webm"
+  },
+  "maxDepth": 6,
+  "maxTracks": 5000,
+  "maxEntries": 50000,
+  "playsAt": [
+    "full"
+  ]
+}

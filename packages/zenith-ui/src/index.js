@@ -26,6 +26,7 @@ export {
   settingEntry,
   SETTINGS,
   Settings,
+  useRegistry,
   valueLabel,
 } from "./settings.js";
 export { glyph, icon, ICONS, STATUS, statusChip } from "./icons.js";

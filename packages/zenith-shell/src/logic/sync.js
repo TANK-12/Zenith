@@ -21,6 +21,12 @@ export function toHeaderResults(answer) {
       } else if (open.ask) {
         kind = "ask-record";
         id = open.ask;
+      } else if (open.app) {
+        kind = "app";
+        id = open.app;
+      } else if (open.track) {
+        kind = "track";
+        id = open.track;
       }
       out.push({
         kind,
@@ -75,12 +81,20 @@ export function matchesFilter(entry, query) {
   return q.split(/\s+/).every((t) => text.includes(t));
 }
 
+/** Whether two setting values are the same (lists compare item by item). */
+export function sameValue(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+  }
+  return Object.is(a, b);
+}
+
 /** The values that differ between zenith-ui's store and zenithd's answer. */
 export function valuesToApply(local, remote) {
   const out = [];
   for (const [id, v] of Object.entries(remote ?? {})) {
     if (v === null) continue;
-    if (!Object.is(local[id], v)) out.push([id, v]);
+    if (!sameValue(local[id], v)) out.push([id, v]);
   }
   return out;
 }

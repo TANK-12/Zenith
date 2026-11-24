@@ -256,6 +256,14 @@
     {
       "path": "docs/reviews/2026-11-24-window-host-bench.md",
       "title": "Window host bench: wry against Tauri 2"
+    },
+    {
+      "path": "docs/reviews/2026-11-25-frame-contract-check.md",
+      "title": "Forge frame contract in a Zenith pane: five real apps"
+    },
+    {
+      "path": "docs/reviews/2026-11-25-shell-neon-review-2.md",
+      "title": "Shell face review by Gemini Neon, round 2 (slice 3)"
     }
   ],
   "plans": [

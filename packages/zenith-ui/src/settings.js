@@ -29,6 +29,32 @@ export const TRACK_L = 0.7;
 export const TRACK_C = 0.08;
 const byId = new Map(SETTINGS.map((s) => [s.id, s]));
 
+const TYPES = new Set(["choice", "toggle", "range", "folders", "planned"]);
+
+/**
+ * Use another registry in place of src/settings.json, such as the one a core serves for
+ * the version in use. Entries come with their options resolved (no optionsFrom). Call it
+ * before making a Settings store; SETTINGS is changed in place, so importers see it.
+ */
+export function useRegistry(entries) {
+  if (!Array.isArray(entries) || !entries.length) {
+    throw new Error("A settings registry needs at least one entry");
+  }
+  for (const e of entries) {
+    if (typeof e?.id !== "string" || !TYPES.has(e.type)) {
+      throw new Error(
+        `A registry entry is not one this screen can draw: ${e?.id}`,
+      );
+    }
+    if (e.type === "choice" && !e.options?.length) {
+      throw new Error(`${e.id} has no options`);
+    }
+  }
+  SETTINGS.splice(0, SETTINGS.length, ...entries);
+  byId.clear();
+  for (const s of SETTINGS) byId.set(s.id, s);
+}
+
 /** The registry entry for an id (throws on an unknown id). */
 export function settingEntry(id) {
   const entry = byId.get(id);
@@ -77,6 +103,27 @@ export function coerce(entry, value) {
     }
     return Math.min(entry.max, Math.max(entry.min, n));
   }
+  if (entry.type === "folders") {
+    const list = Array.isArray(value) ? value : String(value).split("\n");
+    const out = [];
+    for (const raw of list) {
+      let f = String(raw).trim();
+      while (f.length > 1 && f.endsWith("/")) f = f.slice(0, -1);
+      if (!f) continue;
+      // deno-lint-ignore no-control-regex
+      const control = /[\u0000-\u001f\u007f]/.test(f);
+      if (control || !(f === "~" || f.startsWith("/") || f.startsWith("~/"))) {
+        throw new Error(
+          `${entry.label}: "${f}" is not a folder path (start it with / or ~/)`,
+        );
+      }
+      if (!out.includes(f)) out.push(f);
+    }
+    if (out.length > (entry.max ?? 8)) {
+      throw new Error(`${entry.label} holds at most ${entry.max ?? 8} folders`);
+    }
+    return out;
+  }
   if (entry.type === "choice") {
     const v = String(value);
     if (!entry.options.some((o) => o.value === v)) {
@@ -91,6 +138,9 @@ export function coerce(entry, value) {
 export function valueLabel(entry, value) {
   if (entry.type === "toggle") return value ? "On" : "Off";
   if (entry.type === "range") return `${value}${entry.unit ?? ""}`;
+  if (entry.type === "folders") {
+    return value?.length ? value.join(", ") : "No folders";
+  }
   return entry.options?.find((o) => o.value === String(value))?.label ??
     String(value);
 }
@@ -117,6 +167,10 @@ export class Settings extends EventTarget {
     const next = coerce(entry, value);
     const before = this.values[id];
     if (Object.is(before, next)) return false;
+    if (
+      Array.isArray(before) && Array.isArray(next) &&
+      before.length === next.length && before.every((x, i) => x === next[i])
+    ) return false;
     this.values[id] = next;
     this.dispatchEvent(
       new CustomEvent("change", { detail: { id, before, after: next } }),
@@ -191,6 +245,27 @@ function control(entry, settings) {
     );
     field.sync = () =>
       sw.setAttribute("aria-checked", String(Boolean(settings.get(entry.id))));
+    return field;
+  }
+  if (entry.type === "folders") {
+    field.innerHTML =
+      `<div class="z-field-head"><label class="z-label" for="${id}">${entry.label}</label></div>` +
+      `<textarea class="z-input z-textarea" id="${id}" rows="3" spellcheck="false"></textarea>${help}`;
+    const area = field.querySelector("textarea");
+    area.addEventListener("change", () => {
+      try {
+        settings.commit(entry.id, area.value);
+      } catch (err) {
+        area.setCustomValidity(err.message);
+        area.reportValidity();
+      }
+    });
+    area.addEventListener("input", () => area.setCustomValidity(""));
+    field.sync = () => {
+      if (document.activeElement !== area) {
+        area.value = (settings.get(entry.id) ?? []).join("\n");
+      }
+    };
     return field;
   }
   if (entry.type === "range") {

@@ -2,53 +2,57 @@
 
 Zenith's core service: one local server, on 127.0.0.1 only, that serves the
 web faces and keeps what must never break. Standard library only, like
-zenith-core. Phase 1, slice 1 (task 1394).
+zenith-core. Phase 1, slices 1 and 3 (tasks 1394, 1435).
 
 ## What it owns
 - The HTTP server: strict request reading (16 KiB head, 1 MiB body, no
-  chunked bodies, one 10 s deadline per request), one thread per connection
-  (64 at most), HEAD answered as GET, every response closes the connection
-  and carries a strict Content-Security-Policy and Referrer-Policy same-origin.
-- The guard on changes: the Host must be zenithd itself (stops DNS
-  rebinding); every change needs this start's token (`X-Zenith-Token`, or a
-  hidden form field on the recovery page) and, when the browser sends them,
-  zenithd's own Origin and `Sec-Fetch-Site: same-origin`. ADR-009.
+  chunked bodies, one 10 s deadline), one thread per connection (64 at most),
+  HEAD as GET, strict Content-Security-Policy, Referrer-Policy same-origin.
+- The guard (ADR-009): the Host must be zenithd; every change needs this
+  start's token (`X-Zenith-Token`, or the recovery forms' hidden field) and,
+  when sent, zenithd's own Origin and `Sec-Fetch-Site: same-origin`; GET
+  /api/* refuses other sites, other local ports included.
 - Settings: the registry from `registry/settings-sources.json`, copied into
-  the store unit `settings` (a registry change is a new version); values in
-  that unit's data folder with a log of the last 200 changes, so undo and
-  redo are one move each.
-- Wishes and asks: one JSON file each under `records/` in its home, outside
-  the store, never deleted (withdrawing is one move and can be undone).
-- Search over `registry/search-sources.json`; the faces in
-  `registry/faces.json`; the recovery page at /recovery (no JavaScript).
+  the store unit `settings` (a registry change is a new version) and served
+  to the faces from the version in use; values with a log of 200 changes, so
+  undo and redo are one move each. Kinds: choice, toggle, range, folders.
+- Wishes and asks: one JSON file each under `records/`, never deleted.
+- Music (`registry/music.json`): files in the `music.folders` setting, asked
+  for by id, served with byte ranges only at a sound level in `playsAt`.
+- The Forge bridge (`registry/forge.json`), read-only: apps from Forge's and
+  the Store's manifests, their state from Forge's status file or a port
+  probe; Start in Forge only asks Forge's own socket, never starts a program.
+- The importer dry run (`registry/import-forge.json`); search over
+  `registry/search-sources.json`; faces from `registry/faces.json`; /recovery.
 
 ## Public entry points
 - `src/main.rs`: `zenithd [serve]`, `status`, `recover`, `rollback UNIT`,
-  `roll-forward UNIT` (the last three refuse while zenithd is running).
+  `roll-forward UNIT` (these three refuse while it runs), `import --dry-run`.
 - `src/lib.rs`: `Server::bind(Config)`, `Server::run`, `core::Core`.
-- HTTP: GET /api/health, /api/session, /api/settings, /api/units,
-  /api/notices, /api/search?q=, /api/wishes, /api/asks, /recovery; POST
-  /api/settings, /api/settings/undo, /api/settings/redo, /api/wishes,
-  /api/asks, /api/wishes/state, /api/asks/state and the /recovery/ forms.
-- Environment: ZENITH_HOME (default ~/.local/share/zenith), ZENITH_REPO,
-  ZENITH_PORT (default 47860).
+- HTTP GET: /api/health, session, settings, settings/registry, units,
+  notices, search?q=, wishes, asks, music, music/play/ID, forge/apps,
+  /recovery. POST: /api/settings, settings/undo, settings/redo, wishes,
+  asks, wishes/state, asks/state, forge/start, /recovery/ forms.
+- Environment: ZENITH_HOME, ZENITH_REPO, ZENITH_PORT (47860), FORGE_ROOT,
+  FORGE_STORE_APPS, FORGE_SOCKET, FORGE_CONFIG.
 
 ## Key files
-- `src/server.rs`: routing, the guard, security headers, static faces.
+- `src/server.rs`: routing, the guard, headers, static faces, bridge routes.
 - `src/http.rs`, `src/json.rs`: the reader, writer and JSON (depth-limited).
 - `src/core.rs`: the store, registry sync, notices, rollback and repair.
-- `src/settings.rs`, `src/records.rs`, `src/search.rs`, `src/recovery.rs`.
+- `src/settings.rs`, `src/records.rs`, `src/search.rs`, `src/recovery.rs`,
+  `src/music.rs`, `src/forge.rs`, `src/import.rs`.
 - `src/tests.rs`: a real server on a free port, driven over TCP.
 
 ## Tests & checks
-- `cargo test -q` in this folder: unit tests per module plus end-to-end
-  tests (host and token checks, undo across restarts, registry versions
-  rolling back with their values, a store that will not open, path escapes,
-  byte ranges, records, search, bad requests).
+- `cargo test -q` here: unit tests per module and end-to-end tests (guard,
+  undo across restarts, registry versions served and rolled back, recovery,
+  path escapes, ranges, music gating, the bridge with a fake Forge socket).
 - From the repo root: cargo fmt --check and cargo clippy -D warnings.
 
 ## Boundaries
 - Uses zenith-core only; no crates.io dependencies, no unsafe code.
-- Reads faces and registries from the repo as files; never imports them.
-- Not built yet: music, the Forge bridge, the importer, pruning of old store
-  versions, local times on the recovery page (it shows UTC).
+- Reads faces, registries, Forge's files and music folders; writes only in
+  its home. Never starts, stops or changes a Forge app or Forge's files.
+- Not built yet: pruning old store versions, local times on /recovery,
+  bringing Forge's settings over for real (waits on ADR-008).

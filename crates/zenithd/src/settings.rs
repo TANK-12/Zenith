@@ -34,9 +34,17 @@ pub enum Kind {
         /// The step between values.
         step: f64,
     },
+    /// A list of folders, each absolute or under `~/`, at most `max`.
+    Folders {
+        /// The most folders it holds.
+        max: usize,
+    },
     /// Shown but not built yet: it cannot be set.
     Planned,
 }
+
+/// The longest folder path a folders setting keeps, in bytes.
+pub const FOLDER_MAX_LEN: usize = 1024;
 
 /// One setting the registry allows.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +61,10 @@ pub struct Entry {
     pub kind: Kind,
     /// Its default (null for planned settings).
     pub default: Value,
+    /// The registry item as the faces get it, with `optionsFrom` turned
+    /// into `options`, so a face draws what this version of the registry
+    /// says rather than what the repo says now.
+    pub raw: Value,
 }
 
 impl Entry {
@@ -70,6 +82,45 @@ impl Entry {
                 } else {
                     Err(format!("{} does not offer {}", self.id, v.to_json()))
                 }
+            }
+            Kind::Folders { max } => {
+                let list = v
+                    .as_array()
+                    .ok_or_else(|| format!("{} takes a list of folders", self.id))?;
+                let mut out: Vec<Value> = Vec::new();
+                for item in list {
+                    let mut text = item
+                        .as_str()
+                        .ok_or_else(|| format!("{} takes folders as text", self.id))?
+                        .trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    if text.len() > FOLDER_MAX_LEN {
+                        return Err(format!(
+                            "{}: a folder path is longer than {FOLDER_MAX_LEN} characters",
+                            self.id
+                        ));
+                    }
+                    while text.len() > 1 && text.ends_with('/') {
+                        text = &text[..text.len() - 1];
+                    }
+                    let shaped = text == "~" || text.starts_with('/') || text.starts_with("~/");
+                    if !shaped || text.chars().any(char::is_control) {
+                        return Err(format!(
+                            "{}: {text:?} is not a folder path (start it with / or ~/)",
+                            self.id
+                        ));
+                    }
+                    let one = Value::from(text);
+                    if !out.contains(&one) {
+                        out.push(one);
+                    }
+                }
+                if out.len() > *max {
+                    return Err(format!("{} holds at most {max} folders", self.id));
+                }
+                Ok(Value::Arr(out))
             }
             Kind::Range { min, max, step } => {
                 let n = v
@@ -200,9 +251,17 @@ fn entry_from<'a>(
     doc: &dyn Fn(&str) -> Option<&'a Value>,
 ) -> Result<Entry, String> {
     let id = item.str_of("id").ok_or("a setting has no id")?.to_string();
+    let mut options_from: Option<Value> = None;
     let kind = match item.str_of("type") {
         Some("toggle") => Kind::Toggle,
         Some("planned") => Kind::Planned,
+        Some("folders") => Kind::Folders {
+            max: item
+                .get("max")
+                .and_then(Value::as_f64)
+                .filter(|m| *m >= 1.0 && *m <= 64.0)
+                .map_or(8, |m| m as usize),
+        },
         Some("range") => {
             let num = |k: &str| item.get(k).and_then(Value::as_f64);
             match (num("min"), num("max")) {
@@ -216,6 +275,7 @@ fn entry_from<'a>(
         }
         Some("choice") => {
             let mut values = Vec::new();
+            let mut labels = Vec::new();
             if let Some(from) = item.str_of("optionsFrom") {
                 let spec = sources
                     .get("optionsFrom")
@@ -226,12 +286,19 @@ fn entry_from<'a>(
                 let d = doc(file).ok_or_else(|| format!("{id}: cannot read {file}"))?;
                 for name in spec.get("items").and_then(Value::as_array).unwrap_or(&[]) {
                     let part = name.as_str().and_then(|n| d.get(n));
-                    match part {
-                        Some(Value::Arr(list)) => {
-                            values.extend(list.iter().filter_map(|x| x.get(key).cloned()))
+                    let found: Vec<&Value> = match part {
+                        Some(Value::Arr(list)) => list.iter().collect(),
+                        Some(one @ Value::Obj(_)) => vec![one],
+                        _ => Vec::new(),
+                    };
+                    for x in found {
+                        if let Some(v) = x.get(key) {
+                            let label = x.get("label").cloned().unwrap_or_else(|| {
+                                Value::from(v.as_str().map_or_else(|| v.to_json(), String::from))
+                            });
+                            values.push(v.clone());
+                            labels.push(json::obj([("value", v.clone()), ("label", label)]));
                         }
-                        Some(one @ Value::Obj(_)) => values.extend(one.get(key).cloned()),
-                        _ => {}
                     }
                 }
             } else {
@@ -242,11 +309,20 @@ fn entry_from<'a>(
             if values.is_empty() {
                 return Err(format!("{id}: a choice with no options"));
             }
+            if !labels.is_empty() {
+                options_from = Some(Value::Arr(labels));
+            }
             Kind::Choice(values)
         }
         other => return Err(format!("{id}: unknown type {other:?}")),
     };
+    let mut raw = item.clone();
+    if let (Some(options), Value::Obj(pairs)) = (options_from, &mut raw) {
+        pairs.retain(|(k, _)| k != "optionsFrom" && k != "options");
+        pairs.push(("options".into(), options));
+    }
     let mut entry = Entry {
+        raw,
         label: item.str_of("label").unwrap_or(&id).to_string(),
         group: item.str_of("group").unwrap_or("").to_string(),
         help: item.str_of("help").unwrap_or("").to_string(),
@@ -669,6 +745,7 @@ mod tests {
             {"id":"look.hue","type":"range","default":250,"min":0,"max":359,"step":1},
             {"id":"look.text","type":"choice","default":100,"options":[{"value":100},{"value":125}]},
             {"id":"sound.player","type":"planned"},
+            {"id":"music.folders","type":"folders","default":["~/Music"],"max":2},
             {"id":"bad.one","type":"choice","default":"x","options":[{"value":"y"}]},
             {"id":"look.mode","type":"toggle","default":true}
         ]}"#;
@@ -701,13 +778,33 @@ mod tests {
                 "look.tint",
                 "look.hue",
                 "look.text",
-                "sound.player"
+                "sound.player",
+                "music.folders"
             ]
         );
         assert_eq!(reg.problems.len(), 2, "{:?}", reg.problems);
         assert_eq!(
             reg.entry("look.style").unwrap().kind,
             Kind::Choice(vec!["zenith".into(), "abyss".into(), "hive".into()])
+        );
+    }
+
+    #[test]
+    fn folders_are_checked_trimmed_and_kept_unique() {
+        let reg = registry();
+        let e = reg.entry("music.folders").unwrap();
+        assert_eq!(e.default, Value::Arr(vec![Value::from("~/Music")]));
+        let v = json::parse(r#"["/a"," ~/b ","/a","",  "~"]"#).unwrap();
+        assert!(e.check(&v).is_err(), "three folders is more than max 2");
+        let v = json::parse(r#"["/a"," ~/b/ ","/a/",""]"#).unwrap();
+        assert_eq!(e.check(&v).unwrap().to_json(), r#"["/a","~/b"]"#);
+        for bad in [r#"["music"]"#, r#""/a""#, r#"[1]"#, r#"["~user/x"]"#] {
+            assert!(e.check(&json::parse(bad).unwrap()).is_err(), "{bad}");
+        }
+        let style = reg.entry("look.style").unwrap();
+        assert_eq!(
+            style.raw.get("options").unwrap().to_json(),
+            r#"[{"value":"zenith","label":"zenith"},{"value":"abyss","label":"abyss"},{"value":"hive","label":"hive"}]"#
         );
     }
 

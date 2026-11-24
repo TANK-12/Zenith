@@ -4,6 +4,10 @@
     {
       "file": "packages/zenith-ui/src/settings.json",
       "list": "settings"
+    },
+    {
+      "file": "packages/zenith-shell/src/settings.json",
+      "list": "settings"
     }
   ],
   "optionsFrom": {

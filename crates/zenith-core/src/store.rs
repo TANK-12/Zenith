@@ -98,6 +98,17 @@ pub enum Repair {
         /// The change that was undone.
         change: Change,
     },
+    /// The pointer was missing, did not read back or named a version that
+    /// is not there, so it now names the version the history last put in
+    /// use, or the newest intact one when that cannot be used.
+    Repointed {
+        /// The unit's name.
+        unit: String,
+        /// The version it names now.
+        to: u64,
+        /// What was wrong with it.
+        why: String,
+    },
     /// The current version failed its start check, so the store fell back.
     FellBack {
         /// The unit's name.
@@ -700,23 +711,18 @@ impl Store {
     }
 
     fn recover_unit(&self, u: &UnitDir, repairs: &mut Vec<Repair>) -> Result<()> {
-        if !u.current().is_file() {
-            // The history is first written after an install's pointer flip,
-            // so no pointer and no history means the install never happened
-            // and its folder holds nothing of anyone's. A missing pointer
-            // with a history is damage: keep everything and say so.
-            if u.history().exists() {
-                return Err(Error::Damaged {
-                    path: u.current(),
-                    why: "the pointer file is missing but the unit has a history, so recover leaves it alone"
-                        .to_string(),
-                });
-            }
+        // The history is first written after an install's pointer flip, so
+        // no pointer and no history means the install never happened and its
+        // folder holds nothing of anyone's.
+        if !u.current().is_file() && !u.history().exists() && self.only_a_first_install(u)? {
             self.fs.remove_tree(&u.dir)?;
             repairs.push(Repair::RemovedPartialInstall {
                 unit: u.name.clone(),
             });
             return Ok(());
+        }
+        if let Some(why) = self.pointer_damage(u) {
+            self.repoint(u, why, repairs)?;
         }
         // A damaged history blocks every later change, so say so now.
         self.read_events(u)?;
@@ -758,6 +764,76 @@ impl Store {
                 failed,
             });
         }
+        Ok(())
+    }
+
+    /// Whether the unit holds nothing but what a first install leaves before
+    /// its pointer flip: no version above 1 and no data.
+    fn only_a_first_install(&self, u: &UnitDir) -> Result<bool> {
+        let versions = self.version_numbers(u).unwrap_or_default();
+        if versions.iter().any(|&v| v > 1) {
+            return Ok(false);
+        }
+        let data = u.data();
+        Ok(match fs::read_dir(&data) {
+            Ok(mut entries) => entries.next().is_none(),
+            Err(_) => true,
+        })
+    }
+
+    /// What is wrong with the unit's pointer, if anything: missing, not
+    /// readable as a version, or naming a version folder that is not there.
+    fn pointer_damage(&self, u: &UnitDir) -> Option<String> {
+        if !u.current().is_file() {
+            return Some("the pointer file was missing".to_string());
+        }
+        match self.read_current(u) {
+            Err(_) => Some("the pointer file did not name a version".to_string()),
+            Ok(v) if !u.version(v).is_dir() => {
+                Some(format!("the pointer named version {v}, which is not there"))
+            }
+            Ok(_) => None,
+        }
+    }
+
+    /// Points a damaged pointer at the version the history says was in use
+    /// last (so a rollback is not quietly reversed), or, when that one is not
+    /// intact or the history is empty, the newest intact version. Data and
+    /// history are kept as they are. While a change is still in flight its
+    /// journal needs the real pointer to finish or undo it, so then nothing
+    /// is touched and the damage is reported instead.
+    fn repoint(&self, u: &UnitDir, why: String, repairs: &mut Vec<Repair>) -> Result<()> {
+        if u.journal().exists() {
+            return Err(Error::Damaged {
+                path: u.current(),
+                why: format!("{why} while a change was in flight, so recover leaves it alone"),
+            });
+        }
+        // The newest intact version at or below the one last in use, so a
+        // rollback is never quietly reversed; with no history, the newest.
+        let ceiling = self
+            .read_events(u)?
+            .last()
+            .map_or(u64::MAX, |e| e.change.now_current());
+        let to = self
+            .version_numbers(u)?
+            .into_iter()
+            .rev()
+            .filter(|&v| v <= ceiling)
+            .find(|&v| self.intact(u, v).is_ok());
+        let Some(to) = to else {
+            return Err(Error::Damaged {
+                path: u.current(),
+                why: format!("{why} and no version is intact to point at"),
+            });
+        };
+        self.fs
+            .atomic_write(&u.current(), &format::encode_pointer(to))?;
+        repairs.push(Repair::Repointed {
+            unit: u.name.clone(),
+            to,
+            why,
+        });
         Ok(())
     }
 

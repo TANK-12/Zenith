@@ -31,6 +31,16 @@ function controlKey(el) {
   return null;
 }
 
+/** Text made safe for HTML text and attributes (titles and labels may come from apps). */
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+
 export class ZPane extends HTMLElement {
   static observedAttributes = [
     "data-title",
@@ -130,15 +140,18 @@ export class ZPane extends HTMLElement {
           .map((p) => {
             const on = p.id === this.dataset.pane;
             return `<button type="button" class="z-seg-item" role="radio" aria-checked="${on}" ` +
-              `tabindex="${
-                on ? 0 : -1
-              }" data-pane-switch="${p.id}">${p.title}</button>`;
+              `tabindex="${on ? 0 : -1}" data-pane-switch="${p.id}">${
+                esc(p.title)
+              }</button>`;
           })
           .join("") +
-        `</div><h2 class="z-strip-title z-sr" id="${id}-title">${this.title}</h2>`;
+        `</div><h2 class="z-strip-title z-sr" id="${id}-title">${
+          esc(this.title)
+        }</h2>`;
     } else {
-      title =
-        `<h2 class="z-strip-title" id="${id}-title" data-tip="${this.title}" data-tip-only-truncated>${this.title}</h2>`;
+      title = `<h2 class="z-strip-title" id="${id}-title" data-tip="${
+        esc(this.title)
+      }" data-tip-only-truncated>${esc(this.title)}</h2>`;
     }
     let tabs = "";
     if (panels.length >= 2) {
@@ -153,29 +166,47 @@ export class ZPane extends HTMLElement {
             p.hidden = p !== current;
             const on = p === current;
             return `<button type="button" class="z-tab" role="tab" id="${p.id}-tab" aria-controls="${p.id}" ` +
-              `aria-selected="${on}" tabindex="${
-                on ? 0 : -1
-              }">${p.dataset.tab}</button>`;
+              `aria-selected="${on}" tabindex="${on ? 0 : -1}">${
+                esc(p.dataset.tab)
+              }</button>`;
           })
           .join("") +
         `</div>`;
     }
+    // An action with text: true shows its words beside the icon; disabled ones stay in
+    // place, marked aria-disabled, so the strip does not jump.
     const actions = this.actions
-      .map(
-        (a) =>
-          `<button type="button" class="z-icon-btn" data-action="${a.id}" aria-label="${a.label}" data-tip="${a.label}">${
+      .map((a) => {
+        const off = a.disabled ? ' aria-disabled="true"' : "";
+        return a.text
+          ? `<button type="button" class="z-btn z-btn-quiet z-strip-text" data-action="${
+            esc(a.id)
+          }"${off}>${icon(a.icon, { size: 16 })}<span>${
+            esc(a.label)
+          }</span></button>`
+          : `<button type="button" class="z-icon-btn" data-action="${
+            esc(a.id)
+          }" aria-label="${esc(a.label)}" data-tip="${esc(a.label)}"${off}>${
             icon(a.icon)
-          }</button>`,
-      )
+          }</button>`;
+      })
       .join("");
+    const gear = this.dataset.gear === "off"
+      ? ""
+      : `<button type="button" class="z-icon-btn z-strip-gear" aria-label="${
+        esc(this.title)
+      } settings" data-tip="Settings for ${esc(this.title)}">${
+        icon("settings")
+      }</button>`;
     this.strip.innerHTML =
       `<span class="z-strip-bar" aria-hidden="true"></span>${title}${tabs}` +
-      `<div class="z-strip-actions" role="toolbar" aria-label="${this.title} actions">${actions}` +
+      `<div class="z-strip-actions" role="toolbar" aria-label="${
+        esc(this.title)
+      } actions">${actions}` +
       `<button type="button" class="z-icon-btn z-strip-more" aria-label="More actions" aria-haspopup="menu" ` +
-      `aria-expanded="false" data-tip="More" hidden>${icon("more")}</button>` +
-      `<button type="button" class="z-icon-btn z-strip-gear" aria-label="${this.title} settings" data-tip="Settings for ${this.title}">${
-        icon("settings")
-      }</button></div>`;
+      `aria-expanded="false" data-tip="More" hidden>${
+        icon("more")
+      }</button>${gear}</div>`;
     this.#wire();
     this.fit();
     // A redraw keeps the keyboard where it was: the same action, tab or switch.
@@ -215,7 +246,9 @@ export class ZPane extends HTMLElement {
             })),
             { label: "More actions" },
           );
-        } else if (b.dataset.action) {
+        } else if (
+          b.dataset.action && b.getAttribute("aria-disabled") !== "true"
+        ) {
           this.#emit("z-pane-action", { action: b.dataset.action });
         }
       },

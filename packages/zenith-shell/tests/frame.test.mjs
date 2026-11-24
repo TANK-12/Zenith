@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  appMatches,
+  appOrigin,
+  forgeTheme,
+  frameMessage,
+  hexOf,
+  nextIndex,
+  sortApps,
+  SURFACES,
+  withTab,
+} from "../src/logic/frame.js";
+import {
+  sameValue,
+  toHeaderResults,
+  valuesToApply,
+} from "../src/logic/sync.js";
+
+test("colours of every CSS shape become #rrggbb", () => {
+  assert.equal(hexOf("#abc"), "#aabbcc");
+  assert.equal(hexOf(" #141A21 "), "#141a21");
+  assert.equal(hexOf("#141a21cc"), "#141a21");
+  assert.equal(hexOf("rgb(20, 26, 33)"), "#141a21");
+  assert.equal(hexOf("rgba(255 0 0 / 0.5)"), "#ff0000");
+  assert.equal(hexOf("oklch(1 0 0)"), "#ffffff");
+  assert.equal(hexOf("oklch(0% 0 0)"), "#000000");
+  assert.equal(hexOf("var(--x)"), null);
+  assert.equal(hexOf(""), null);
+});
+
+test("the theme sent to a Forge app comes from Zenith's tokens", () => {
+  const dark = {
+    "--z-bg": "#0d1117",
+    "--z-surface": "#141a21",
+    "--z-surface-2": "#1b222b",
+    "--z-border-strong": "#4b5563",
+    "--z-ink": "#e6edf3",
+    "--z-ink-2": "#a9b4c0",
+    "--z-ink-3": "#7f8790",
+    "--z-ok": "#3fb950",
+    "--z-warn": "#d29922",
+    "--z-danger": "#f85149",
+    "--z-accent": "#58a6ff",
+  };
+  const t = forgeTheme((name) => dark[name] ?? "");
+  assert.equal(t.theme_mode, "dark");
+  assert.equal(t.surfaces.bg, "#0d1117");
+  assert.equal(t.surfaces.text, "#e6edf3");
+  assert.equal(t.accent, "#58a6ff");
+  assert.deepEqual(Object.keys(t.surfaces), Object.keys(SURFACES));
+  const light = forgeTheme((name) => (name === "--z-bg" ? "#fbfeff" : ""));
+  assert.equal(light.theme_mode, "light");
+  assert.deepEqual(light.surfaces, { bg: "#fbfeff" });
+});
+
+test("only the framed app's own window at its own origin is heard", () => {
+  const win = {};
+  const origin = "http://127.0.0.1:8453";
+  const ev = (data, source = win, from = origin) => ({
+    data,
+    source,
+    origin: from,
+  });
+  assert.equal(frameMessage(ev({ forge: "ready" }), win, origin), "ready");
+  assert.equal(frameMessage(ev({ forge: "painted" }), win, origin), "painted");
+  assert.equal(frameMessage(ev({ forge: "close" }), win, origin), "close");
+  assert.equal(frameMessage(ev({ forge: "close" }, {}), win, origin), null);
+  assert.equal(
+    frameMessage(
+      ev({ forge: "close" }, win, "http://127.0.0.1:9999"),
+      win,
+      origin,
+    ),
+    null,
+  );
+  assert.equal(frameMessage(ev({ forge: "theme" }), win, origin), null);
+  assert.equal(frameMessage(ev("close"), win, origin), null);
+  assert.equal(frameMessage(null, win, origin), null);
+});
+
+test("app pages: local http only, tabs as hashes", () => {
+  assert.equal(appOrigin("http://127.0.0.1:8453/"), "http://127.0.0.1:8453");
+  assert.equal(appOrigin("http://localhost:8453/x"), "http://localhost:8453");
+  assert.equal(appOrigin("https://127.0.0.1:8453/"), null);
+  assert.equal(appOrigin("http://example.com:8453/"), null);
+  assert.equal(appOrigin("http://127.0.0.1/"), null);
+  assert.equal(appOrigin("not a url"), null);
+  assert.equal(
+    withTab("http://127.0.0.1:1/#old", "maps"),
+    "http://127.0.0.1:1/#maps",
+  );
+  assert.equal(
+    withTab("http://127.0.0.1:1/", "a b"),
+    "http://127.0.0.1:1/#a%20b",
+  );
+  assert.equal(withTab("http://127.0.0.1:1/#x", ""), "http://127.0.0.1:1/");
+});
+
+test("apps sort running first and filter on every word", () => {
+  const apps = [
+    { name: "b", label: "Beta", state: "stopped", tagline: "", section: "" },
+    { name: "a", label: "Alpha", state: "put away", tagline: "", section: "" },
+    {
+      name: "c",
+      label: "Calendar",
+      state: "running",
+      tagline: "dates",
+      section: "office",
+    },
+    { name: "d", label: "Drift", state: "asleep", tagline: "", section: "" },
+  ];
+  assert.deepEqual(sortApps(apps).map((a) => a.name), ["c", "d", "b", "a"]);
+  assert.ok(appMatches(apps[2], "cal office"));
+  assert.ok(!appMatches(apps[2], "cal games"));
+  assert.ok(appMatches(apps[0], "  "));
+  assert.deepEqual(sortApps(undefined), []);
+});
+
+test("search results for apps and tracks, list values compared by item", () => {
+  const r = toHeaderResults({
+    groups: [
+      {
+        label: "Apps",
+        items: [{ title: "Calendar", open: { app: "calendar" } }],
+      },
+      { label: "Music", items: [{ title: "Song", open: { track: "00ff" } }] },
+    ],
+  });
+  assert.deepEqual(r.map((x) => [x.kind, x.id]), [["app", "calendar"], [
+    "track",
+    "00ff",
+  ]]);
+  assert.ok(sameValue(["~/Music"], ["~/Music"]));
+  assert.ok(!sameValue(["~/Music"], ["~/Music", "/x"]));
+  assert.deepEqual(
+    valuesToApply({ "music.folders": ["~/Music"] }, {
+      "music.folders": ["~/Music"],
+    }),
+    [],
+  );
+  assert.equal(nextIndex(2, 3), 0);
+  assert.equal(nextIndex(-1, 3), 0);
+  assert.equal(nextIndex(0, 0), -1);
+});

@@ -1,0 +1,17 @@
+{
+  "about": "Settings the shell face owns, beside zenith-ui's src/settings.json. zenithd reads both (crates/zenithd/registry/settings-sources.json) and serves the registry of its current version to the faces. Same entry format; type folders is a list of folder paths, each absolute or under ~/, at most max. Adding a setting is one entry here.",
+  "settings": [
+    {
+      "id": "music.folders",
+      "group": "Music",
+      "module": "shell.music",
+      "label": "Music folders",
+      "type": "folders",
+      "default": [
+        "~/Music"
+      ],
+      "max": 8,
+      "help": "Zenith lists the sound files in these folders, one folder per line. It only reads them."
+    }
+  ]
+}

@@ -8,8 +8,11 @@
 
 pub mod config;
 pub mod core;
+pub mod forge;
 pub mod http;
+pub mod import;
 pub mod json;
+pub mod music;
 pub mod records;
 pub mod recovery;
 pub mod search;

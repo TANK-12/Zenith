@@ -1,7 +1,8 @@
-// What each place shows in the pane. Home and Settings are built in Phase 1; places not
-// built yet say so plainly instead of posing as working (creed 5).
+// What each place shows in the pane. Home and Settings live here (Apps in apps.js, Music
+// in music.js); places not built yet say so plainly instead of posing as working (creed 5).
 
-import { icon, renderSettings, statusChip } from "../../zenith-ui/src/index.js";
+import { icon, renderSettings } from "../../zenith-ui/src/index.js";
+import { runningOn } from "./apps.js";
 import { SETTINGS } from "../../zenith-ui/src/settings.js";
 import { greeting, matchesFilter, wishesFor } from "./logic/sync.js";
 
@@ -46,12 +47,6 @@ export async function home(page, ctx) {
   quick.append(grid);
 
   const apps = section("Running apps", "home-apps");
-  const appsNote = el("p", "z-help zs-planned");
-  appsNote.innerHTML = statusChip("planned", "Planned");
-  appsNote.append(
-    " Opening Forge apps inside Zenith is not built yet.",
-  );
-  apps.append(appsNote);
 
   const wishes = section("Recent wishes", "home-wishes");
   const list = el("ul", "zs-list");
@@ -59,6 +54,8 @@ export async function home(page, ctx) {
   const columns = el("div", "zs-columns");
   columns.append(quick, apps, wishes);
   page.replaceChildren(top, columns);
+  await runningOn(apps, ctx);
+  if (!ctx.live?.()) return;
   try {
     const recent = wishesFor(await ctx.core.get("/api/wishes")).slice(0, 3);
     if (!recent.length) {

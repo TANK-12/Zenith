@@ -526,15 +526,147 @@ fn one_stuck_unit_does_not_stop_the_others() {
 }
 
 #[test]
-fn a_lost_pointer_is_reported_not_cleaned_away() {
+fn a_lost_pointer_is_repointed_and_nothing_is_cleaned_away() {
     let dir = TempDir::new("lost-pointer");
     let s = store(&dir);
     s.install("app", &[("app.bin", b"one")]).unwrap();
+    s.update("app", &[("app.bin", b"two")]).unwrap();
     write_data(&s, "app", "settings.txt", b"precious");
     fs::remove_file(dir.path().join("units/app/current")).unwrap();
-    assert!(matches!(s.recover(), Err(Error::Damaged { .. })));
+    let repairs = s.recover().unwrap();
+    assert!(matches!(
+        repairs.as_slice(),
+        [Repair::Repointed { to: 2, .. }]
+    ));
+    assert_eq!(s.current("app").unwrap(), 2);
     let kept = read_files(&dir.path().join("units/app/data"));
     assert_eq!(kept, map(&[("settings.txt", b"precious")]));
+    assert!(
+        s.recover().unwrap().is_empty(),
+        "a second recover does nothing"
+    );
+}
+
+#[test]
+fn a_damaged_pointer_names_the_newest_intact_version() {
+    for (damage, label) in [
+        (&b"garbage"[..], "garbage"),
+        (&b"9\n"[..], "a version that is not there"),
+        (&b""[..], "empty"),
+    ] {
+        let dir = TempDir::new("damaged-pointer");
+        let s = store(&dir);
+        s.install("app", &[("app.bin", b"one")]).unwrap();
+        s.update("app", &[("app.bin", b"two")]).unwrap();
+        s.update("app", &[("app.bin", b"three")]).unwrap();
+        // the newest version is broken too, so the pointer goes to 2
+        fs::write(
+            dir.path().join("units/app/versions/3/files/app.bin"),
+            b"thr3e",
+        )
+        .unwrap();
+        fs::write(dir.path().join("units/app/current"), damage).unwrap();
+        let repairs = s.recover().unwrap();
+        assert!(
+            matches!(repairs.as_slice(), [Repair::Repointed { to: 2, .. }]),
+            "{label}: {repairs:?}"
+        );
+        assert_eq!(s.current("app").unwrap(), 2, "{label}");
+        assert_eq!(
+            read_files(&s.version_files("app", 2).unwrap()),
+            map(&[("app.bin", b"two")])
+        );
+    }
+}
+
+#[test]
+fn a_damaged_pointer_after_a_rollback_stays_rolled_back() {
+    let dir = TempDir::new("pointer-after-rollback");
+    let s = store(&dir);
+    s.install("app", &[("app.bin", b"one")]).unwrap();
+    s.update("app", &[("app.bin", b"two")]).unwrap();
+    s.update("app", &[("app.bin", b"three")]).unwrap();
+    assert_eq!(s.rollback("app").unwrap(), 2);
+    fs::write(dir.path().join("units/app/current"), b"?").unwrap();
+    let repairs = s.recover().unwrap();
+    assert!(
+        matches!(repairs.as_slice(), [Repair::Repointed { to: 2, .. }]),
+        "{repairs:?}"
+    );
+}
+
+#[test]
+fn a_lost_pointer_never_goes_above_the_version_last_in_use() {
+    let dir = TempDir::new("pointer-ceiling");
+    let s = store(&dir);
+    s.install("app", &[("app.bin", b"one")]).unwrap();
+    s.update("app", &[("app.bin", b"two")]).unwrap();
+    s.update("app", &[("app.bin", b"three")]).unwrap();
+    assert_eq!(s.rollback("app").unwrap(), 2);
+    fs::write(
+        dir.path().join("units/app/versions/2/files/app.bin"),
+        b"tw0",
+    )
+    .unwrap();
+    fs::write(dir.path().join("units/app/current"), b"?").unwrap();
+    let repairs = s.recover().unwrap();
+    assert!(
+        matches!(repairs.as_slice(), [Repair::Repointed { to: 1, .. }]),
+        "version 3 was rolled back from, so 1 it is: {repairs:?}"
+    );
+}
+
+#[test]
+fn losing_pointer_and_history_keeps_a_unit_with_data_or_later_versions() {
+    let dir = TempDir::new("pointer-and-history");
+    let s = store(&dir);
+    s.install("app", &[("app.bin", b"one")]).unwrap();
+    s.update("app", &[("app.bin", b"two")]).unwrap();
+    write_data(&s, "app", "keep.txt", b"precious");
+    fs::remove_file(dir.path().join("units/app/history")).unwrap();
+    fs::remove_file(dir.path().join("units/app/current")).unwrap();
+    let repairs = s.recover().unwrap();
+    assert!(
+        matches!(repairs.as_slice(), [Repair::Repointed { to: 2, .. }]),
+        "{repairs:?}"
+    );
+    assert_eq!(data(&s, "app"), map(&[("keep.txt", b"precious")]));
+}
+
+#[test]
+fn a_damaged_pointer_with_no_intact_version_is_reported() {
+    let dir = TempDir::new("no-intact");
+    let s = store(&dir);
+    s.install("app", &[("app.bin", b"one")]).unwrap();
+    fs::write(
+        dir.path().join("units/app/versions/1/files/app.bin"),
+        b"0ne",
+    )
+    .unwrap();
+    fs::write(dir.path().join("units/app/current"), b"x").unwrap();
+    assert!(matches!(s.recover(), Err(Error::Damaged { .. })));
+    assert_eq!(
+        fs::read(dir.path().join("units/app/current")).unwrap(),
+        b"x"
+    );
+}
+
+#[test]
+fn a_damaged_pointer_during_a_change_is_left_alone() {
+    let dir = TempDir::new("pointer-journal");
+    let s = store(&dir);
+    s.install("app", &[("app.bin", b"one")]).unwrap();
+    let journal = Journal {
+        event: 2,
+        change: Change::Updated { from: 1, to: 2 },
+    };
+    fs::write(dir.path().join("units/app/journal"), journal.encode()).unwrap();
+    fs::write(dir.path().join("units/app/current"), b"x").unwrap();
+    assert!(matches!(s.recover(), Err(Error::Damaged { .. })));
+    assert_eq!(
+        fs::read(dir.path().join("units/app/current")).unwrap(),
+        b"x"
+    );
 }
 
 #[test]

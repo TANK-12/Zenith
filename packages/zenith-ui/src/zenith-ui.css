@@ -102,7 +102,8 @@ z-header {
 }
 
 :root[data-z-look][data-z-glass] z-drawer {
-  background: linear-gradient(var(--z-glass), var(--z-glass)), var(--z-backdrop);
+  background: linear-gradient(var(--z-glass), var(--z-glass)),
+    var(--z-backdrop);
   background-attachment: fixed;
 }
 
@@ -120,7 +121,8 @@ z-header {
   background: var(--z-ring, none);
   opacity: var(--z-ring-rest, 0.7);
   pointer-events: none;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0
+    0);
 }
 
 /* A drawer clips its overflow, so its ring sits just inside the border box. */
@@ -929,7 +931,7 @@ z-pane[focused] .z-strip-bar::before {
     1px);
 }
 
-/* Scroll cue: while more lies below, the scroller's last 40px fade out through a mask (so
+/* Scroll cue: while more lies below, the scroller's last 24px fade out through a mask (so
    it works on glass with no dark band), and a 6px thumb shows only while scrolling
    (pane.js and drawer.js set data-more and data-scrolling). */
 :is(.z-pane-body, .z-drawer-body)::-webkit-scrollbar {
@@ -960,13 +962,13 @@ z-pane[focused] .z-strip-bar::before {
 :is(z-pane, z-drawer)[data-more] > :is(.z-pane-body, .z-drawer-body) {
   -webkit-mask-image: linear-gradient(
     to bottom,
-    #000 calc(100% - 40px),
-    transparent calc(100% - 4px)
+    #000 calc(100% - 24px),
+    transparent calc(100% - 2px)
   );
   mask-image: linear-gradient(
     to bottom,
-    #000 calc(100% - 40px),
-    transparent calc(100% - 4px)
+    #000 calc(100% - 24px),
+    transparent calc(100% - 2px)
   );
 }
 
@@ -1197,16 +1199,33 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   background: var(--z-surface-2);
 }
 
-/* A segmented control with more choices than one row holds: rows of two; with an odd count
-   the first choice (the plain one) takes a row of its own. */
+/* A segmented control with more choices than one row holds: an even grid of three a row,
+   each choice drawn as its own pill so the unchosen ones still read as buttons. */
 .z-seg.z-seg-wrap {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
   height: auto;
+  padding: 4px;
 }
 
-.z-seg.z-seg-wrap > :first-child:nth-last-child(odd) {
-  grid-column: 1 / -1;
+.z-seg.z-seg-wrap > .z-seg-item:not([aria-checked="true"]) {
+  height: 32px;
+  box-shadow: inset 0 0 0 1px var(--z-border);
+}
+
+/* A labelled action in a pane strip: quiet, 28px, its icon beside the words. */
+.z-strip-text {
+  margin-inline: 0;
+  height: 28px;
+  gap: var(--z-space-1);
+  padding: 0 var(--z-space-2);
+  font-size: var(--z-text-s);
+}
+
+.z-strip-actions [aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .z-seg-item {

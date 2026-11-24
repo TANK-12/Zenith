@@ -1,0 +1,66 @@
+{
+  "about": "What zenithd import --dry-run would bring over from Forge's settings file (FORGE_CONFIG, default ~/.config/forge/settings.json, read only). Each item reads one Forge key and names the Zenith setting it would set: map turns Forge's values into Zenith's (\"*\" catches other words; no match means it stays as it is), as says how to read the value (bool, nearest: the closest option by number after multiplying by scaleBy, folder-list: one folder into a list, hue-from-hex: an sRGB colour's OKLCH hue). Every value is checked against Zenith's settings registry before it is listed. Only the dry run exists until Emerson confirms ADR-008. Adding an item is one entry here.",
+  "maxBytes": 1048576,
+  "items": [
+    {
+      "from": "text_scale",
+      "to": "look.text",
+      "as": "nearest",
+      "scaleBy": 100
+    },
+    {
+      "from": "motion",
+      "to": "look.motion",
+      "map": {
+        "off": "off",
+        "none": "off",
+        "still": "off",
+        "calm": "calm",
+        "gentle": "calm",
+        "*": "system"
+      }
+    },
+    {
+      "from": "theme_source",
+      "to": "look.hueSource",
+      "map": {
+        "wallpaper": "wallpaper",
+        "*": "fixed"
+      }
+    },
+    {
+      "from": "wall_tint",
+      "to": "look.tint",
+      "as": "bool"
+    },
+    {
+      "from": "accent",
+      "to": "look.hue",
+      "as": "hue-from-hex"
+    },
+    {
+      "from": "glass_style",
+      "to": "look.glass",
+      "map": {
+        "solid": "solid",
+        "flat": "solid",
+        "*": "on"
+      }
+    },
+    {
+      "from": "theme",
+      "to": "look.style",
+      "map": {}
+    },
+    {
+      "from": "music_folder",
+      "to": "music.folders",
+      "as": "folder-list"
+    },
+    {
+      "from": "pinned",
+      "to": "shell.favourites",
+      "what": "Pinned apps"
+    }
+  ]
+}

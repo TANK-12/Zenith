@@ -6,13 +6,15 @@
 //! still comes up without it, so the recovery page can say why and try again.
 
 use crate::config::Config;
+use crate::forge;
 use crate::json::{self, Value};
+use crate::music;
 use crate::records::Records;
 use crate::settings::{self, Registry, Settings};
 use crate::util::now_ms;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zenith_core::{Change, Reason, Repair, Store};
 
 /// The store unit that holds the settings registry (its versions) and the
@@ -22,6 +24,8 @@ pub const SETTINGS_UNIT: &str = "settings";
 pub const LOCK_WAIT: Duration = Duration::from_secs(10);
 /// How many notices are kept.
 pub const NOTICE_LIMIT: usize = 50;
+/// How long a reading of Forge's manifests is used before it is read again.
+pub const FORGE_FRESH: Duration = Duration::from_secs(5);
 
 /// Something Zenith did by itself or could not do, in plain words.
 #[derive(Clone, Debug)]
@@ -52,6 +56,15 @@ pub struct Core {
     pub settings_sources: Value,
     /// `registry/search-sources.json`.
     pub search_sources: Value,
+    /// `registry/music.json`.
+    pub music_rules: music::Rules,
+    /// The music folders as last listed.
+    pub music: music::Library,
+    /// `registry/forge.json`.
+    pub forge_registry: Value,
+    /// Forge's apps as last read, and when.
+    pub forge: forge::Listing,
+    forge_at: Option<Instant>,
 }
 
 impl Core {
@@ -68,9 +81,16 @@ impl Core {
             notices: Vec::new(),
             settings_sources: Value::Null,
             search_sources: Value::Null,
+            music_rules: music::Rules::from(&Value::Null),
+            music: music::Library::default(),
+            forge_registry: Value::Null,
+            forge: forge::Listing::default(),
+            forge_at: None,
         };
         core.settings_sources = core.own_registry("settings-sources.json");
         core.search_sources = core.own_registry("search-sources.json");
+        core.music_rules = music::Rules::from(&core.own_registry("music.json"));
+        core.forge_registry = core.own_registry("forge.json");
         core.start_store();
         core
     }
@@ -331,6 +351,95 @@ impl Core {
         ]))
     }
 
+    /// The registry of the settings unit's current version, as the faces
+    /// draw it: every entry (options resolved) and what was left out.
+    pub fn registry_json(&self) -> Result<Value, String> {
+        if self.settings.is_none() {
+            return Err("settings are not available: the recovery page says why".into());
+        }
+        Ok(json::obj([
+            (
+                "settings",
+                Value::Arr(
+                    self.registry
+                        .entries
+                        .iter()
+                        .map(|e| e.raw.clone())
+                        .collect(),
+                ),
+            ),
+            (
+                "problems",
+                Value::Arr(
+                    self.registry
+                        .problems
+                        .iter()
+                        .map(|p| Value::from(p.as_str()))
+                        .collect(),
+                ),
+            ),
+            (
+                "version",
+                self.settings_version()
+                    .map(Value::from)
+                    .unwrap_or(Value::Null),
+            ),
+        ]))
+    }
+
+    /// A setting's value in effect (its default when not set), if the
+    /// settings are available and the registry has it.
+    pub fn value_of(&self, id: &str) -> Option<Value> {
+        let s = self.settings.as_ref()?;
+        let (values, _) = s.effective(&self.registry);
+        values.into_iter().find(|(k, _)| k == id).map(|(_, v)| v)
+    }
+
+    /// The sound level in effect; off when settings are not available.
+    pub fn sound_level(&self) -> String {
+        self.value_of("sound.level")
+            .and_then(|v| v.as_str().map(String::from))
+            .unwrap_or_else(|| "off".into())
+    }
+
+    /// Lists the music folders again.
+    pub fn list_music(&mut self) {
+        let folders = self.music_folders();
+        self.music = music::scan(&folders, &self.config.user_home, &self.music_rules);
+    }
+
+    /// Lists the music folders unless the last listing is of these very
+    /// folders (search and play use it; a changed setting lists again).
+    pub fn music_fresh(&mut self) {
+        if !self.music.listed || self.music.from != self.music_folders() {
+            self.list_music();
+        }
+    }
+
+    /// The folders the `music.folders` setting names now.
+    pub fn music_folders(&self) -> Vec<String> {
+        self.value_of("music.folders")
+            .and_then(|v| {
+                v.as_array().map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
+            })
+            .unwrap_or_default()
+    }
+
+    /// Forge's apps, read again when the last reading is older than
+    /// [`FORGE_FRESH`] (or `fresh` asks for it).
+    pub fn forge_apps(&mut self, fresh: bool) -> &forge::Listing {
+        let stale = self.forge_at.is_none_or(|t| t.elapsed() > FORGE_FRESH);
+        if fresh || stale {
+            self.forge = forge::list(&self.config, &self.forge_registry, self.config.port);
+            self.forge_at = Some(Instant::now());
+        }
+        &self.forge
+    }
+
     /// The settings unit's current version.
     pub fn settings_version(&self) -> Option<u64> {
         self.store.as_ref()?.current(SETTINGS_UNIT).ok()
@@ -497,6 +606,11 @@ fn describe_repair(r: &Repair) -> String {
             format!(
                 "{unit}: a change that stopped part way was undone ({}).",
                 describe_change(change)
+            )
+        }
+        Repair::Repointed { unit, to, why } => {
+            format!(
+                "{unit}: {why}, so it now names version {to}, the last one in use that is intact."
             )
         }
         Repair::FellBack { unit, failed } => format!(

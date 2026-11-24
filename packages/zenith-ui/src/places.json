@@ -1,11 +1,17 @@
 {
-  "about": "The places in the rail, in order (DESIGN.md section 2). status planned keeps a place out of the rail; the showcase lists it honestly instead. Adding a place is one entry here plus its icon in src/icons.js.",
+  "about": "The places in the rail, in order (DESIGN.md section 2). status planned keeps a place out of the rail; the showcase lists it honestly instead. A face that has built only some places names them in the rail's places attribute, and the rail draws only those. Adding a place is one entry here plus its icon in src/icons.js.",
   "places": [
     {
       "id": "home",
       "label": "Home",
       "icon": "home",
       "address": "zenith://home"
+    },
+    {
+      "id": "apps",
+      "label": "Apps",
+      "icon": "apps",
+      "address": "zenith://apps"
     },
     {
       "id": "projects",
@@ -24,6 +30,12 @@
       "label": "Library",
       "icon": "library",
       "address": "zenith://library"
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "icon": "music",
+      "address": "zenith://music"
     },
     {
       "id": "market",

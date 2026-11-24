@@ -9,16 +9,16 @@ framework, no build step for the shell. Brief: `DESIGN.md`.
 - The token data and the generated `dist/tokens.css` (`build/tokens.mjs`), and
   the bundled font `fonts/AdwaitaSans.ttf` with its licence `fonts/OFL.txt`.
 - The elements `<z-shell>`, `<z-rail>`, `<z-header>`, `<z-pane>` and
-  `<z-drawer side="left|right">`, styled by `src/zenith-ui.css` (`--z-*` only).
+  `<z-drawer side="left|right">` (`<z-rail places="...">` lists only those), styled by `src/zenith-ui.css`.
 - `src/theme.js`: light, dark, auto, the wallpaper tint and Zenith's own looks
   (`tokens/looks.json`, a stylesheet each in `src/looks/`; DESIGN.md section 8).
 - The registries `src/places.json`, `src/settings.json`, `src/keymap.json` and
-  `src/reserved-keys.json` (his Hyprland binds, copied once on 2026-11-24).
+  `src/reserved-keys.json` (his Hyprland binds); a face may serve its own settings (`useRegistry`).
 - The showcase `showcase/index.html` and its self-test.
 
 ## Public entry points
 
-- `src/index.js`: defines the five elements; exports `Theme`, `Settings`, `renderSettings`,
+- `src/index.js`: defines the five elements; exports `Theme`, `Settings`, `renderSettings`, `useRegistry`,
   `icon`, `glyph`, `statusChip`, `openChangeThis`, `openMenu`, `roving`, `showTip`, `QuietLine`.
 - `src/tokens-core.js`: `resolveTheme` and `cssVariables` (what is tested is
   drawn); `src/wallpaper.js`: `analyseWallpaper(pixels, width, height, prev)`.

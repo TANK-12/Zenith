@@ -16,6 +16,8 @@ Usage:
   zenithd recover            check and repair the store
   zenithd rollback UNIT      roll a part back one version
   zenithd roll-forward UNIT  undo the latest rollback of a part
+  zenithd import --dry-run   say what would come over from Forge's settings
+                             (FORGE_CONFIG); writes nothing
 
 Home: ZENITH_HOME (default ~/.local/share/zenith). Repo: ZENITH_REPO.
 recover, rollback and roll-forward refuse while zenithd is running:
@@ -38,6 +40,13 @@ fn main() -> ExitCode {
         }),
         ["rollback", unit] => offline(config, |core| core.rollback(unit)),
         ["roll-forward", unit] => offline(config, |core| core.roll_forward(unit)),
+        ["import", "--dry-run"] => import_dry_run(config),
+        ["import", ..] => {
+            eprintln!(
+                "Only zenithd import --dry-run exists: bringing Forge's settings over waits until Emerson confirms ADR-008 (fresh copies, checked and redone)."
+            );
+            ExitCode::from(2)
+        }
         ["-h" | "--help" | "help"] => {
             println!("{HELP}");
             ExitCode::SUCCESS
@@ -65,6 +74,45 @@ fn serve(config: Config) -> ExitCode {
         }
         Err(e) => {
             eprintln!("zenithd: could not listen: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn import_dry_run(config: Config) -> ExitCode {
+    let rules_path = config
+        .repo
+        .join("crates")
+        .join("zenithd")
+        .join("registry")
+        .join("import-forge.json");
+    let rules = match std::fs::read_to_string(&rules_path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| zenithd::json::parse(&t).map_err(|e| e.to_string()))
+    {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Could not read {}: {e}", rules_path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let registry = match zenithd::import::repo_registry(&config) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Could not read Zenith's settings registry: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match zenithd::import::dry_run(&config, &registry, &rules) {
+        Ok(report) => {
+            print!(
+                "{}",
+                report.text(&config.forge_config.display().to_string())
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}.");
             ExitCode::FAILURE
         }
     }

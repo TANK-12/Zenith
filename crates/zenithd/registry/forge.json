@@ -1,0 +1,20 @@
+{
+  "about": "The Forge bridge, read-only. roots are where Forge app manifests live: {forge} is FORGE_ROOT (default ~/Forge), {store} is FORGE_STORE_APPS (default ~/.local/share/forge/store/apps, where the Store writes the manifests of apps it installed). Each folder in a root with a manifest is one app; the first root wins when two name the same app. While Forge is open, an app's state comes from Forge's own status file (status: available is running, asleep is asleep), so no app Forge put to sleep is woken by a look; with Forge closed, an app is running when its port answers within probeMs. Starting one only ever asks Forge, through its own socket (FORGE_SOCKET, default $XDG_RUNTIME_DIR/forge/forge.sock): zenithd never starts a program itself. Apps Forge has put away (archived_apps in FORGE_CONFIG) are listed but not started. Adding a root is one entry here.",
+  "roots": [
+    {
+      "id": "forge",
+      "label": "Forge",
+      "dir": "{forge}/apps"
+    },
+    {
+      "id": "store",
+      "label": "Store",
+      "dir": "{store}"
+    }
+  ],
+  "manifest": "forge_app.json",
+  "manifestMax": 262144,
+  "maxApps": 400,
+  "probeMs": 150,
+  "status": "{forge}/hub/status.json"
+}

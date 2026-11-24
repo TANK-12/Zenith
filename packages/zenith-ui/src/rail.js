@@ -15,22 +15,14 @@ const SOUND_WORDS = {
 };
 
 export class ZRail extends HTMLElement {
-  static observedAttributes = ["current", "sound"];
+  static observedAttributes = ["current", "sound", "places"];
 
   connectedCallback() {
     if (this.nav) return;
     this.nav = document.createElement("nav");
     this.nav.className = "z-rail-nav";
     this.nav.setAttribute("aria-label", "Places");
-    const items = PLACES.filter((p) => p.status !== "planned")
-      .map(
-        (p) =>
-          `<li><button type="button" class="z-rail-item" data-place="${p.id}" data-tip="${p.label}" data-tip-side="right" aria-label="${p.label}">` +
-          `${
-            icon(p.icon)
-          }<span class="z-rail-word">${p.label}</span></button></li>`,
-      )
-      .join("");
+    const items = this.#items();
     this.nav.innerHTML =
       `<div class="z-rail-mark">${
         icon("mark", { size: 24, label: "Zenith" })
@@ -52,8 +44,27 @@ export class ZRail extends HTMLElement {
     this.#sync();
   }
 
-  attributeChangedCallback() {
+  attributeChangedCallback(name) {
+    if (name === "places" && this.nav) {
+      this.nav.querySelector(".z-rail-list").innerHTML = this.#items();
+      this.refreshRoving?.();
+    }
     this.#sync();
+  }
+
+  /** The rail's places: every built one, or only those the places attribute names. */
+  #items() {
+    const only = this.getAttribute("places")?.split(/\s+/).filter(Boolean);
+    return PLACES.filter((p) => p.status !== "planned")
+      .filter((p) => !only || only.includes(p.id))
+      .map(
+        (p) =>
+          `<li><button type="button" class="z-rail-item" data-place="${p.id}" data-tip="${p.label}" data-tip-side="right" aria-label="${p.label}">` +
+          `${
+            icon(p.icon)
+          }<span class="z-rail-word">${p.label}</span></button></li>`,
+      )
+      .join("");
   }
 
   #click(e) {

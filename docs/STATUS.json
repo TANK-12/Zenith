@@ -1,6 +1,6 @@
 {
   "project": "Zenith",
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "current_phase": "1",
   "about": "The one progress tracker (ADR-003). verified needs evidence: the command run and its result. reasoned means thought through, not run. planned means not started.",
   "phases": [
@@ -134,7 +134,7 @@
         {
           "what": "Rust core running on Linux",
           "state": "verified",
-          "evidence": "`crates/zenithd`: `cargo test -q -p zenithd` 34 passed (unit and end-to-end tests over TCP); ran live on the laptop with a scratch home, answering /api/health at 3.9 MB resident memory (task 1394)."
+          "evidence": "`crates/zenithd`: `cargo test -q -p zenithd` 34 passed (unit and end-to-end tests over TCP); ran live on the laptop with a scratch home, answering /api/health at 3.9 MB resident memory (task 1394). Task 1435: zenithd 47 tests, zenith-core 35 (a damaged, missing or dangling current pointer is repointed to the last intact version the history put in use)."
         },
         {
           "what": "Window host picked from measured numbers: wry (Tauri 2 measured too)",
@@ -149,7 +149,7 @@
         {
           "what": "Shell with places, search and ask",
           "state": "in progress",
-          "evidence": "`packages/zenith-shell`: Home and Settings built; ask box searches through zenithd and records questions; `node --test` 8 passed; headless Chrome shots of Home and Settings in light and dark at 1536x864 and 1920x1080 looked at. Other places say they are not built; no design panel round yet."
+          "evidence": "`packages/zenith-shell`: Home, Apps, Music and Settings built; the rail lists only those; ask box searches through zenithd (places, apps, settings, music, wishes, asks) and records questions; `node --test` 15 passed; headless Chrome shots of every built place in light and dark at 1536x864 looked at (task 1435). Scored design panel still to come (slice 6)."
         },
         {
           "what": "Change this button that records a wish",
@@ -159,22 +159,22 @@
         {
           "what": "Settings registry and recovery page",
           "state": "verified",
-          "evidence": "zenithd tests (36 passed): undo and redo across restarts, undo back to the default, a registry change becomes store version 2 and rolls back with its values, the recovery page has forms and no scripts and works when the store will not open, form posts carry Chrome's Origin and Sec-Fetch-Site. The critic found Chrome refused the forms under Referrer-Policy no-referrer (Origin null); fixed to same-origin and checked with curl sending Chrome's headers, not yet re-clicked in Chrome. The shell still reads the registry from the repo, not from zenithd's version (named in HANDOFF)."
+          "evidence": "zenithd tests (36 passed): undo and redo across restarts, undo back to the default, a registry change becomes store version 2 and rolls back with its values, the recovery page has forms and no scripts and works when the store will not open, form posts carry Chrome's Origin and Sec-Fetch-Site. The critic found Chrome refused the forms under Referrer-Policy no-referrer (Origin null); fixed to same-origin and checked with curl sending Chrome's headers, not yet re-clicked in Chrome."
         },
         {
           "what": "Sound setting from off to full and a simple music player",
-          "state": "planned",
-          "evidence": ""
+          "state": "verified",
+          "evidence": "sound.level (off, touches, full) gates music in zenithd (`crates/zenithd/registry/music.json` playsAt full; GET /api/music/play/ID answers 403 below Full) and in the shell (the player pauses when Sound drops). zenithd test music_plays_only_at_full_and_only_files_in_its_folders passes (gate, ranges, path escape, a file gone, another site refused). Live: 31 tracks listed from ~/Music on the laptop (task 1435). Picked: Touches does not play music."
         },
         {
           "what": "Bridge that opens every Forge app inside Zenith",
-          "state": "planned",
-          "evidence": ""
+          "state": "in progress",
+          "evidence": "zenithd lists Forge's and the Store's apps read-only (live: 141 apps, 0 manifest problems, 27 ms; state from Forge's own status file, so sleeping apps are not woken); Start in Forge only asks Forge's socket (test with a fake socket). Frame contract checked headless on five real running apps (Calendar, Focus, Habit Net, Devices, Power): each reached painted, so each took Zenith's theme (task 1435). Not yet: every app opened once, stopped apps started through Forge for real (that would open Forge's window)."
         },
         {
           "what": "Importer dry run: fresh copies, checked",
-          "state": "planned",
-          "evidence": ""
+          "state": "verified",
+          "evidence": "`zenithd import --dry-run` from `crates/zenithd/registry/import-forge.json`: 3 import tests pass; run live on Emerson's Forge settings it listed 6 settings that would come over and 3 left with reasons, wrote nothing (no Zenith home made, Forge's file hash unchanged). `zenithd import` without --dry-run refuses (ADR-008 proposed) (task 1435)."
         },
         {
           "what": "Kill-and-corrupt sweep and light-hardware budgets",
@@ -183,8 +183,8 @@
         },
         {
           "what": "Shell reads the settings registry from zenithd's current version, not the repo files",
-          "state": "planned",
-          "evidence": ""
+          "state": "verified",
+          "evidence": "GET /api/settings/registry serves the settings unit's version in use (options resolved); the e2e test checks look.style's options follow rollback and roll forward; the shell calls useRegistry with it before making its store (task 1435)."
         }
       ]
     },

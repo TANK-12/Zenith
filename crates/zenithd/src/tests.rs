@@ -41,7 +41,19 @@ impl Scratch {
             "crates/zenithd/registry/faces.json",
             include_str!("../registry/faces.json"),
         );
+        w(
+            "crates/zenithd/registry/music.json",
+            include_str!("../registry/music.json"),
+        );
+        w(
+            "crates/zenithd/registry/forge.json",
+            include_str!("../registry/forge.json"),
+        );
         w("packages/zenith-ui/src/settings.json", SETTINGS);
+        w(
+            "packages/zenith-shell/src/settings.json",
+            include_str!("../../../packages/zenith-shell/src/settings.json"),
+        );
         w(
             "packages/zenith-ui/tokens/looks.json",
             r#"{"plain":{"id":"zenith"},"looks":[{"id":"abyss"}]}"#,
@@ -75,6 +87,11 @@ impl Scratch {
             home: self.root.join("home"),
             repo: self.repo(),
             port: 0,
+            user_home: self.root.clone(),
+            forge_root: self.root.join("forge"),
+            forge_store: self.root.join("store-apps"),
+            forge_socket: self.root.join("forge.sock"),
+            forge_config: self.root.join("forge-settings.json"),
         };
         let server = Server::bind(config).unwrap();
         let client = Client {
@@ -316,6 +333,24 @@ fn a_registry_change_is_a_new_version_that_rolls_back_with_its_values() {
     let s = c2.get("/api/settings").json();
     assert_eq!(s.get("version"), Some(&Value::Num(2.0)));
     assert_eq!(c2.mode(), "dark", "values carry over to the new version");
+    let styles = |c: &Client| -> Vec<String> {
+        let reg = c.get("/api/settings/registry").json();
+        let list = reg.get("settings").unwrap().as_array().unwrap().to_vec();
+        let style = list
+            .iter()
+            .find(|e| e.str_of("id") == Some("look.style"))
+            .unwrap();
+        assert!(style.get("optionsFrom").is_none(), "options come resolved");
+        style
+            .get("options")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o.str_of("value").unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(styles(&c2), ["zenith", "abyss", "hive"]);
     assert_eq!(
         c2.post(
             "/api/settings",
@@ -330,6 +365,11 @@ fn a_registry_change_is_a_new_version_that_rolls_back_with_its_values() {
     assert_eq!(back.status, 303);
     let page = c2.get("/recovery").text();
     assert!(page.contains("settings is back on version 1."), "{page}");
+    assert_eq!(
+        styles(&c2),
+        ["zenith", "abyss"],
+        "the faces get the registry of the version in use"
+    );
     assert_eq!(
         c2.mode(),
         "dark",
@@ -349,6 +389,9 @@ fn a_registry_change_is_a_new_version_that_rolls_back_with_its_values() {
         "light",
         "roll forward brought the later values back"
     );
+    assert_eq!(styles(&c2), ["zenith", "abyss", "hive"]);
+    let reg = c2.get("/api/settings/registry").json().to_json();
+    assert!(reg.contains("music.folders"), "{reg}");
     // Starting again with the repo on version 2's registry stays put.
     let c3 = scratch.start();
     assert_eq!(
@@ -388,6 +431,13 @@ fn faces_are_served_from_their_folders_only() {
     let root = c.get("/");
     assert_eq!(root.status, 302);
     assert!(root.head.contains("Location: /ui/zenith-shell/"));
+    let deep = c.get("/?place=music&app=a%20b");
+    assert!(
+        deep.head
+            .contains("Location: /ui/zenith-shell/?place=music&app=a%20b"),
+        "{}",
+        deep.head
+    );
     let index = c.get("/ui/zenith-shell/");
     assert_eq!(index.status, 200);
     assert!(index.head.contains("Content-Type: text/html"));
@@ -488,4 +538,126 @@ fn bad_requests_get_plain_errors() {
     assert_eq!(c.get("/api/nothing").status, 404);
     let put = c.raw(format!("PUT /api/settings HTTP/1.1\r\nHost: {}\r\n\r\n", c.host()).as_bytes());
     assert_eq!(put.status, 405);
+}
+
+#[test]
+fn music_plays_only_at_full_and_only_files_in_its_folders() {
+    let scratch = Scratch::new();
+    let music = scratch.root.join("music");
+    fs::create_dir_all(music.join("album")).unwrap();
+    fs::write(music.join("album/one.mp3"), "0123456789").unwrap();
+    fs::write(music.join("notes.txt"), "not sound").unwrap();
+    let c = scratch.start();
+    let body = r#"{"changes":{"music.folders":["~/music","~/gone"]}}"#;
+    assert_eq!(c.post("/api/settings", body).status, 200);
+    let other = c.get_with("/api/music", "Sec-Fetch-Site: same-site\r\n");
+    assert_eq!(other.status, 403, "another local page may not read it");
+    let own = c.get_with("/api/music", "Sec-Fetch-Site: same-origin\r\n");
+    assert_eq!(own.status, 200);
+    let list = c.get("/api/music").json();
+    assert_eq!(list.get("plays"), Some(&Value::Bool(false)));
+    let tracks = list.get("tracks").unwrap().as_array().unwrap().to_vec();
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].str_of("rel"), Some("album/one.mp3"));
+    let folders = list.get("folders").unwrap().to_json();
+    assert!(folders.contains("it is not there"), "{folders}");
+    let id = tracks[0].str_of("id").unwrap().to_string();
+    let play = format!("/api/music/play/{id}");
+    assert_eq!(c.get(&play).status, 403, "sound is off");
+    c.post("/api/settings", r#"{"changes":{"sound.level":"touches"}}"#);
+    assert_eq!(c.get(&play).status, 403, "touches does not play music");
+    c.post("/api/settings", r#"{"changes":{"sound.level":"full"}}"#);
+    let r = c.get(&play);
+    assert_eq!(r.status, 200);
+    assert_eq!(r.body, b"0123456789");
+    assert!(r.head.contains("Content-Type: audio/mpeg"), "{}", r.head);
+    let r = c.get_with(&play, "Range: bytes=2-4\r\n");
+    assert_eq!((r.status, r.body.as_slice()), (206, &b"234"[..]));
+    assert_eq!(c.get("/api/music/play/0000000000000000").status, 404);
+    assert_eq!(c.get("/api/music/play/../../secret.txt").status, 404);
+    let found = c.get("/api/search?q=one").json().to_json();
+    assert!(found.contains(&id), "{found}");
+    fs::remove_file(music.join("album/one.mp3")).unwrap();
+    assert_eq!(c.get(&play).status, 404, "a file gone since the listing");
+}
+
+#[test]
+fn forge_apps_are_listed_and_started_only_through_forge() {
+    let scratch = Scratch::new();
+    let up = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let up_port = up.local_addr().unwrap().port();
+    let down_port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let w = |rel: &str, text: String| {
+        let p = scratch.root.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    };
+    w(
+        "forge/apps/notes/forge_app.json",
+        format!(
+            r#"{{"name":"notes","label":"Notes","tagline":"Plain notes","port":{up_port},"frame":true}}"#
+        ),
+    );
+    w(
+        "store-apps/drawio/forge_app.json",
+        format!(r#"{{"name":"drawio","label":"Draw.io","port":{down_port}}}"#),
+    );
+    let c = scratch.start();
+    let r = c.get("/api/forge/apps").json();
+    assert_eq!(r.str_of("forge"), Some("not open"));
+    let apps = r.get("apps").unwrap().as_array().unwrap().to_vec();
+    let state = |name: &str| {
+        apps.iter()
+            .find(|a| a.str_of("name") == Some(name))
+            .and_then(|a| a.str_of("state").map(String::from))
+    };
+    assert_eq!(state("notes").as_deref(), Some("running"));
+    assert_eq!(state("drawio").as_deref(), Some("stopped"));
+    let start = r#"{"name":"drawio"}"#;
+    assert_eq!(
+        c.post_with("/api/forge/start", start, "").status,
+        403,
+        "no token"
+    );
+    let r = c.post("/api/forge/start", start);
+    assert_eq!(r.status, 503);
+    assert!(r.text().contains("Forge is not open"), "{}", r.text());
+    assert_eq!(c.post("/api/forge/start", r#"{"name":"nope"}"#).status, 404);
+    #[cfg(unix)]
+    {
+        let sock = std::os::unix::net::UnixListener::bind(scratch.root.join("forge.sock")).unwrap();
+        let forge = std::thread::spawn(move || {
+            let mut heard = Vec::new();
+            for _ in 0..2 {
+                let (mut s, _) = sock.accept().unwrap();
+                let mut buf = [0u8; 64];
+                let n = s.read(&mut buf).unwrap();
+                heard.push(String::from_utf8_lossy(&buf[..n]).to_string());
+                s.write_all(b"ok\n").unwrap();
+            }
+            heard
+        });
+        let r = c.post("/api/forge/start", start);
+        assert_eq!(r.status, 200, "{}", r.text());
+        assert!(r.text().contains("Forge is opening Draw.io"));
+        w(
+            "forge/hub/status.json",
+            r#"{"drawio":{"available":true,"asleep":true}}"#.to_string(),
+        );
+        let r = c.get("/api/forge/apps").json();
+        assert_eq!(r.str_of("forge"), Some("open"));
+        let txt = r.to_json();
+        assert!(txt.contains(r#""state":"asleep""#), "{txt}");
+        assert!(
+            txt.contains(r#""state":"unknown""#),
+            "with Forge open, an app its status leaves out is not probed: {txt}"
+        );
+        assert_eq!(forge.join().unwrap(), ["open drawio\n", "open\n"]);
+    }
+    let found = c.get("/api/search?q=plain").json().to_json();
+    assert!(found.contains(r#""app":"notes""#), "{found}");
+    drop(up);
 }

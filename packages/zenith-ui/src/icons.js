@@ -34,6 +34,14 @@ export const ICONS = {
     '<path d="M5.4 8.25h13.2l-.86 10.55a1.75 1.75 0 0 1-1.75 1.6H8a1.75 1.75 0 0 1-1.74-1.6z"/>' +
     '<path d="M9 10.75V7.5a3 3 0 0 1 6 0v3.25"/>',
   settings: `<path d="${GEAR}"/><circle cx="12" cy="12" r="2.5"/>`,
+  apps:
+    '<rect x="4.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.5"/>' +
+    '<rect x="4.5" y="13.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.5"/>',
+  music:
+    '<path d="M9.25 17.25V6.25l10-2.25v11.25"/><circle cx="6.75" cy="17.25" r="2.5"/><circle cx="16.75" cy="15.25" r="2.5"/>',
+  play: '<path d="M8 5.75v12.5L18.25 12z"/>',
+  pause: '<path d="M8.75 5.75v12.5"/><path d="M15.25 5.75v12.5"/>',
+  next: '<path d="M6.5 6.25v11.5L14.75 12z"/><path d="M17.75 6.25v11.5"/>',
   back: '<path d="M19.25 12H4.75"/><path d="M10.5 6.25 4.75 12l5.75 5.75"/>',
   forward:
     '<path d="M4.75 12h14.5"/><path d="M13.5 6.25 19.25 12l-5.75 5.75"/>',

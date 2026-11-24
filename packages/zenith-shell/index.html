@@ -11,7 +11,7 @@
   </head>
   <body class="z-app">
     <z-shell>
-      <z-rail current="home"></z-rail>
+      <z-rail current="home" places="home apps music settings"></z-rail>
       <z-header address="zenith://home"></z-header>
       <z-drawer side="left" label="Sections">
         <nav class="zs-sections" aria-label="Sections of this place"></nav>
@@ -38,5 +38,6 @@
         </div>
       </z-drawer>
     </z-shell>
+    <audio id="player" preload="none"></audio>
   </body>
 </html>

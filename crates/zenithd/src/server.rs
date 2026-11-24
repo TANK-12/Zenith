@@ -12,6 +12,7 @@
 
 use crate::config::Config;
 use crate::core::Core;
+use crate::forge::{self, Asked};
 use crate::http::{self, Body, ReadError, Request, Response};
 use crate::json::{self, Value};
 use crate::recovery;
@@ -54,6 +55,8 @@ impl Server {
     pub fn bind(config: Config) -> io::Result<Server> {
         let listener = TcpListener::bind(("127.0.0.1", config.port))?;
         let port = listener.local_addr()?.port();
+        let mut config = config;
+        config.port = port;
         let mut core = Core::open(config);
         let (faces, home_path) = read_faces(&mut core);
         Ok(Server {
@@ -227,13 +230,36 @@ fn route(shared: &Shared, req: &Request) -> Response {
     };
     let p = req.path.as_str();
     let get = m == "GET";
+    // Other local pages (Forge apps included) are the same site on another
+    // port: they may not read the API, even where a browser would let them
+    // embed what it returns.
+    if get && p.starts_with("/api/") {
+        if let Some(site) = req.header("sec-fetch-site") {
+            if site != "same-origin" && site != "none" {
+                return Response::error(403, "zenithd answers only its own pages");
+            }
+        }
+    }
     if get && p == "/" {
-        return Response::new(302, "text/plain; charset=utf-8", "")
-            .with("Location", &shared.home_path);
+        // The query goes along, so /?place=music opens the shell at Music.
+        let query: Vec<String> = req
+            .query
+            .iter()
+            .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
+            .collect();
+        let to = if query.is_empty() {
+            shared.home_path.clone()
+        } else {
+            format!("{}?{}", shared.home_path, query.join("&"))
+        };
+        return Response::new(302, "text/plain; charset=utf-8", "").with("Location", &to);
     }
     if get {
         if let Some(rest) = p.strip_prefix("/ui/") {
             return static_file(shared, rest, req);
+        }
+        if let Some(id) = p.strip_prefix("/api/music/play/") {
+            return music_play(shared, id, req);
         }
     }
     match (m, p) {
@@ -272,12 +298,27 @@ fn route(shared: &Shared, req: &Request) -> Response {
             Ok(v) => Response::json(200, &v),
             Err(e) => Response::error(503, &e),
         },
+        ("GET", "/api/settings/registry") => match lock(&shared.core).registry_json() {
+            Ok(v) => Response::json(200, &v),
+            Err(e) => Response::error(503, &e),
+        },
         ("GET", "/api/units") => Response::json(200, &lock(&shared.core).units_json()),
         ("GET", "/api/notices") => Response::json(200, &lock(&shared.core).notices_json()),
         ("GET", "/api/search") => {
             let q = req.query_value("q").unwrap_or("");
-            Response::json(200, &search::search(&lock(&shared.core), q))
+            let mut core = lock(&shared.core);
+            core.forge_apps(false);
+            core.music_fresh();
+            Response::json(200, &search::search(&core, q))
         }
+        ("GET", "/api/music") => {
+            let mut core = lock(&shared.core);
+            core.list_music();
+            let level = core.sound_level();
+            let plays = core.music_rules.plays_at(&level);
+            Response::json(200, &core.music.to_json(&level, plays))
+        }
+        ("GET", "/api/forge/apps") => forge_apps(shared),
         ("GET", "/api/wishes") | ("GET", "/api/asks") => {
             let kind = &p["/api/".len()..];
             match lock(&shared.core).records.list(kind, 200) {
@@ -305,14 +346,34 @@ fn route(shared: &Shared, req: &Request) -> Response {
         ("POST", _) => api_post(shared, req),
         (
             _,
-            "/api/health" | "/api/session" | "/api/settings" | "/api/units" | "/api/notices"
-            | "/api/search",
+            "/api/health"
+            | "/api/session"
+            | "/api/settings"
+            | "/api/settings/registry"
+            | "/api/units"
+            | "/api/notices"
+            | "/api/search"
+            | "/api/music"
+            | "/api/forge/apps",
         )
         | (_, "/api/wishes" | "/api/asks" | "/recovery") => {
             Response::text(405, "method not allowed")
         }
         _ => Response::text(404, "not found"),
     }
+}
+
+/// Percent-encodes everything but letters, digits and `-._~`.
+fn encode(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 /// The checks every change must pass.
@@ -362,6 +423,9 @@ fn api_post(shared: &Shared, req: &Request) -> Response {
         Err(r) => return r,
     };
     let p = req.path.as_str();
+    if p == "/api/forge/start" {
+        return forge_start(shared, &body);
+    }
     let mut core = lock(&shared.core);
     match p {
         "/api/settings" => {
@@ -441,6 +505,156 @@ fn recovery_action(shared: &Shared, req: &Request) -> Response {
     };
     *lock(&shared.flash) = Some(message);
     Response::see_other("/recovery")
+}
+
+/// Forge's apps with their state: running when the port answers.
+fn forge_apps(shared: &Shared) -> Response {
+    let (listing, socket, wait) = {
+        let mut core = lock(&shared.core);
+        let wait = core
+            .forge_registry
+            .get("probeMs")
+            .and_then(Value::as_f64)
+            .map_or(150, |n| n.clamp(10.0, 2000.0) as u64);
+        let listing = core.forge_apps(true).clone();
+        (listing, core.config.forge_socket.clone(), wait)
+    };
+    let wait = Duration::from_millis(wait);
+    // While Forge is open its own status says which apps run and which
+    // sleep; a probe would wake a sleeping app, so only apps it does not
+    // list (or all, with Forge closed) are probed.
+    let asked = forge::ask_forge_within(&socket, "", Duration::from_secs(2));
+    let forge_open = asked != Asked::NotOpen;
+    let status = if forge_open {
+        let core = lock(&shared.core);
+        forge::forge_status(&core.config, &core.forge_registry).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let apps: Vec<Value> = listing
+        .apps
+        .iter()
+        .map(|a| match status.iter().find(|(n, _, _)| *n == a.name) {
+            Some((_, up, asleep)) => a.to_json(*up, *asleep),
+            // Forge is open but its status says nothing of this app: a probe
+            // could wake it, so its state stays unknown.
+            None if forge_open => a.to_json(false, true),
+            None => a.to_json(forge::answers(a.port, wait), false),
+        })
+        .collect();
+    Response::json(
+        200,
+        &json::obj([
+            (
+                "forge",
+                Value::from(match asked {
+                    Asked::NotOpen => "not open",
+                    Asked::Busy => "busy",
+                    _ => "open",
+                }),
+            ),
+            ("apps", Value::Arr(apps)),
+            (
+                "problems",
+                Value::Arr(
+                    listing
+                        .problems
+                        .iter()
+                        .map(|p| Value::from(p.as_str()))
+                        .collect(),
+                ),
+            ),
+        ]),
+    )
+}
+
+/// Asks Forge to open an app; never starts anything itself.
+fn forge_start(shared: &Shared, body: &Value) -> Response {
+    let name = body.str_of("name").unwrap_or("");
+    let (app, socket) = {
+        let mut core = lock(&shared.core);
+        let app = core
+            .forge_apps(true)
+            .apps
+            .iter()
+            .find(|a| a.name == name)
+            .cloned();
+        (app, core.config.forge_socket.clone())
+    };
+    let Some(app) = app else {
+        return Response::error(404, &format!("There is no Forge app called {name:?}"));
+    };
+    if app.put_away {
+        return Response::error(
+            409,
+            &format!(
+                "{} is put away in Forge; bring it back in Forge's Settings first",
+                app.label
+            ),
+        );
+    }
+    match forge::ask_forge_within(&socket, &app.name, Duration::from_secs(3)) {
+        Asked::Opening => Response::json(
+            200,
+            &json::obj([
+                ("asked", Value::from(true)),
+                (
+                    "said",
+                    Value::from(format!("Forge is opening {}", app.label)),
+                ),
+            ]),
+        ),
+        Asked::Unknown => Response::error(404, &format!("Forge does not know {}", app.label)),
+        Asked::Busy => Response::error(
+            503,
+            &format!(
+                "Forge did not answer in time, so {} may not open. Try again",
+                app.label
+            ),
+        ),
+        Asked::NotOpen => Response::error(
+            503,
+            &format!(
+                "Forge is not open, so it cannot start {}. Open Forge, then try again",
+                app.label
+            ),
+        ),
+    }
+}
+
+/// Plays a track: only at a sound level that lets music play, and only a
+/// file still inside its folder.
+fn music_play(shared: &Shared, id: &str, req: &Request) -> Response {
+    let track = {
+        let mut core = lock(&shared.core);
+        let level = core.sound_level();
+        if !core.music_rules.plays_at(&level) {
+            return Response::error(
+                403,
+                "Sound is set so music does not play. Set Sound to Full to play it",
+            );
+        }
+        core.music_fresh();
+        if core.music.find(id).is_none() {
+            core.list_music();
+        }
+        core.music.find(id).cloned()
+    };
+    let Some(track) = track else {
+        return Response::error(404, "That track is not in the music folders");
+    };
+    let Some((file, size)) = track.open() else {
+        return Response::error(404, "That track is no longer in its music folder");
+    };
+    let mut resp = file_response(file, size, &track.rel, req.header("range"), "no-store");
+    if resp.status == 200 || resp.status == 206 {
+        for (k, v) in &mut resp.headers {
+            if k == "Content-Type" {
+                v.clone_from(&track.kind);
+            }
+        }
+    }
+    resp
 }
 
 fn static_file(shared: &Shared, rest: &str, req: &Request) -> Response {

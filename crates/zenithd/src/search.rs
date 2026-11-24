@@ -1,6 +1,6 @@
 //! Search across what `registry/search-sources.json` names: file sources
-//! (a list inside a repo JSON file) and built-in ones (settings, wishes,
-//! asks). Results come back grouped by source, in registry order.
+//! (a list inside a repo JSON file) and built-in ones (settings, apps,
+//! music, wishes, asks). Results come back grouped by source, in registry order.
 
 use crate::core::Core;
 use crate::json::{self, Value};
@@ -105,6 +105,28 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 },
                 words: e.id.clone(),
                 open: json::obj([("setting", Value::from(e.id.as_str()))]),
+            })
+            .collect(),
+        Some("apps") => core
+            .forge
+            .apps
+            .iter()
+            .map(|a| Item {
+                title: a.label.clone(),
+                detail: a.tagline.clone(),
+                words: format!("{} {} {}", a.name, a.section, a.source),
+                open: json::obj([("app", Value::from(a.name.as_str()))]),
+            })
+            .collect(),
+        Some("music") => core
+            .music
+            .tracks
+            .iter()
+            .map(|t| Item {
+                title: t.title.clone(),
+                detail: format!("{}/{}", t.folder.trim_end_matches('/'), t.rel),
+                words: String::new(),
+                open: json::obj([("track", Value::from(t.id.as_str()))]),
             })
             .collect(),
         Some(kind @ ("wishes" | "asks")) => core

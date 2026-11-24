@@ -52,7 +52,8 @@
   gap: var(--z-space-3);
   min-height: 4rem;
   padding: var(--z-space-3);
-  border: 1px solid var(--z-border);
+  border: 1px solid
+    color-mix(in oklab, var(--z-border-strong) 70%, var(--z-surface-2));
   border-radius: var(--z-radius-m);
   background: var(--z-surface-2);
   color: var(--z-ink);
@@ -175,4 +176,155 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--z-space-2);
+}
+
+/* Apps: Forge's apps, a letter tile in each app's own colour, the action at the row's end. */
+.zs-app-row {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  align-items: center;
+  column-gap: var(--z-space-3);
+  padding-block: var(--z-space-1);
+}
+
+.zs-app-row + .zs-app-row,
+.zs-track-list > li + li {
+  border-top: 1px solid var(--z-border);
+}
+
+.zs-row-main {
+  display: grid;
+  min-width: 0;
+}
+
+.zs-row-main > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zs-app-tile {
+  --zs-app-accent: var(--z-accent);
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1.5px solid var(--zs-app-accent);
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+  font-weight: var(--z-weight-strong);
+}
+
+#apps-all .zs-list,
+#apps-running .zs-list,
+#home-apps .zs-list {
+  max-width: 40rem;
+}
+
+.zs-forge-state {
+  margin: 0;
+}
+
+/* An app's pane: its tabs and a way back, then its page filling the rest of the pane. */
+.zs-app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--z-space-3);
+  height: calc(100dvh - var(--z-header) - var(--z-strip) - 4rem);
+  min-height: 20rem;
+}
+
+.zs-app-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-4);
+}
+
+.zs-frame-box {
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface);
+}
+
+.zs-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  transition: opacity var(--z-dur-med) var(--z-ease);
+}
+
+.zs-frame-box:is([data-frame="painted"], [data-frame="shown"]) .zs-frame {
+  opacity: 1;
+}
+
+/* An app's page takes the pane's whole width. */
+.zs-page:has(> .zs-app) {
+  max-width: none;
+}
+
+/* Two sections side by side from the top (Music), unlike Home's full-width first row. */
+.zs-pair > .zs-section:first-child {
+  grid-column: auto;
+}
+
+.zs-pair > .zs-section {
+  margin-top: var(--z-space-4);
+}
+
+/* Music: what plays and its two buttons, then every track as a full-width button. */
+.zs-now-line {
+  margin: 0 0 var(--z-space-3);
+  color: var(--z-ink);
+}
+
+.zs-now-controls {
+  display: flex;
+  gap: var(--z-space-3);
+}
+
+.zs-gate {
+  margin-top: var(--z-space-4);
+  border-color: var(--z-border-strong);
+}
+
+.zs-track {
+  display: grid;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--z-space-1) var(--z-space-2);
+  border: 0;
+  border-radius: var(--z-radius-s);
+  background: transparent;
+  color: var(--z-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.zs-track:hover:not(:disabled) {
+  background: var(--z-surface-2);
+}
+
+.zs-track[aria-current="true"] {
+  box-shadow: inset var(--z-accent-bar, 3px) 0 0 var(--z-accent);
+}
+
+.zs-track:disabled {
+  color: var(--z-ink-2);
+  cursor: default;
+}
+
+.zs-track:focus-visible {
+  outline: 3px solid var(--z-focus);
+  outline-offset: -3px;
+}
+
+#music-tracks .zs-list {
+  max-width: 48rem;
 }

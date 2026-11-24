@@ -90,19 +90,69 @@ Forge apps).
 - Run it: `ZENITH_HOME=/tmp/zh cargo run -q -p zenithd`, then open
   http://127.0.0.1:47860/ in a browser (never on Emerson's screen for checks).
 
+## Phase 1, slice 3 (task 1435, 2026-11-24/25 night)
+Opus built and checked; Gemini Carbon reviewed the plan (and the code, see below) and
+Gemini Neon reviewed the screens (Emerson, 23:59: he wants Carbon and Neon doing much of
+Zenith's work; Carbon is reachable on this login).
+- Built: Music (`music.folders` setting of a new folders kind, owned by
+  `packages/zenith-shell/src/settings.json`; zenithd `src/music.rs` and
+  `crates/zenithd/registry/music.json`; plays only at Sound Full, in zenithd and in the player); the Forge
+  bridge (`crates/zenithd/src/forge.rs`, `crates/zenithd/registry/forge.json`: Forge's and the Store's manifests read-only,
+  state from Forge's own status file while Forge is open so sleeping apps stay asleep, Start
+  in Forge only asks Forge's socket; an Apps place; a running app opens in a sandboxed frame
+  that speaks Forge's frame contract); `zenithd import --dry-run` (`src/import.rs`,
+  `crates/zenithd/registry/import-forge.json`); the registry served from the settings unit's version in use
+  (GET /api/settings/registry, zenith-ui `useRegistry`); zenith-core repoints a damaged,
+  missing or dangling pointer to the last intact version the history put in use; GET
+  /api/* refuses other local sites (Sec-Fetch-Site); Gemini's zenith-ui items (rail lists
+  only built places via `<z-rail places>`, 3-column Style grid, no gear and a labelled Undo
+  on Settings' strip, 24px fade, firmer Home card borders).
+- Verified: `bin/zenith-dev check --tests` "check: 0 problems (23 fine, 0 skipped)" with
+  zenithd 47, zenith-core 35, zenith-shell 15 and zenith-ui 90 tests. Live, read-only, on
+  the laptop: 141 Forge apps listed in 27 ms with 0 manifest problems; the frame contract
+  reached painted (the app took Zenith's theme) on five running apps, Calendar, Focus,
+  Habit Net, Devices and Power (`node packages/zenith-ui/build/shot.mjs
+  "http://127.0.0.1:PORT/ui/zenith-shell/?app=NAME" --dom`, data-frame="painted"); the import
+  dry run on Emerson's Forge settings listed 6 to bring over and 3 left, and wrote nothing.
+  Shots: `docs/shots/zenith-shell-<place>-<mode>-1536x864.png` (generated).
+- Picked (say if Emerson wants otherwise): Touches does not play music, only Full; with
+  Forge closed, Start in Forge says so and does not start Forge; Zenith does not draw a
+  Forge app's tabs (the apps draw their own); Forge's emoji icons stay in Forge (letter
+  tiles in the app's colour).
+- Critics: an Opus critic (fresh, high effort) and Gemini Carbon both tried to break the
+  diff. Fixed, each with a test or a re-run: app titles and labels were put into the pane
+  strip's HTML unescaped (now escaped); a search hit on a track did nothing before Music had
+  loaded; Set Sound to Full raced its own save; the music list was not redone after the
+  folders setting changed (play could serve a removed folder); repoint could go above the
+  version last in use and undo a rollback; losing pointer and history deleted a unit with
+  data; a Forge socket that never answers held requests (now 2 s, at most two waiting, then
+  "busy" and no probes); with Forge open, apps its status leaves out were probed (now
+  "unknown"); Forge and import files must be regular files (no pipes); folder paths lose a
+  trailing slash and refuse control characters; "*" in import maps catches words only; a
+  slow place no longer draws over a newer one. Results: `docs/reviews/2026-11-25-frame-contract-check.md`.
+- Open from the critics: Forge asks an app "unsaved?" before closing its frame and Zenith
+  does not yet; ranges with several parts get 416 rather than the whole file; music
+  listing and Forge reading run under zenithd's one lock (fine at 141 apps and 31 tracks).
+- Gemini Neon, round 2 on the screens: mean 6.71 (round 1 5.57); its issues are the next
+  session's first job, listed in `docs/reviews/2026-11-25-shell-neon-review-2.md`.
+- Reasoned only: Start in Forge against the real Forge (it would raise Forge's window on
+  Emerson's screen, so it was tested with a fake socket); every one of the 141 apps framing
+  cleanly (five were checked).
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed); the seed direction in
 `docs/CREED.md` (candidate); the business picks in `docs/STATUS.json` waiting_on.
 
 ## Next steps
-1. Phase 1 slice 3: Music place and the sound level; the Forge bridge (list
-   apps from manifests and Store, open running ones in a sandboxed pane,
-   "Start in Forge" for stopped ones; test the frame contract on five real
-   apps); `zenithd import --dry-run`.
-2. Slice 4 (planned): a crates/zenith-host unit on wry (copy from ~/.cache/zenith-host-bench/wry),
-   starting zenithd if needed, checked headless under Broadway.
-3. Slice 5: kill-and-corrupt sweep against the real zenithd process; budgets
-   set first, then measured. Slice 6: design panel on the shell screens.
+0. Neon's round 2 items (`docs/reviews/2026-11-25-shell-neon-review-2.md`), then a Neon
+   re-score; task 1437 is adding layouts to zenith-ui at the same time, so pull first.
+1. Slice 4: a crates/zenith-host unit on wry (sources in ~/.cache/zenith-host-bench/wry;
+   that 2 GB scratch folder can go once copied), starting zenithd if needed, bin/zenith (planned)
+   starts it, checked headless under GTK's Broadway backend only.
+2. Slice 5: kill-and-corrupt sweep against the real zenithd process; budgets (start time,
+   memory, disk) written into STATUS first, then measured.
+3. Slice 6: scored design panel on the shell screens (Gemini Neon, Opus, Sonnet, Haiku),
+   bar 8.5, no critic under 7.5; fresh drift critic; commit per slice.
 4. Phase 0 leftovers below still stand.
 
 ### Phase 0 leftovers
