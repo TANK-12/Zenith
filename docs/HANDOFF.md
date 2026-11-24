@@ -37,6 +37,21 @@ workflows of Opus helpers and a critic panel. Phase 1 waits until Emerson has se
 - The screenshot script calls the laptop's Forge screenshot tool; a Zenith-native one is
   planned (dev tooling only, not product code).
 
+## Zenith's own looks (task 1430, 2026-11-24 evening)
+Emerson asked for "a few looks that are Zenith only ... more alien but still cool". Built four
+real themes beside the plain one: Abyss, Corona, Hive, Nacre (`packages/zenith-ui/DESIGN.md`
+section 8; registry `packages/zenith-ui/tokens/looks.json`, one stylesheet each in
+`packages/zenith-ui/src/looks/`). Setting `look.style`; showcase `?look=<id>`.
+- Verified: `bin/zenith-dev check --tests` "check: 0 problems (21 fine, 0 skipped)" with
+  zenith-ui at 86 node tests (14 in `packages/zenith-ui/tests/looks.test.mjs`: every pair in
+  every look, surface-lit, sheen, backdrop maths, scoping, motion rules, setting, parameter);
+  `packages/zenith-ui/showcase/selftest.html` "selftest: 55 passed, 0 failed" (one new look check, Undo included).
+- Shots: `docs/shots/zenith-ui-look-<id>-1536x864.png` and `-closed.png` (generated).
+- Critic round: `docs/reviews/2026-11-24-looks-round-1.md` (Sonnet, Haiku on the shots; an Opus
+  code critic). Not a scored design-panel round.
+- Reasoned only: corner-shape needs Chrome 139+; other engines fall back to round corners.
+- Waiting on Emerson: which looks to keep or mix (asked on WhatsApp).
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed); the seed direction in
 `docs/CREED.md` (candidate); the business picks in `docs/STATUS.json` waiting_on.

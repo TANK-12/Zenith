@@ -1,0 +1,553 @@
+{
+  "$schema": "./schema.json",
+  "about": "Zenith's own looks (DESIGN.md section 8): themes that belong only to Zenith, each built on one mode with its own hue, neutrals, sizes and a backdrop made of CSS gradients (no images). roles are partial specs laid over the mode's roles in color.json, so the contrast sweep proves every pair in pairs.json for each look; the backdrop's lo and hi feed the glass and wash alphas the same way a wallpaper does. sheen (optional) is a ring of edge colours, each tested at 1.3:1 on bg like a border; sheenSoft (optional) is the same hues at one light L and C as a soft wash, on which ink and ink-2 are tested at 4.8:1 and accent at 3:1. lift (optional) makes the surface-lit role, surface with a share of another role laid over it, which the look's stylesheet may light panes with; every pair on surface is proved on surface-lit too. css names the look's one stylesheet (shape, light and motion). Adding a look is one entry here plus that file.",
+  "default": "zenith",
+  "plain": {
+    "id": "zenith",
+    "label": "Zenith",
+    "alien": "The calm sky: light, dark or tinted by the wallpaper."
+  },
+  "looks": [
+    {
+      "id": "abyss",
+      "label": "Abyss",
+      "alien": "Deep-sea bioluminescence: the focused pane glows and slowly breathes, panes are soft squircle cells, light rises from below through drifting plankton.",
+      "css": "src/looks/abyss.css",
+      "mode": "dark",
+      "hue": 222,
+      "accentHue": 186,
+      "tint": 1,
+      "neutralMaxChroma": 0.045,
+      "glassFloor": 0.8,
+      "lift": {
+        "toward": "accent",
+        "share": 0.07
+      },
+      "roles": {
+        "bg": {
+          "l": 0.12,
+          "c": 0.04
+        },
+        "surface": {
+          "l": 0.168,
+          "c": 0.04
+        },
+        "surface-2": {
+          "l": 0.262,
+          "c": 0.045
+        },
+        "border-strong": {
+          "l": 0.56,
+          "c": 0.04
+        },
+        "ink": {
+          "l": 0.935,
+          "c": 0.02
+        },
+        "ink-2": {
+          "l": 0.8,
+          "c": 0.035
+        },
+        "ink-3": {
+          "l": 0.58,
+          "c": 0.03
+        },
+        "accent": {
+          "l": 0.84,
+          "c": 0.15
+        },
+        "accent-ink": {
+          "l": 0.17,
+          "c": 0.035
+        },
+        "accent-soft": {
+          "l": 0.3,
+          "c": 0.065
+        }
+      },
+      "sizes": {
+        "radius-l": {
+          "px": 34
+        },
+        "radius-m": {
+          "px": 14
+        },
+        "radius-s": {
+          "px": 12
+        }
+      },
+      "backdrop": [
+        {
+          "kind": "radial",
+          "at": "18% 118%",
+          "size": "90% 80%",
+          "colour": {
+            "l": 0.55,
+            "c": 0.12,
+            "h": 196
+          },
+          "alpha": 0.6
+        },
+        {
+          "kind": "radial",
+          "at": "92% 108%",
+          "size": "45% 55%",
+          "colour": {
+            "l": 0.5,
+            "c": 0.12,
+            "h": 172
+          },
+          "alpha": 0.4
+        },
+        {
+          "kind": "radial",
+          "at": "62% -25%",
+          "size": "70% 45%",
+          "colour": {
+            "l": 0.34,
+            "c": 0.07,
+            "h": 245
+          },
+          "alpha": 0.5
+        },
+        {
+          "kind": "radial",
+          "at": "-4% 4%",
+          "size": "30% 40%",
+          "colour": {
+            "l": 0.6,
+            "c": 0.12,
+            "h": 186
+          },
+          "alpha": 0.32
+        },
+        {
+          "kind": "dots",
+          "spacing": 37,
+          "radius": 1.1,
+          "offset": "11px 5px",
+          "colour": {
+            "l": 0.86,
+            "c": 0.1,
+            "h": 186
+          },
+          "alpha": 0.3
+        },
+        {
+          "kind": "dots",
+          "spacing": 59,
+          "radius": 0.8,
+          "offset": "29px 41px",
+          "colour": {
+            "l": 0.9,
+            "c": 0.08,
+            "h": 200
+          },
+          "alpha": 0.4
+        }
+      ]
+    },
+    {
+      "id": "corona",
+      "label": "Corona",
+      "alien": "A total eclipse: near-black with a magenta corona ring behind the panes, scooped-in corners, and a rim of light cresting the focused pane that drifts along it.",
+      "css": "src/looks/corona.css",
+      "mode": "dark",
+      "hue": 300,
+      "accentHue": 332,
+      "tint": 1,
+      "neutralMaxChroma": 0.02,
+      "glassFloor": 0.8,
+      "lift": {
+        "toward": "accent",
+        "share": 0.08
+      },
+      "roles": {
+        "bg": {
+          "l": 0.1,
+          "c": 0.012
+        },
+        "surface": {
+          "l": 0.158,
+          "c": 0.014
+        },
+        "surface-2": {
+          "l": 0.25,
+          "c": 0.018
+        },
+        "border-strong": {
+          "l": 0.55,
+          "c": 0.018
+        },
+        "ink": {
+          "l": 0.94,
+          "c": 0.008
+        },
+        "ink-2": {
+          "l": 0.79,
+          "c": 0.016
+        },
+        "ink-3": {
+          "l": 0.56,
+          "c": 0.014
+        },
+        "accent": {
+          "l": 0.76,
+          "c": 0.17
+        },
+        "accent-ink": {
+          "l": 0.16,
+          "c": 0.03
+        },
+        "accent-soft": {
+          "l": 0.29,
+          "c": 0.075
+        }
+      },
+      "sizes": {
+        "radius-l": {
+          "px": 18
+        },
+        "radius-m": {
+          "px": 10
+        },
+        "radius-s": {
+          "px": 8
+        }
+      },
+      "backdrop": [
+        {
+          "kind": "radial",
+          "at": "80% -30%",
+          "size": "58vmax 58vmax",
+          "colour": {
+            "l": 0.45,
+            "c": 0.14,
+            "h": 332
+          },
+          "alpha": 0.4
+        },
+        {
+          "kind": "ring",
+          "at": "80% -30%",
+          "radius": "40vmax",
+          "inner": 0.86,
+          "peak": 0.9,
+          "outer": 1,
+          "colour": {
+            "l": 0.72,
+            "c": 0.17,
+            "h": 332
+          },
+          "alpha": 0.6
+        },
+        {
+          "kind": "ring",
+          "at": "80% -30%",
+          "radius": "37vmax",
+          "inner": 0.975,
+          "peak": 0.99,
+          "outer": 1,
+          "colour": {
+            "l": 0.96,
+            "c": 0.03,
+            "h": 332
+          },
+          "alpha": 0.4
+        },
+        {
+          "kind": "dots",
+          "spacing": 71,
+          "radius": 0.8,
+          "offset": "13px 29px",
+          "colour": {
+            "l": 0.95,
+            "c": 0.01,
+            "h": 300
+          },
+          "alpha": 0.3
+        },
+        {
+          "kind": "dots",
+          "spacing": 113,
+          "radius": 1.1,
+          "offset": "57px 83px",
+          "colour": {
+            "l": 0.9,
+            "c": 0.05,
+            "h": 332
+          },
+          "alpha": 0.3
+        }
+      ]
+    },
+    {
+      "id": "hive",
+      "label": "Hive",
+      "alien": "Chitin and acid: violet-black plates with bevelled corners over a geodesic lattice, acid-lime signals, and a focus bar that charges across when a pane wakes.",
+      "css": "src/looks/hive.css",
+      "mode": "dark",
+      "hue": 305,
+      "accentHue": 118,
+      "tint": 1,
+      "neutralMaxChroma": 0.04,
+      "glassFloor": 0.8,
+      "roles": {
+        "bg": {
+          "l": 0.135,
+          "c": 0.032
+        },
+        "surface": {
+          "l": 0.18,
+          "c": 0.034
+        },
+        "surface-2": {
+          "l": 0.272,
+          "c": 0.038
+        },
+        "border-strong": {
+          "l": 0.56,
+          "c": 0.04
+        },
+        "ink": {
+          "l": 0.94,
+          "c": 0.014
+        },
+        "ink-2": {
+          "l": 0.8,
+          "c": 0.026
+        },
+        "ink-3": {
+          "l": 0.58,
+          "c": 0.026
+        },
+        "accent": {
+          "l": 0.89,
+          "c": 0.21
+        },
+        "accent-ink": {
+          "l": 0.18,
+          "c": 0.04
+        },
+        "accent-soft": {
+          "l": 0.31,
+          "c": 0.075,
+          "hue": 305
+        }
+      },
+      "sizes": {
+        "radius-l": {
+          "px": 16
+        },
+        "radius-m": {
+          "px": 9
+        },
+        "radius-s": {
+          "px": 7
+        }
+      },
+      "backdrop": [
+        {
+          "kind": "radial",
+          "at": "96% -6%",
+          "size": "55% 60%",
+          "colour": {
+            "l": 0.34,
+            "c": 0.09,
+            "h": 305
+          },
+          "alpha": 0.55
+        },
+        {
+          "kind": "radial",
+          "at": "6% 112%",
+          "size": "50% 55%",
+          "colour": {
+            "l": 0.62,
+            "c": 0.16,
+            "h": 118
+          },
+          "alpha": 0.16
+        },
+        {
+          "kind": "lines",
+          "angle": 0,
+          "spacing": 32,
+          "width": 1,
+          "colour": {
+            "l": 0.5,
+            "c": 0.07,
+            "h": 305
+          },
+          "alpha": 0.3
+        },
+        {
+          "kind": "lines",
+          "angle": 60,
+          "spacing": 32,
+          "width": 1,
+          "colour": {
+            "l": 0.5,
+            "c": 0.07,
+            "h": 305
+          },
+          "alpha": 0.3
+        },
+        {
+          "kind": "lines",
+          "angle": 120,
+          "spacing": 32,
+          "width": 1,
+          "colour": {
+            "l": 0.5,
+            "c": 0.07,
+            "h": 305
+          },
+          "alpha": 0.3
+        }
+      ]
+    },
+    {
+      "id": "nacre",
+      "label": "Nacre",
+      "alien": "Mother-of-pearl in daylight: pale pearl panes as soft squircles with an iridescent edge, pastel aurora behind, and the sheen turning when focus moves.",
+      "css": "src/looks/nacre.css",
+      "mode": "light",
+      "hue": 285,
+      "accentHue": 292,
+      "tint": 1,
+      "neutralMaxChroma": 0.03,
+      "glassFloor": 0.8,
+      "lift": {
+        "toward": "accent-soft",
+        "share": 0.6
+      },
+      "roles": {
+        "bg": {
+          "l": 0.945,
+          "c": 0.02
+        },
+        "surface": {
+          "l": 0.992,
+          "c": 0.006
+        },
+        "surface-2": {
+          "l": 0.925,
+          "c": 0.022
+        },
+        "border-strong": {
+          "l": 0.6,
+          "c": 0.03
+        },
+        "ink": {
+          "l": 0.24,
+          "c": 0.03
+        },
+        "ink-2": {
+          "l": 0.46,
+          "c": 0.03
+        },
+        "ink-3": {
+          "l": 0.62,
+          "c": 0.024
+        },
+        "accent": {
+          "l": 0.5,
+          "c": 0.17
+        },
+        "accent-soft": {
+          "l": 0.92,
+          "c": 0.045
+        }
+      },
+      "sizes": {
+        "radius-l": {
+          "px": 30
+        },
+        "radius-m": {
+          "px": 16
+        },
+        "radius-s": {
+          "px": 14
+        }
+      },
+      "backdrop": [
+        {
+          "kind": "radial",
+          "at": "12% 14%",
+          "size": "55% 60%",
+          "colour": {
+            "l": 0.9,
+            "c": 0.09,
+            "h": 350
+          },
+          "alpha": 0.95
+        },
+        {
+          "kind": "radial",
+          "at": "88% 24%",
+          "size": "50% 60%",
+          "colour": {
+            "l": 0.92,
+            "c": 0.06,
+            "h": 175
+          },
+          "alpha": 0.9
+        },
+        {
+          "kind": "radial",
+          "at": "52% 112%",
+          "size": "65% 55%",
+          "colour": {
+            "l": 0.86,
+            "c": 0.1,
+            "h": 290
+          },
+          "alpha": 0.9
+        },
+        {
+          "kind": "radial",
+          "at": "96% 104%",
+          "size": "40% 45%",
+          "colour": {
+            "l": 0.92,
+            "c": 0.06,
+            "h": 75
+          },
+          "alpha": 0.8
+        }
+      ],
+      "sheen": [
+        {
+          "l": 0.8,
+          "c": 0.12,
+          "h": 350
+        },
+        {
+          "l": 0.81,
+          "c": 0.12,
+          "h": 210
+        },
+        {
+          "l": 0.8,
+          "c": 0.1,
+          "h": 292
+        },
+        {
+          "l": 0.83,
+          "c": 0.13,
+          "h": 160
+        },
+        {
+          "l": 0.81,
+          "c": 0.12,
+          "h": 60
+        }
+      ],
+      "sheenSoft": {
+        "l": 0.945,
+        "c": 0.04
+      }
+    }
+  ]
+}

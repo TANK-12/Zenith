@@ -73,6 +73,14 @@ const ROLES = [
   },
   {
     group: "Surfaces",
+    role: "surface-lit",
+    bg: "surface-lit",
+    fg: "ink",
+    use: "A look's lit pane surface",
+    lit: true,
+  },
+  {
+    group: "Surfaces",
     role: "wash",
     bg: "wash",
     fg: "ink-2-wash",
@@ -302,7 +310,11 @@ function buildTokens(current) {
   const roles = section(
     "t-colour",
     "Colour roles",
-    `Measured at hue ${Math.round(current.hue)}: text 4.8:1, marks 3:1.`,
+    current.look
+      ? `Measured in the ${
+        lookLabel(current.look)
+      } look: text 4.8:1, marks 3:1.`
+      : `Measured at hue ${Math.round(current.hue)}: text 4.8:1, marks 3:1.`,
   );
   const groups = el("div", "sc-groups");
   for (
@@ -314,7 +326,8 @@ function buildTokens(current) {
     row.setAttribute("aria-label", group);
     for (
       const spec of ROLES.filter((r) =>
-        r.group === group && (!r.tint || current.tinted)
+        r.group === group && (!r.tint || current.tinted || current.look) &&
+        (!r.lit || current.roles["surface-lit"])
       )
     ) {
       row.append(swatch(current, spec));
@@ -338,7 +351,11 @@ function buildTokens(current) {
     : `${
       glyph("verified")
     }<span>All ${pairs.length} tested pairs pass at this look${
-      current.tinted ? ", glass over the wallpaper included" : ""
+      current.tinted
+        ? ", glass over the wallpaper included"
+        : current.look
+        ? ", glass over the look's backdrop included"
+        : ""
     }.</span>`;
   verdict.dataset.status = failing.length ? "error" : "verified";
   roles.append(verdict);
@@ -1013,6 +1030,9 @@ shell.addEventListener("z-ask", (e) => {
 
 /* Look -------------------------------------------------------------------------------- */
 
+const lookLabel = (id) =>
+  settingEntry("look.style").options.find((o) => o.value === id)?.label ?? id;
+
 function lookFromSettings() {
   return {
     mode: settings.get("look.mode"),
@@ -1022,6 +1042,7 @@ function lookFromSettings() {
     glass: settings.get("look.glass"),
     text: settings.get("look.text"),
     motion: settings.get("look.motion"),
+    style: settings.get("look.style"),
   };
 }
 
@@ -1055,7 +1076,14 @@ settings.addEventListener("change", (e) => {
 buildControls();
 buildStates();
 renderSettings($("#look-settings"), settings, {
-  ids: ["look.mode", "look.tint", "look.hueSource", "look.hue", "look.glass"],
+  ids: [
+    "look.style",
+    "look.mode",
+    "look.tint",
+    "look.hueSource",
+    "look.hue",
+    "look.glass",
+  ],
 });
 renderSettings($("#sound-settings"), settings, {
   ids: ["sound.level", "sound.speech", "sound.player"],

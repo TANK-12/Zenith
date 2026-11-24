@@ -1,6 +1,8 @@
 // Showcase URL parameters (DESIGN.md section 5). Pure, so tests/registries.test.mjs checks
 // the defaults and the fallbacks without a browser.
 
+import looksData from "../tokens/looks.json" with { type: "json" };
+
 export const WALLS = {
   night: "assets/daymoon-night.jpg",
   day: "walls/day.jpg",
@@ -20,6 +22,7 @@ const CHOICES = {
   hover: ["rail", "tab", "row"],
   quiet: ["undo"],
   view: ["shell", "hues"],
+  look: [looksData.plain.id, ...looksData.looks.map((l) => l.id)],
 };
 
 export const DEFAULTS = {
@@ -35,6 +38,7 @@ export const DEFAULTS = {
   hover: null,
   quiet: null,
   view: "shell",
+  look: looksData.plain.id,
 };
 
 /**
@@ -67,5 +71,6 @@ export function settingsFromParams(p) {
     "look.hueSource": p.hue === null ? "wallpaper" : "fixed",
     "look.hue": p.hue ?? 250,
     "look.text": p.text,
+    "look.style": p.look,
   };
 }

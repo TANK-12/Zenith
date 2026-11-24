@@ -1,0 +1,83 @@
+/* Corona (tokens/looks.json): a total eclipse.
+   Shape: panes and drawers have scooped-in corners (concave), buttons are capsules.
+   Light: a corona ring burns behind the panes (the backdrop) and rim-lights them; the focused pane's bar is a rim
+   of light, white-hot in the middle and fading to accent at the ends, cresting over the
+   pane's top edge. Motion: the hot spot drifts along the rim (a 3px element, so the repaint
+   is tiny); calm, off or reduced motion holds it still in the middle. */
+
+:root[data-z-look="corona"] {
+  --corona-hot: color-mix(in oklab, var(--z-accent) 35%, white);
+  --corona-glow: color-mix(in oklab, var(--z-accent) 45%, transparent);
+}
+
+:root[data-z-look="corona"] :is(z-pane, z-drawer, .z-strip-bar, .z-pane-body) {
+  corner-shape: scoop;
+}
+
+/* Every pane is rim-lit from the top right, where the eclipse burns, and its surface catches
+   a little of that light there (surface-lit, proved like surface). */
+:root[data-z-look="corona"] {
+  --z-ring: linear-gradient(
+    205deg,
+    var(--corona-hot) 0%,
+    var(--corona-glow) 22%,
+    transparent 50%
+  );
+  --z-ring-rest: 0.55;
+}
+
+:root[data-z-look="corona"] z-pane {
+  background: radial-gradient(
+    70% 60% at 100% 0%,
+    var(--z-surface-lit),
+    var(--z-surface)
+  );
+}
+
+:root[data-z-look="corona"] :is(.z-btn, .z-ask) {
+  border-radius: var(--z-radius-pill);
+}
+
+:root[data-z-look="corona"] z-pane[focused] {
+  box-shadow: 0 -12px 34px -18px var(--corona-glow), var(--z-shadow-1);
+}
+
+:root[data-z-look="corona"] z-pane[focused] .z-strip-bar::before {
+  background: linear-gradient(
+      90deg,
+      var(--z-accent) 0%,
+      var(--z-accent) 22%,
+      var(--corona-hot) 42%,
+      white 50%,
+      var(--corona-hot) 58%,
+      var(--z-accent) 78%,
+      var(--z-accent) 100%
+    )
+    50% 0 / 200% 100%;
+}
+
+:root[data-z-look="corona"] .z-rail-mark {
+  filter: drop-shadow(0 0 7px var(--corona-glow));
+}
+
+:root[data-z-look="corona"] .z-strip-title {
+  letter-spacing: 0.01em;
+}
+
+@keyframes z-corona-drift {
+  from {
+    background-position: 0% 0;
+  }
+
+  to {
+    background-position: 100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-z-look="corona"]:not([data-z-motion])
+    z-pane[focused]
+    .z-strip-bar::before {
+    animation: z-corona-drift 9s ease-in-out infinite alternate;
+  }
+}

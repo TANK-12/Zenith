@@ -1,0 +1,87 @@
+/* Abyss (tokens/looks.json): deep-sea bioluminescence.
+   Shape: panes and drawers are leaf-like squircle cells, big corners top-left and bottom-right.
+   Light: the focused pane glows from its edge and its bar is a lit filament; the rail mark and
+   the primary action carry a soft glow. Motion: the focused pane's glow breathes, slowly (an
+   opacity loop on one layer, so nothing repaints); calm, off or reduced motion stills it. */
+
+:root[data-z-look="abyss"] {
+  --abyss-big: var(--z-radius-l);
+  --abyss-small: 10px;
+  --abyss-glow: color-mix(in oklab, var(--z-accent) 34%, transparent);
+  /* Every cell's rim catches the light rising from below. */
+  --z-ring: linear-gradient(0deg, var(--z-accent), transparent 60%);
+  --z-ring-rest: 0.35;
+  --z-ring-width: 1px;
+}
+
+:root[data-z-look="abyss"] :is(z-pane, z-drawer, .z-strip-bar) {
+  border-radius: var(--abyss-big) var(--abyss-small);
+  corner-shape: squircle;
+}
+
+:root[data-z-look="abyss"] .z-pane-body {
+  border-radius: 0 0 calc(var(--abyss-big) - 1px) calc(var(--abyss-small) - 1px);
+  corner-shape: squircle;
+}
+
+:root[data-z-look="abyss"] :is(.z-btn, .z-seg, .z-ask, .z-rail-item, .z-row) {
+  corner-shape: squircle;
+}
+
+/* Light from above: the top of each pane is the lit surface (surface-lit, proved like
+   surface), fading to plain surface. */
+:root[data-z-look="abyss"] z-pane {
+  background: radial-gradient(
+    90% 220px at 30% 0%,
+    var(--z-surface-lit),
+    var(--z-surface)
+  );
+}
+
+:root[data-z-look="abyss"] z-pane::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  corner-shape: squircle;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 0 0 1px var(--abyss-glow), 0 0 44px 4px var(--abyss-glow);
+  transition: opacity var(--z-dur-slow) var(--z-ease);
+}
+
+:root[data-z-look="abyss"] z-pane[focused]::after {
+  opacity: 1;
+}
+
+:root[data-z-look="abyss"] z-pane[focused] .z-strip-bar::before {
+  box-shadow: 0 0 12px 1px var(--z-accent);
+}
+
+:root[data-z-look="abyss"] .z-rail-item[aria-current="page"]::before {
+  box-shadow: 0 0 10px 0 var(--z-accent);
+}
+
+:root[data-z-look="abyss"] .z-rail-mark {
+  filter: drop-shadow(0 0 6px var(--abyss-glow));
+}
+
+:root[data-z-look="abyss"] .z-btn-primary {
+  box-shadow: 0 0 18px -4px var(--z-accent);
+}
+
+@keyframes z-abyss-breathe {
+  from {
+    opacity: 0.45;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-z-look="abyss"]:not([data-z-motion]) z-pane[focused]::after {
+    animation: z-abyss-breathe 5.6s ease-in-out infinite alternate;
+  }
+}

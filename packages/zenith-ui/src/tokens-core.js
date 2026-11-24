@@ -7,6 +7,7 @@ import pairData from "../tokens/pairs.json" with { type: "json" };
 import sizeData from "../tokens/size.json" with { type: "json" };
 import typeData from "../tokens/type.json" with { type: "json" };
 import motionData from "../tokens/motion.json" with { type: "json" };
+import looksData from "../tokens/looks.json" with { type: "json" };
 import {
   composite,
   contrast,
@@ -28,6 +29,7 @@ export const STATIC_SOURCES = [
 export const SOURCES = [
   "tokens/color.json",
   "tokens/pairs.json",
+  "tokens/looks.json",
   ...STATIC_SOURCES.map(([file]) => file),
 ];
 
@@ -35,6 +37,42 @@ export const MODES = Object.keys(colourData.modes);
 export const DEFAULTS = Object.freeze({ ...colourData.defaults });
 export const PAIRS = pairData.pairs;
 export const REDUCED_MOTION = motionData.reduced;
+
+/** Zenith's own looks (tokens/looks.json): the plain look's id, and the looks themselves. */
+export const PLAIN_LOOK = looksData.plain.id;
+export const LOOKS = looksData.looks;
+export const LOOK_IDS = [PLAIN_LOOK, ...LOOKS.map((look) => look.id)];
+
+/** The registry entry for a look id (throws on an unknown id; the plain look has none). */
+export function lookById(id) {
+  const look = LOOKS.find((l) => l.id === id);
+  if (!look) {
+    throw new Error(`Unknown look "${id}": use ${LOOK_IDS.join(", ")}`);
+  }
+  return look;
+}
+
+// A look's mode spec: its mode's roles with the look's partial specs laid over them.
+const lookModes = new Map();
+function modeSpecFor(mode, lookId) {
+  if (!lookId) return colourData.modes[mode];
+  if (!lookModes.has(lookId)) {
+    const look = lookById(lookId);
+    const base = colourData.modes[look.mode];
+    const roles = Object.fromEntries(
+      Object.entries(base.roles).map((
+        [name, spec],
+      ) => [name, { ...spec, ...look.roles?.[name] }]),
+    );
+    lookModes.set(lookId, {
+      ...base,
+      roles,
+      glassFloor: look.glassFloor ?? base.glassFloor,
+      neutralMaxChroma: look.neutralMaxChroma,
+    });
+  }
+  return lookModes.get(lookId);
+}
 
 /** Hue in degrees folded into [0, 360). */
 export function normaliseHue(hue) {
@@ -80,7 +118,8 @@ function roleHue(spec, requestedHue, hue) {
 function roleChroma(spec, l, h, tint, modeSpec) {
   const kind = spec.chroma ?? "fixed";
   if (kind === "tint") {
-    let c = Math.min(spec.c * tint, colourData.neutralMaxChroma);
+    const most = modeSpec.neutralMaxChroma ?? colourData.neutralMaxChroma;
+    let c = Math.min(spec.c * tint, most);
     const cap = modeSpec.neutralCap;
     if (cap && h >= cap.from && h <= cap.to) c = Math.min(c, cap.c);
     return c;
@@ -202,7 +241,7 @@ function strengthen(theme, from, toward, t) {
  * {pass, alpha, inks: {role: hex}, strength: {role: t}}.
  */
 export function washAt(theme, alpha) {
-  const specs = colourData.modes[theme.mode].roles;
+  const specs = modeSpecFor(theme.mode, theme.look).roles;
   const { cap, headroom } = colourData.wash;
   const roles = { ...theme.roles, wash: glassHex(theme.roles.bg, alpha) };
   const inks = {};
@@ -259,6 +298,100 @@ function washFor(theme) {
   return washAt(theme, 1);
 }
 
+const oklchHex = ({ l, c, h }, alpha) => toHex(oklchToSrgb(l, c, h), alpha);
+
+/** One backdrop layer as a CSS background layer (tokens/looks.json, kinds below). */
+function layerCss(layer) {
+  const on = oklchHex(layer.colour, layer.alpha);
+  const off = oklchHex(layer.colour, 0);
+  const pc = (v) => `${round(v * 100, 3)}%`;
+  switch (layer.kind) {
+    case "radial":
+      return `radial-gradient(${layer.size} at ${layer.at}, ${on}, ${off})`;
+    case "ring":
+      return `radial-gradient(circle ${layer.radius} at ${layer.at}, ${off} ${
+        pc(layer.inner)
+      }, ${on} ${pc(layer.peak)}, ${off} ${pc(layer.outer)})`;
+    case "dots":
+      return `radial-gradient(circle, ${on} ${layer.radius}px, ${off} ${
+        round(layer.radius + 0.75, 3)
+      }px) ${layer.offset ?? "0 0"} / ${layer.spacing}px ${layer.spacing}px`;
+    case "lines":
+      return `repeating-linear-gradient(${layer.angle}deg, ${on} 0 ${layer.width}px, ${off} ${layer.width}px ${layer.spacing}px)`;
+    default:
+      throw new Error(`Unknown backdrop layer kind "${layer.kind}"`);
+  }
+}
+
+/**
+ * A look's backdrop as one CSS background value: its layers, first on top, over the bg
+ * colour. Fixed attachment is the stylesheet's job (zenith-ui.css).
+ */
+export function backdropCss(layers, bgHex) {
+  return [...layers.map(layerCss), bgHex].join(", ");
+}
+
+/**
+ * The darkest and lightest colours a backdrop can show, as {lo, hi} hex. Every layer fades
+ * somewhere (a radial to nothing at its edge, dots and lines between their marks), so at a
+ * spot each layer shows at any strength from 0 to its alpha, painted in order over bg. Each
+ * strength is tried in quarters, every layer against every other (5^n spots, n at most 6).
+ * The lightest is exact: luminance is convex in each strength, so it peaks at 0 or full,
+ * and those are tried. The darkest is the darkest of the quarters (reasoned to be close).
+ * The glass and the wash are proved over lo and hi, as over a wallpaper's.
+ */
+export function backdropRange(layers, bgHex) {
+  if (layers.length > 6) throw new Error("A backdrop has at most 6 layers");
+  const base = parseHex(bgHex);
+  const rgbs = [...layers].reverse().map((layer) => ({
+    rgb: oklchToSrgb(layer.colour.l, layer.colour.c, layer.colour.h),
+    alpha: layer.alpha,
+  }));
+  const steps = [0, 0.25, 0.5, 0.75, 1];
+  let lo = { y: Infinity, hex: bgHex };
+  let hi = { y: -Infinity, hex: bgHex };
+  const visit = (i, under) => {
+    if (i === rgbs.length) {
+      const hex = toHex(under);
+      const y = relativeLuminance(hex);
+      if (y < lo.y) lo = { y, hex };
+      if (y > hi.y) hi = { y, hex };
+      return;
+    }
+    for (const s of steps) {
+      visit(i + 1, composite(rgbs[i].rgb, rgbs[i].alpha * s, under));
+    }
+  };
+  visit(0, base);
+  return { lo: lo.hex, hi: hi.hex };
+}
+
+/**
+ * The soft sheen: the sheen's hues at one light L and C (capped to the gamut), as hex
+ * stops, so a look can wash a surface with them; tested like a surface.
+ */
+export function sheenSoftStops(stops, soft) {
+  if (!stops?.length || !soft) return [];
+  return stops.map(({ h }) =>
+    oklchHex({
+      l: soft.l,
+      c: Math.min(soft.c, colourData.capFraction * edgeChroma(soft.l, h)),
+      h,
+    })
+  );
+}
+
+/**
+ * The sheen ring's colours (a look's iridescent edge) as a closed list of hex stops for a
+ * conic gradient, or null. The gradient itself is built where it is drawn, so its turn can
+ * differ per pane (a var() resolves where it is declared).
+ */
+export function sheenCss(stops) {
+  if (!stops?.length) return null;
+  const hexes = stops.map((s) => oklchHex(s));
+  return [...hexes, hexes[0]].join(", ");
+}
+
 /**
  * Resolve a theme. mode: "light" or "dark"; hue: degrees (the requested hue, before
  * the hue guard); tint: 0 to 1 (neutral chroma); backdrop: optional {lo, hi} hex
@@ -268,9 +401,24 @@ function washFor(theme) {
  * washInk role was strengthened (0 when it is its own role).
  */
 export function resolveTheme(
-  { mode = "light", hue = DEFAULTS.hue, tint = DEFAULTS.tint, backdrop } = {},
+  {
+    mode = "light",
+    hue = DEFAULTS.hue,
+    tint = DEFAULTS.tint,
+    backdrop,
+    look = null,
+    glass = "on",
+  } = {},
 ) {
-  const modeSpec = colourData.modes[mode];
+  // A look fixes its own mode, hues and tint, and brings its backdrop (DESIGN.md 8).
+  const lookSpec = look && look !== PLAIN_LOOK ? lookById(look) : null;
+  if (lookSpec) {
+    mode = lookSpec.mode;
+    hue = lookSpec.hue;
+    tint = lookSpec.tint;
+    backdrop = undefined;
+  }
+  const modeSpec = modeSpecFor(mode, lookSpec?.id);
   if (!modeSpec) {
     throw new Error(`Unknown mode "${mode}": use ${MODES.join(" or ")}`);
   }
@@ -285,7 +433,7 @@ export function resolveTheme(
     parseHex(backdrop.hi);
   }
   const requestedHue = normaliseHue(hue);
-  const guarded = guardHue(requestedHue);
+  const guarded = guardHue(lookSpec?.accentHue ?? requestedHue);
   const t = clampTint(tint);
   const specs = modeSpec.roles;
   const roles = {};
@@ -307,6 +455,24 @@ export function resolveTheme(
       : null,
     requested,
     shadows: {},
+    look: lookSpec?.id ?? null,
+    lookVars: null,
+  };
+
+  // A look's backdrop range needs its bg, so it is set once the solid roles exist.
+  const lookBackdrop = () => {
+    if (!lookSpec || theme.lookVars) return;
+    const bg = roles.bg;
+    theme.backdrop = backdropRange(lookSpec.backdrop, bg);
+    theme.lookVars = { backdrop: backdropCss(lookSpec.backdrop, bg) };
+    const sheen = sheenCss(lookSpec.sheen);
+    if (sheen) theme.lookVars["sheen-stops"] = sheen;
+    const soft = sheenSoftStops(lookSpec.sheen, lookSpec.sheenSoft);
+    if (soft.length) {
+      theme.lookVars["sheen-soft"] = `linear-gradient(100deg, ${
+        soft.join(", ")
+      })`;
+    }
   };
 
   const resolveSolid = () => {
@@ -329,17 +495,22 @@ export function resolveTheme(
     } else if (spec.glass) {
       // A veil needs every role its pairs name, so resolve the solid roles first.
       resolveSolid();
+      lookBackdrop();
       const base = resolve(spec.glass);
       requested[name] = requested[spec.glass];
-      const alpha = veilAlphaFor(theme, name, base, {
-        floor: modeSpec.glassFloor,
-        ...colourData.glass,
-      });
+      // Under a look, Glass: solid keeps the drawers solid over its backdrop.
+      const alpha = lookSpec && glass === "solid"
+        ? 1
+        : veilAlphaFor(theme, name, base, {
+          floor: modeSpec.glassFloor,
+          ...colourData.glass,
+        });
       theme.glassAlpha = alpha;
       roles[name] = glassHex(base, alpha);
     } else if (spec.wash || spec.washInk) {
       // The wash and the inks drawn on it are found together (washAt).
       resolveSolid();
+      lookBackdrop();
       const found = washFor(theme);
       theme.washAlpha = found.alpha;
       theme.washInk = found.strength;
@@ -382,10 +553,18 @@ export function resolveTheme(
   };
 
   for (const name of Object.keys(specs)) resolve(name);
+  lookBackdrop();
   // Veils resolve last but keep their place in the data's order.
   theme.roles = Object.fromEntries(
     Object.keys(specs).map((name) => [name, roles[name]]),
   );
+  // A look's lit surface: surface with a share of another role over it (looks.json lift).
+  if (lookSpec?.lift) {
+    const { toward, share } = lookSpec.lift;
+    theme.roles["surface-lit"] = toHex(
+      composite(parseHex(roles[toward]), share, parseHex(roles.surface)),
+    );
+  }
 
   const shadow = modeSpec.shadow;
   const sh = roleHue(shadow.colour, requestedHue, guarded);
@@ -416,6 +595,9 @@ export function cssVariables(theme) {
   for (const [level, value] of Object.entries(theme.shadows)) {
     lines.push(`--z-shadow-${level}: ${value};`);
   }
+  for (const [name, value] of Object.entries(theme.lookVars ?? {})) {
+    lines.push(`--z-${name}: ${value};`);
+  }
   return lines.join("\n");
 }
 
@@ -439,6 +621,13 @@ export function staticVariables() {
     }
   }
   return lines.join("\n");
+}
+
+/** CSS declarations for a look's own sizes (tokens/looks.json `sizes`). */
+export function lookSizeVariables(look) {
+  return Object.entries(look.sizes ?? {}).map(([name, token]) =>
+    `--z-${name}: ${staticValue(name, token)};`
+  ).join("\n");
 }
 
 /** Declarations that collapse every duration for reduced motion. */

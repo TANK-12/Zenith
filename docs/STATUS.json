@@ -90,6 +90,11 @@
           "evidence": "2026-11-24 21:00, final gate helper (task 1403): showcase/selftest.html served over http (python3 -m http.server) and read headless with forge_shot.py --dom printed 'selftest: 54 passed, 0 failed'. 21:40, drift-fix helper: Zenith's own packages/zenith-ui/build/shot.mjs (a fresh copy of the recipe, ADR-008) now replaces forge_shot.py; node build/shot.mjs URL --dom on the same page printed 'selftest: 54 passed, 0 failed' and an 800x500 tint shot came out right. Shots retaken: docs/shots/zenith-ui-light-1536x864.png, zenith-ui-dark-1536x864.png, zenith-ui-tint-1536x864.png and zenith-ui-tint-day-1536x864.png; the helper looked at light, tint night and tint day: the wall shows through the tint chrome at night. The panel has not passed the looks (see the design panel item)."
         },
         {
+          "what": "zenith-ui looks of Zenith's own: Abyss, Corona, Hive and Nacre (tokens/looks.json, src/looks/)",
+          "state": "verified",
+          "evidence": "2026-11-24 23:10, task 1430: bin/zenith-dev check --tests printed 'check: 0 problems (21 fine, 0 skipped)' with zenith-ui 86 node tests passing (tests/looks.test.mjs proves every pair in pairs.json for each look, glass and wash over the computed backdrop range, surface-lit, the sheen, look stylesheet scoping and motion rules); showcase/selftest.html read headless printed 'selftest: 55 passed, 0 failed'. Shots docs/shots/zenith-ui-look-*-1536x864*.png. A short critic round (docs/reviews/2026-11-24-looks-round-1.md) is not a scored design-panel pass; which looks stay waits on Emerson."
+        },
+        {
           "what": "zenith-ui shell pieces: z-shell, z-rail, z-header, z-pane, z-drawer",
           "state": "verified",
           "evidence": "2026-11-24 21:00, final gate helper (task 1403): the same self-test run, 'selftest: 54 passed, 0 failed', drives the real elements; node --test covers the layout, Esc, focus and keymap rules (69 passed). The panel has not passed the screens (see the design panel item)."
@@ -309,6 +314,7 @@
     "Emerson: remix revenue",
     "Emerson: payments provider",
     "Emerson: refunds",
-    "Emerson: code signing"
+    "Emerson: code signing",
+    "Emerson: which of Zenith's own looks (Abyss, Corona, Hive, Nacre) to keep, drop or mix (asked on WhatsApp, task 1430)"
   ]
 }

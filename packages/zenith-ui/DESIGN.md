@@ -1,5 +1,5 @@
 # zenith-ui design brief
-date: 2026-11-24 · for: zenith-ui builders and the design critic panel · version: v1.2 (after design round 2, section 7)
+date: 2026-11-24 · for: zenith-ui builders and the design critic panel · version: v1.3 (Zenith's own looks, section 8)
 
 zenith-ui is the look and the shell pieces every Zenith screen shares: design tokens, the theme
 (light, dark, wallpaper tint), the rail, the header, the pane strips and the two context drawers.
@@ -474,3 +474,57 @@ edge reaches 1.3:1 for the night, grey and red walls, but day's `lo` gives 1.29.
 wall itself changes 9 RGB steps between the rail (x 30) and the gutter (x 52) at y 400, so the
 literal F1 rail-to-gutter check reads 9 there, while each pixel matches the washed wall
 composited at its own spot within 1 step.
+
+## 8. Zenith's own looks (2026-11-24, task 1430)
+Emerson, after the Phase 0 shots: "have a few looks that are Zenith only and make it more alien
+but still cool". Four looks sit beside the plain one (Zenith: light, dark or tint). Each is one
+entry in `tokens/looks.json` plus one stylesheet in `src/looks/`; the Look setting
+(`look.style`) and the showcase's `?look=` list them from that registry.
+
+| look | mode | neutrals / accent | shape | light | motion |
+|---|---|---|---|---|---|
+| Abyss | dark | sea blue 222 / cyan 186 | leaf squircles (34px and 10px corners) | focused pane glows, lit filament bar, light from above, plankton | glow breathes (5.6s opacity loop) |
+| Corona | dark | violet-black 300 / magenta 332 | scooped (concave) corners, capsule buttons | eclipse ring behind, every pane rim-lit from the top right | hot spot drifts along the bar (9s) |
+| Hive | dark | aubergine 305 / acid lime 118 | bevelled chamfers everywhere, hexagonal chips | geodesic lattice, dashed bar | bar charges in once on focus (240ms) |
+| Nacre | light | pearl 285 / violet 292 | soft squircles (30px), capsule controls | iridescent sheen edge, pastel aurora | sheen turns a third on focus (900ms) |
+
+How a look works (verified by `tests/looks.test.mjs` and the self-test):
+- A look fixes its mode, neutral hue, accent hue and tint; its `roles` are partial specs laid
+  over the mode's, so `resolveTheme({look})` runs the same contrast machinery and every pair in
+  `tokens/pairs.json` passes for every look. Its accent hue sits outside the hue guard's bands.
+- The backdrop is data (radial, ring, dots and line layers over bg), turned into CSS
+  (`--z-backdrop`, fixed to the window) by `backdropCss`. `backdropRange` gives its lo and hi:
+  every layer is tried at 0, a quarter, a half, three quarters and full strength against every
+  other (a radial fades to nothing at its edge, so any mix can appear). The lightest is exact
+  (luminance is convex in each strength); the darkest is the darkest tried. The glass and wash
+  alphas are proved over those, as over a wallpaper. Verified as painted (task 1430): each
+  look's wash and glass plane rendered alone at 1536x864, every pixel measured: the lowest
+  header text pair is ink-2-wash at 5.22 (Nacre), the lowest mark accent on the wash 4.69.
+- `lift` makes `surface-lit` (surface with a share of another role over it); a look may light
+  its panes with a gradient from surface to it. Text and mark pairs on surface are proved on
+  surface-lit too; the 1.2 surface-2 step is not (a hover pill near a lit top reads softer).
+- `sheen` is a ring of edge colours; each is tested at 1.3:1 on bg and surface, like a border,
+  and drawn at full strength (Nacre's ring is its only pane edge). The conic gradient is built
+  on each pane from `--z-sheen-stops`, so each pane's `--z-sheen-turn` is its own. `sheenSoft`
+  gives the same hues light enough for a surface (ink and ink-2 4.8, accent 3, tested).
+- Shared CSS in `src/zenith-ui.css`: the look backdrop on the shell and glass drawers, and a
+  masked ring layer (`--z-ring`) round panes and drawers. Look stylesheets are scoped to
+  `:root[data-z-look="id"]` (tested) and loaded by `@import` at the top of `dist/tokens.css`.
+- Corners use `corner-shape` (Chrome 139 and later). Where it is missing they fall back to
+  plain round corners; the window host picked in Phase 1 decides how much of that shows.
+- Motion: loops only on one small layer (opacity or a 3px bar's background position), one-shot
+  moves on focus; all of it sits in `@media (prefers-reduced-motion: no-preference)` and off
+  under Motion: calm or off (tested, braces matched). No backdrop-filter.
+  Picked (open for Emerson): the looks break section 1's 120-240ms rule on purpose, because he
+  asked for alien motion: Abyss breathes over 5.6s and Corona's hot spot drifts over 9s (both
+  endless), Nacre's sheen turns over 900ms. Hive keeps to 240ms. Motion: calm stops all of it.
+- Kept from the plain look: layout, sizes, gutters (8px; 10-12px pushed the right drawer into
+  overlay at 1536x864), type, every indicator's meaning. Tint does not apply under a look; the
+  Glass setting does (solid drawers over the backdrop, tested). The setting is labelled Style
+  (the group is Look); its five choices sit as Zenith on a row, then the looks two by two.
+- Open: WebKitGTK (Tauri or wry on Linux) has no `corner-shape`, so in such a window the
+  bevels, scoops and squircles would fall back to round corners (reasoned, not seen); the
+  Phase 1 host pick decides it. The masked ring layer is drawn under every look, also those
+  whose ring is empty (a small cost, not measured).
+- Shots: `showcase/shots.json` entries `look-<id>-1536x864` and `-closed`.
+

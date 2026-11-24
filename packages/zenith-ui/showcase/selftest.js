@@ -1341,6 +1341,45 @@ await check(
   },
 );
 
+await check(
+  "a look of Zenith's own sets its colours, shape and backdrop, and undoes in one move",
+  async () => {
+    const root = d.documentElement;
+    const before = root.dataset.zMode;
+    const field = (id) =>
+      d.querySelector(`#z-drawer-right [data-setting="${id}"]`);
+    expect(
+      field("look.style").querySelectorAll(".z-seg-item").length === 5,
+      "the Look control does not list Zenith and the four looks",
+    );
+    settings.commit("look.style", "hive");
+    await wait(80);
+    expect(root.dataset.zLook === "hive", `look ${root.dataset.zLook}`);
+    expect(root.dataset.zMode === "dark", `mode ${root.dataset.zMode}`);
+    expect("zGlass" in root.dataset, "the drawers are not glass");
+    expect(!("zWall" in root.dataset), "a look still shows the wallpaper");
+    expect(
+      css(shell).backgroundImage.includes("repeating-linear-gradient"),
+      "the shell does not show the lattice backdrop",
+    );
+    const shape = css(shell.pane("a")).getPropertyValue(
+      "corner-top-left-shape",
+    );
+    expect(/bevel|superellipse\(0\)/.test(shape), `corner shape ${shape}`);
+    expect(field("look.mode").hidden, "Mode still shows under a look");
+    expect(
+      d.querySelector('.sc-verdict[data-status="verified"]'),
+      "the tokens page does not say every pair passes",
+    );
+    shell.pane("a").focus();
+    key({ key: "z", code: "KeyZ", ctrlKey: true });
+    await wait(80);
+    expect(settings.get("look.style") === "zenith", "the look is not undone");
+    expect(!("zLook" in root.dataset), "the look attribute stays");
+    expect(root.dataset.zMode === before, `mode ${root.dataset.zMode}`);
+  },
+);
+
 const passed = results.filter((r) => r.startsWith("ok")).length;
 const failed = results.length - passed;
 summary.textContent = `selftest: ${passed} passed, ${failed} failed`;

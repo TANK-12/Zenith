@@ -4,7 +4,12 @@
 // wallpaper once on a small canvas and blurs one small copy for glass; the maths lives in
 // src/wallpaper.js and src/logic/look.js, so node tests check it without a DOM.
 
-import { cssVariables, DEFAULTS, resolveTheme } from "./tokens-core.js";
+import {
+  cssVariables,
+  DEFAULTS,
+  PLAIN_LOOK,
+  resolveTheme,
+} from "./tokens-core.js";
 import { analyseWallpaper, boxBlur } from "./wallpaper.js";
 import { resolveLook } from "./logic/look.js";
 
@@ -62,7 +67,7 @@ export async function sampleWallpaper(url, previous = null) {
 }
 
 /**
- * The theme controller. look: {mode, tint, hueSource, hue, glass, text, motion}; wall: a
+ * The theme controller. look: {style, mode, tint, hueSource, hue, glass, text, motion}; wall: a
  * wallpaper URL or null. apply() resolves and writes; "change" fires with the theme.
  */
 export class Theme extends EventTarget {
@@ -77,6 +82,7 @@ export class Theme extends EventTarget {
       glass: "on",
       text: "100",
       motion: "system",
+      style: "zenith",
     };
     this.wall = null;
     this.current = null;
@@ -104,7 +110,7 @@ export class Theme extends EventTarget {
     const request = resolveLook(this.look, {
       systemDark: this.media.matches,
       wall: this.look.tint ? (this.wall?.analysis ?? null) : null,
-      defaults: DEFAULTS,
+      defaults: { ...DEFAULTS, look: PLAIN_LOOK },
     });
     const theme = resolveTheme(request);
     const root = this.root;
@@ -134,7 +140,12 @@ export class Theme extends EventTarget {
       root.style.removeProperty("--z-wall");
       root.style.removeProperty("--z-wall-blurred");
     }
-    if (request.backdrop) root.dataset.zGlass = "";
+    if (theme.look) root.dataset.zLook = theme.look;
+    else delete root.dataset.zLook;
+    const glassy = theme.look
+      ? this.look.glass !== "solid"
+      : Boolean(request.backdrop);
+    if (glassy) root.dataset.zGlass = "";
     else delete root.dataset.zGlass;
     this.dispatchEvent(new CustomEvent("change", { detail: this.current }));
     return this.current;

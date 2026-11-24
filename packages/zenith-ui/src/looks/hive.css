@@ -1,0 +1,62 @@
+/* Hive (tokens/looks.json): chitin and acid.
+   Shape: bevelled chamfers instead of round corners on every card and control; status chips
+   become hexagons. Light: acid-lime signals on violet-black plates over a geodesic lattice.
+   Motion: when a pane takes focus its bar charges across from the left, once (a transform,
+   240ms); calm, off or reduced motion shows it at once. */
+
+:root[data-z-look="hive"]
+  :is(
+    z-pane,
+    z-drawer,
+    .z-strip-bar,
+    .z-pane-body,
+    .z-btn,
+    .z-seg,
+    .z-seg-item,
+    .z-ask,
+    .z-rail-item,
+    .z-icon-btn,
+    .z-tab,
+    .z-row,
+    .z-chip,
+    .z-kbd
+  ) {
+  corner-shape: bevel;
+}
+
+:root[data-z-look="hive"] z-pane[focused] .z-strip-bar::before {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--z-accent) 0 22px,
+    transparent 22px 26px
+  );
+  transform-origin: left;
+}
+
+:root[data-z-look="hive"] .z-rail-item[aria-current="page"]::before {
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 3px, 100% calc(100% - 3px), 0 100%);
+}
+
+:root[data-z-look="hive"] .z-strip-title {
+  font-weight: 650;
+  letter-spacing: 0.015em;
+}
+
+@keyframes z-hive-charge {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-z-look="hive"]:not([data-z-motion])
+    z-pane[focused]
+    .z-strip-bar::before {
+    animation: z-hive-charge var(--z-dur-slow) var(--z-ease) both;
+  }
+}

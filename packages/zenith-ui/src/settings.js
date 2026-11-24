@@ -2,11 +2,27 @@
 // right drawer and the pane gears draw from it. A view is a filter, never a second home.
 
 import registry from "./settings.json" with { type: "json" };
+import looksData from "../tokens/looks.json" with { type: "json" };
 import { glyph } from "./icons.js";
 import { oklchToSrgb, toHex } from "./oklch.js";
 import { guardHue, HUE_BANDS } from "./tokens-core.js";
 
-export const SETTINGS = registry.settings;
+/** Registries a choice may take its options from (`optionsFrom`). */
+const OPTION_SOURCES = {
+  looks: [looksData.plain, ...looksData.looks].map((look) => ({
+    value: look.id,
+    label: look.label,
+  })),
+};
+
+export const SETTINGS = registry.settings.map((entry) => {
+  if (!entry.optionsFrom) return entry;
+  const options = OPTION_SOURCES[entry.optionsFrom];
+  if (!options) {
+    throw new Error(`${entry.id} takes options from an unknown registry`);
+  }
+  return { ...entry, options };
+});
 
 /** The fixed hue track's lightness and chroma (OKLCH). */
 export const TRACK_L = 0.7;
@@ -28,19 +44,25 @@ export function defaultValues() {
 }
 
 /**
- * Whether a `when` rule holds: "a" (truthy), "!a" (falsy), "a=b" (equal as text),
- * alternatives joined by "|". No rule always holds.
+ * Whether a `when` rule holds: "a" (truthy), "!a" (falsy), "a=b" (equal as text), "a!=b",
+ * terms that must all hold joined by "&", alternatives joined by "|" ("&" binds first).
+ * No rule always holds.
  */
 export function whenMatches(rule, values) {
   if (!rule) return true;
-  return rule.split("|").some((part) => {
+  const term = (part) => {
     const p = part.trim();
     if (p.startsWith("!")) return !values[p.slice(1)];
+    if (p.includes("!=")) {
+      const [id, not] = p.split("!=");
+      return String(values[id]) !== not;
+    }
     const [id, want] = p.split("=");
     return want === undefined
       ? Boolean(values[id])
       : String(values[id]) === want;
-  });
+  };
+  return rule.split("|").some((alt) => alt.split("&").every(term));
 }
 
 /** Coerce a value to the entry's type; throws when it is not allowed. */
@@ -214,7 +236,9 @@ function control(entry, settings) {
   }
   field.innerHTML =
     `<div class="z-field-head"><span class="z-label" id="${id}">${entry.label}</span></div>` +
-    `<div class="z-seg" role="radiogroup" aria-labelledby="${id}"></div>${help}`;
+    `<div class="z-seg${
+      entry.display === "wrap" ? " z-seg-wrap" : ""
+    }" role="radiogroup" aria-labelledby="${id}"></div>${help}`;
   const seg = field.querySelector(".z-seg");
   for (const opt of entry.options) {
     const b = document.createElement("button");

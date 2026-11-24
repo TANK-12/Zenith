@@ -168,6 +168,54 @@
       "size": "1536,864",
       "query": "mode=light&kfocus=rail",
       "shows": "keyboard focus on the current rail place, its label shown"
+    },
+    {
+      "name": "look-abyss-1536x864",
+      "size": "1536,864",
+      "query": "look=abyss&panes=2&left=open&right=open&focus=b",
+      "shows": "the Abyss look: two panes, both drawers pushing, pane B focused"
+    },
+    {
+      "name": "look-abyss-1536x864-closed",
+      "size": "1536,864",
+      "query": "look=abyss",
+      "shows": "the Abyss look: one pane, drawers closed"
+    },
+    {
+      "name": "look-corona-1536x864",
+      "size": "1536,864",
+      "query": "look=corona&panes=2&left=open&right=open&focus=b",
+      "shows": "the Corona look: two panes, both drawers pushing, pane B focused"
+    },
+    {
+      "name": "look-corona-1536x864-closed",
+      "size": "1536,864",
+      "query": "look=corona",
+      "shows": "the Corona look: one pane, drawers closed"
+    },
+    {
+      "name": "look-hive-1536x864",
+      "size": "1536,864",
+      "query": "look=hive&panes=2&left=open&right=open&focus=b",
+      "shows": "the Hive look: two panes, both drawers pushing, pane B focused"
+    },
+    {
+      "name": "look-hive-1536x864-closed",
+      "size": "1536,864",
+      "query": "look=hive",
+      "shows": "the Hive look: one pane, drawers closed"
+    },
+    {
+      "name": "look-nacre-1536x864",
+      "size": "1536,864",
+      "query": "look=nacre&panes=2&left=open&right=open&focus=b",
+      "shows": "the Nacre look: two panes, both drawers pushing, pane B focused"
+    },
+    {
+      "name": "look-nacre-1536x864-closed",
+      "size": "1536,864",
+      "query": "look=nacre",
+      "shows": "the Nacre look: one pane, drawers closed"
     }
   ]
 }

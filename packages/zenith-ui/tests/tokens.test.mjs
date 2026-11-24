@@ -21,6 +21,7 @@ import pairData from "../tokens/pairs.json" with { type: "json" };
 import sizeData from "../tokens/size.json" with { type: "json" };
 import typeData from "../tokens/type.json" with { type: "json" };
 import motionData from "../tokens/motion.json" with { type: "json" };
+import looksData from "../tokens/looks.json" with { type: "json" };
 import { maxChroma, parseHex, srgbToOklch } from "../src/oklch.js";
 import {
   cssVariables,
@@ -661,7 +662,11 @@ function validate(value, sch, at = "$", root = schema) {
 }
 
 test("token files and resolved themes match tokens/schema.json", () => {
-  const files = { colourFile: colourData, pairsFile: pairData };
+  const files = {
+    colourFile: colourData,
+    pairsFile: pairData,
+    looksFile: looksData,
+  };
   Object.assign(files, { size: sizeData, type: typeData, motion: motionData });
   for (const [name, data] of Object.entries(files)) {
     const def = name.endsWith("File") ? name : "staticFile";
@@ -681,6 +686,15 @@ test("token files and resolved themes match tokens/schema.json", () => {
         mode,
       );
     }
+  }
+  for (const look of looksData.looks) {
+    assert.deepEqual(
+      validate(resolveTheme({ look: look.id }), {
+        $ref: "#/$defs/resolvedTheme",
+      }),
+      [],
+      look.id,
+    );
   }
   const broken = structuredClone(colourData);
   delete broken.modes.dark.roles.ink;

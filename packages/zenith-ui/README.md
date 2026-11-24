@@ -10,8 +10,8 @@ framework, no build step for the shell. Brief: `DESIGN.md`.
   the bundled font `fonts/AdwaitaSans.ttf` with its licence `fonts/OFL.txt`.
 - The elements `<z-shell>`, `<z-rail>`, `<z-header>`, `<z-pane>` and
   `<z-drawer side="left|right">`, styled by `src/zenith-ui.css` (`--z-*` only).
-- The runtime theme `src/theme.js`: light, dark or auto, and the wallpaper tint
-  with its pre-blurred wall (the chrome plane and the glass drawers).
+- `src/theme.js`: light, dark, auto, the wallpaper tint and Zenith's own looks
+  (`tokens/looks.json`, a stylesheet each in `src/looks/`; DESIGN.md section 8).
 - The registries `src/places.json`, `src/settings.json`, `src/keymap.json` and
   `src/reserved-keys.json` (his Hyprland binds, copied once on 2026-11-24).
 - The showcase `showcase/index.html` and its self-test.
@@ -39,7 +39,7 @@ framework, no build step for the shell. Brief: `DESIGN.md`.
 ## Tests & checks
 
 - `node --test` here: keymap clash gate, layout and Esc rules, focus model, tint
-  maths, registries, showcase parameters and this README.
+  maths, the looks, registries, showcase parameters and this README.
 - `node build/tokens.mjs --check`: `dist/tokens.css` is not stale.
 - Serve over http (ES modules and canvas sampling fail from file://):
   `python3 -m http.server 18731 -b 127.0.0.1 -d packages/zenith-ui`, then open

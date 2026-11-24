@@ -1,0 +1,67 @@
+/* Nacre (tokens/looks.json): mother-of-pearl in daylight.
+   Shape: very soft squircle panes and capsule controls. Light: an iridescent edge (the
+   look's sheen ring, each colour tested at 1.3:1 on bg like a border) round every pane and
+   drawer, over a pastel aurora; the focused pane's strip takes the soft sheen. Motion: the sheen turns a
+   third of the way round when a pane takes focus (one transition, no loop); calm, off or
+   reduced motion sets it at once. */
+
+@property --z-sheen-turn {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+:root[data-z-look="nacre"] :is(z-pane, z-drawer, .z-strip-bar, .z-pane-body) {
+  corner-shape: squircle;
+}
+
+:root[data-z-look="nacre"] :is(.z-btn, .z-ask, .z-seg) {
+  border-radius: var(--z-radius-pill);
+}
+
+:root[data-z-look="nacre"] .z-seg-item {
+  border-radius: var(--z-radius-pill);
+}
+
+:root[data-z-look="nacre"] {
+  --z-ring-width: 2.5px;
+  --z-ring-rest: 1;
+}
+
+/* Built on each pane and drawer, so its own --z-sheen-turn is the one used. Full strength
+   at rest too: the ring is the only edge, and each colour is tested at 1.3:1 at full. */
+:root[data-z-look="nacre"] :is(z-pane, z-drawer) {
+  --z-ring: conic-gradient(from var(--z-sheen-turn), var(--z-sheen-stops));
+}
+
+/* The ring is the edge; the pearl surface leans toward accent-soft at its far corner. */
+:root[data-z-look="nacre"] :is(z-pane, z-drawer) {
+  border-color: transparent;
+}
+
+:root[data-z-look="nacre"] z-pane {
+  background: linear-gradient(
+    150deg,
+    var(--z-surface) 35%,
+    var(--z-surface-lit)
+  );
+}
+
+/* The focused pane's strip takes the soft sheen (sheen-soft: the ring's hues, light enough
+   that strip text and marks keep their contrast, tested). */
+:root[data-z-look="nacre"] z-pane[focused] .z-strip {
+  background: var(--z-sheen-soft);
+  border-top-left-radius: calc(var(--z-radius-l) - 1px);
+  border-top-right-radius: calc(var(--z-radius-l) - 1px);
+  corner-shape: squircle;
+}
+
+:root[data-z-look="nacre"] z-pane[focused] {
+  --z-sheen-turn: 120deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-z-look="nacre"]:not([data-z-motion]) z-pane {
+    transition: --z-sheen-turn 900ms var(--z-ease);
+  }
+}

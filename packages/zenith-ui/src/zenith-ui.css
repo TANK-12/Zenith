@@ -93,6 +93,45 @@ z-header {
     var(--z-wall-blurred) center / cover fixed;
 }
 
+/* A look (tokens/looks.json) brings its own backdrop instead of a wallpaper: CSS gradient
+   layers over bg, fixed to the window so the plane and the glass drawers line up. The wash
+   and glass alphas are proved over the backdrop's computed lo and hi. */
+:root[data-z-look] z-shell {
+  background: linear-gradient(var(--z-wash), var(--z-wash)), var(--z-backdrop);
+  background-attachment: fixed;
+}
+
+:root[data-z-look][data-z-glass] z-drawer {
+  background: linear-gradient(var(--z-glass), var(--z-glass)), var(--z-backdrop);
+  background-attachment: fixed;
+}
+
+/* A look may ring each pane and drawer with an image of its own (--z-ring: a sheen or a rim
+   light) on a masked layer just inside the border box, so it works over glass too. The
+   focused pane's ring is the brightest. A look with no ring draws nothing here. */
+:root[data-z-look] :is(z-pane, z-drawer)::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: -1px;
+  padding: var(--z-ring-width, 1.5px);
+  border-radius: inherit;
+  corner-shape: inherit;
+  background: var(--z-ring, none);
+  opacity: var(--z-ring-rest, 0.7);
+  pointer-events: none;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* A drawer clips its overflow, so its ring sits just inside the border box. */
+:root[data-z-look] z-drawer::before {
+  inset: 0;
+}
+
+:root[data-z-look] z-pane[focused]::before {
+  opacity: 1;
+}
+
 z-shell[data-instant],
 z-shell[data-instant] *,
 :root[data-z-instant] * {
@@ -1145,6 +1184,18 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   padding: 2px;
   border-radius: var(--z-radius-s);
   background: var(--z-surface-2);
+}
+
+/* A segmented control with more choices than one row holds: rows of two; with an odd count
+   the first choice (the plain one) takes a row of its own. */
+.z-seg.z-seg-wrap {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  height: auto;
+}
+
+.z-seg.z-seg-wrap > :first-child:nth-last-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .z-seg-item {

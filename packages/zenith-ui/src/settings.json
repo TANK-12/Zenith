@@ -1,6 +1,17 @@
 {
-  "about": "The one settings registry (DESIGN.md sections 2 and 4). The right drawer's Look and Sound and each pane's gear are filtered views of it, never a second settings home. type: choice, toggle, range or planned. module: which part of Zenith a setting belongs to.",
+  "about": "The one settings registry (DESIGN.md sections 2 and 4). The right drawer's Look and Sound and each pane's gear are filtered views of it, never a second settings home. optionsFrom: a choice whose options come from another registry (looks: tokens/looks.json). display wrap: a segmented control in rows of three. type: choice, toggle, range or planned. module: which part of Zenith a setting belongs to.",
   "settings": [
+    {
+      "id": "look.style",
+      "group": "Look",
+      "module": "shell",
+      "label": "Style",
+      "type": "choice",
+      "default": "zenith",
+      "help": "Zenith's own looks. Each brings its mode, colours, shapes and light; Zenith is the calm default.",
+      "optionsFrom": "looks",
+      "display": "wrap"
+    },
     {
       "id": "look.mode",
       "group": "Look",
@@ -22,7 +33,8 @@
           "value": "dark",
           "label": "Dark"
         }
-      ]
+      ],
+      "when": "look.style=zenith"
     },
     {
       "id": "look.tint",
@@ -31,7 +43,8 @@
       "label": "Wallpaper tint",
       "type": "toggle",
       "default": false,
-      "help": "Takes the hue and its strength from the wallpaper."
+      "help": "Takes the hue and its strength from the wallpaper.",
+      "when": "look.style=zenith"
     },
     {
       "id": "look.hueSource",
@@ -50,7 +63,7 @@
           "label": "Fixed"
         }
       ],
-      "when": "look.tint"
+      "when": "look.tint&look.style=zenith"
     },
     {
       "id": "look.hue",
@@ -64,7 +77,7 @@
       "step": 1,
       "unit": "°",
       "track": "hue",
-      "when": "look.hueSource=fixed|!look.tint"
+      "when": "look.hueSource=fixed&look.style=zenith|!look.tint&look.style=zenith"
     },
     {
       "id": "look.glass",
@@ -83,7 +96,7 @@
           "label": "Solid"
         }
       ],
-      "when": "look.tint"
+      "when": "look.tint|look.style!=zenith"
     },
     {
       "id": "look.text",

@@ -13,6 +13,8 @@ import { fileURLToPath } from "node:url";
 import {
   cssVariables,
   DEFAULTS,
+  LOOKS,
+  lookSizeVariables,
   MODES,
   reducedMotionVariables,
   resolveTheme,
@@ -53,8 +55,17 @@ export function buildFiles() {
   const block = (selector, body) => `${selector} {\n${indent(body, "  ")}\n}`;
   const themeBody = (theme) =>
     `color-scheme: ${theme.colorScheme};\n${cssVariables(theme)}`;
+  // Each look's stylesheet comes in right after the header comment (an @import must lead
+  // the rules); its rules are scoped to :root[data-z-look] and outrank the plain ones in zenith-ui.css.
+  const imports = LOOKS.map((look) => `@import url("../${look.css}");`).join(
+    "\n",
+  );
+  const lookBlocks = LOOKS.filter((look) => look.sizes).map((look) =>
+    block(`:root[data-z-look="${look.id}"]`, lookSizeVariables(look))
+  );
   const css = [
     header(),
+    imports,
     block(":root", staticVariables()),
     block(':root,\n:root[data-z-mode="light"]', themeBody(themes.light)),
     `@media (prefers-color-scheme: dark) {\n${
@@ -71,6 +82,7 @@ export function buildFiles() {
       )
     }\n}`,
     block(':root[data-z-motion="off"]', reducedMotionVariables()),
+    ...lookBlocks,
   ].join("\n\n") + "\n";
   const json = JSON.stringify(
     {
@@ -79,6 +91,9 @@ export function buildFiles() {
       sources: SOURCES,
       defaults: DEFAULTS,
       themes,
+      looks: Object.fromEntries(
+        LOOKS.map((look) => [look.id, resolveTheme({ look: look.id })]),
+      ),
     },
     null,
     2,
