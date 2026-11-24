@@ -12,6 +12,7 @@ import {
 } from "./tokens-core.js";
 import { analyseWallpaper, boxBlur } from "./wallpaper.js";
 import { resolveLook } from "./logic/look.js";
+import { layoutAttributes, PLAIN_LAYOUT } from "./logic/layout.js";
 
 export const SAMPLE_WIDTH = 48;
 export const SAMPLE_HEIGHT = 27;
@@ -83,6 +84,7 @@ export class Theme extends EventTarget {
       text: "100",
       motion: "system",
       style: "zenith",
+      arrangement: PLAIN_LAYOUT,
     };
     this.wall = null;
     this.current = null;
@@ -128,6 +130,14 @@ export class Theme extends EventTarget {
     root.dataset.zMode = theme.mode;
     root.style.colorScheme = theme.colorScheme ?? theme.mode;
     root.style.fontSize = `${Number(this.look.text) || 100}%`;
+    // The text size as a word CSS can read (an arrangement stacks its bar at 125% and up).
+    root.dataset.zText = String(Number(this.look.text) || 100);
+    // The arrangement (tokens/layouts.json) is independent of the look: geometry only.
+    const { layout, railAxis } = layoutAttributes(this.look.arrangement);
+    if (layout) root.dataset.zLayout = layout;
+    else delete root.dataset.zLayout;
+    if (railAxis) root.dataset.zRailAxis = railAxis;
+    else delete root.dataset.zRailAxis;
     if (this.look.motion === "off" || this.look.motion === "calm") {
       root.dataset.zMotion = this.look.motion;
     } else delete root.dataset.zMotion;

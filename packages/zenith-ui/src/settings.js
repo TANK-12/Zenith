@@ -3,6 +3,7 @@
 
 import registry from "./settings.json" with { type: "json" };
 import looksData from "../tokens/looks.json" with { type: "json" };
+import layoutsData from "../tokens/layouts.json" with { type: "json" };
 import { glyph } from "./icons.js";
 import { oklchToSrgb, toHex } from "./oklch.js";
 import { guardHue, HUE_BANDS } from "./tokens-core.js";
@@ -12,6 +13,10 @@ const OPTION_SOURCES = {
   looks: [looksData.plain, ...looksData.looks].map((look) => ({
     value: look.id,
     label: look.label,
+  })),
+  layouts: [layoutsData.plain, ...layoutsData.layouts].map((layout) => ({
+    value: layout.id,
+    label: layout.label,
   })),
 };
 

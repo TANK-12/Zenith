@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8">
+    <title>Zenith UI arrangement check</title>
+    <link rel="stylesheet" href="../dist/tokens.css">
+    <style>
+    body {
+      margin: 16px;
+      font: 14px/1.5 var(--z-font);
+      background: var(--z-bg);
+      color: var(--z-ink);
+    }
+    iframe {
+      display: block;
+      border: 0;
+    }
+    #log {
+      font: 13px/1.5 var(--z-font-mono);
+      white-space: pre-wrap;
+    }
+    </style>
+    <script type="module" src="layoutcheck.js"></script>
+  </head>
+  <body>
+    <h1>Zenith UI arrangement check</h1>
+    <p>Opens the showcase in every arrangement at three window sizes and measures it (DESIGN.md section 9).</p>
+    <p id="summary">layoutcheck: running</p>
+    <pre id="log"></pre>
+    <div id="stage"></div>
+  </body>
+</html>

@@ -197,6 +197,29 @@ critic reviewed the code (results below).
   also held task 1437's unfinished work, so it was checked apart).
   `crates/zenith-host/check-broadway.sh` printed "check-broadway: 4 runs fine".
 
+## Zenith's own arrangements (task 1437, 2026-11-25 night)
+Emerson on the looks: "Keep all the zenith look but I meant more layout and ui". The four looks
+stay as they are; three arrangements sit beside the plain grid, each working under every look:
+Oculus, Stratum and Meridian (`packages/zenith-ui/DESIGN.md` section 9; registry
+`packages/zenith-ui/tokens/layouts.json`, a stylesheet each in `packages/zenith-ui/src/layouts/`).
+Setting Look, Arrangement (`look.arrangement`); showcase `?layout=<id>`. Gemini Neon designed
+them (pair mode) and reviewed the code; Gemini Carbon reviewed the shots; Opus built and checked.
+- Verified: zenith-ui `node --test` 98 passed; `bin/zenith-dev check --tests` 0 problems; `packages/zenith-ui/showcase/selftest.html` 56 passed, 0 failed
+  (new: Arrangement moves the rail and header and Ctrl+Z undoes it);
+  `packages/zenith-ui/showcase/layoutcheck.html`
+  (new, headless sweep: every arrangement at 1536x864, 1280x720, 768x864, 900x700, 1024x768,
+  1199 and 1200 wide, 1920x1080, text 112/125/150, rail words, one pane) 52 passed, 0 failed;
+  it caught two planted faults.
+  `cargo test -q -p zenithd` 47 passed after adding `optionsFrom.layouts` to
+  `crates/zenithd/registry/settings-sources.json` and a fake layouts file to its test repo.
+  zenithd on a scratch home served the shell face in Meridian and Oculus under Hive (looked at).
+- Shots: `docs/shots/zenith-ui-layout-*.png` (generated; `packages/zenith-ui/showcase/shots.json`).
+- Reasoned only: WebKitGTK (wry) has no `corner-shape`, so chrome corners fall back to round
+  there, as for the looks.
+- Open: at 900px wide and text 150% the Ask icon covers the end of the address (Oculus and
+  the plain layout alike; header fit, not this work).
+- Waiting on Emerson: which arrangement he likes (asked on WhatsApp with the shots).
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed); the seed direction in
 `docs/CREED.md` (candidate); the business picks in `docs/STATUS.json` waiting_on.

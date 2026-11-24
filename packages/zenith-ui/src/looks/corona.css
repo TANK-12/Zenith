@@ -44,15 +44,15 @@
 
 :root[data-z-look="corona"] z-pane[focused] .z-strip-bar::before {
   background: linear-gradient(
-      90deg,
-      var(--z-accent) 0%,
-      var(--z-accent) 22%,
-      var(--corona-hot) 42%,
-      white 50%,
-      var(--corona-hot) 58%,
-      var(--z-accent) 78%,
-      var(--z-accent) 100%
-    )
+    90deg,
+    var(--z-accent) 0%,
+    var(--z-accent) 22%,
+    var(--corona-hot) 42%,
+    white 50%,
+    var(--corona-hot) 58%,
+    var(--z-accent) 78%,
+    var(--z-accent) 100%
+  )
     50% 0 / 200% 100%;
 }
 
@@ -75,9 +75,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-z-look="corona"]:not([data-z-motion])
-    z-pane[focused]
-    .z-strip-bar::before {
+  :root[data-z-look="corona"]:not([data-z-motion]) z-pane[focused] .z-strip-bar::before {
     animation: z-corona-drift 9s ease-in-out infinite alternate;
   }
+}
+
+/* The look's corner, for chrome an arrangement draws as a card (tokens/layouts.json). */
+:root[data-z-look="corona"] {
+  --z-corner-shape: scoop;
 }

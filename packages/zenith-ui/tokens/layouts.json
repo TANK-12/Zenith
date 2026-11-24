@@ -1,0 +1,88 @@
+{
+  "about": "Zenith's own arrangements (DESIGN.md section 9): where the rail, the header, the drawers and the panes sit, their shapes and how they move. A layout owns geometry and one-shot motion only; colour, corner shape, backdrop and light stay with the look (tokens/looks.json), so every layout works under every look. sizes are size tokens (tokens/size.json) the layout sets; plan is what the shell's push-or-overlay planner (src/logic/drawers.js planLayout) needs, in px: outer-left and outer-right (window edge to pane with no drawer pushing), inset-left and inset-right (window edge to a pushing drawer), pane-gap (between two panes), pane-extra (room a lone pane needs beside it, such as the spine it docks on) and rail-x (the width the rail takes from the left; leave it out to measure the rail). railAxis says whether the rail's places run down or across. css names the layout's one stylesheet, every rule scoped to :root[data-z-layout=\"id\"]. Adding a layout is one entry here plus that file.",
+  "default": "zenith",
+  "shared": [
+    {
+      "css": "src/layouts/across.css",
+      "about": "The rail laid across the top, for every layout whose railAxis is horizontal."
+    }
+  ],
+  "plain": {
+    "id": "zenith",
+    "label": "Zenith",
+    "alien": "The calm grid: a rail down the left, one header across the top, panes and drawers side by side."
+  },
+  "layouts": [
+    {
+      "id": "oculus",
+      "label": "Oculus",
+      "alien": "An orbital crown of places hangs at the top centre over a floating bridge; panes float in open sky between cropped wing drawers.",
+      "css": "src/layouts/oculus.css",
+      "railAxis": "horizontal",
+      "sizes": {
+        "gutter": {
+          "px": 12
+        }
+      },
+      "plan": {
+        "rail-x": 0,
+        "outer-left": 20,
+        "outer-right": 20,
+        "inset-left": 20,
+        "inset-right": 20,
+        "pane-gap": 16,
+        "pane-extra": 0
+      }
+    },
+    {
+      "id": "stratum",
+      "label": "Stratum",
+      "alien": "A detached monolith rail and a skylight trough over pane slabs stepped in depth: the focused slab rises on a plinth, drawers slide from under it or rise in front.",
+      "css": "src/layouts/stratum.css",
+      "railAxis": "vertical",
+      "sizes": {
+        "drawer-right": {
+          "rem": 16
+        }
+      },
+      "plan": {
+        "outer-left": 8,
+        "outer-right": 8,
+        "inset-left": 8,
+        "inset-right": 8,
+        "pane-gap": 12,
+        "pane-extra": 14
+      }
+    },
+    {
+      "id": "meridian",
+      "label": "Meridian",
+      "alien": "Rail and header fuse into one cranial bar; blade panes clamp onto a calibrated spine, and the drawers are shutters hinged on the window's edges.",
+      "css": "src/layouts/meridian.css",
+      "railAxis": "horizontal",
+      "sizes": {
+        "gutter": {
+          "px": 12
+        },
+        "drawer-left": {
+          "rem": 14
+        },
+        "drawer-right": {
+          "rem": 16.5
+        },
+        "strip": {
+          "rem": 2.5
+        }
+      },
+      "plan": {
+        "rail-x": 0,
+        "outer-left": 12,
+        "outer-right": 12,
+        "inset-left": 0,
+        "inset-right": 0,
+        "pane-gap": 32,
+        "pane-extra": 12
+      }
+    }
+  ]
+}

@@ -33,7 +33,9 @@ function ensure() {
 
 function place(el) {
   const box = el.getBoundingClientRect();
-  const side = el.dataset.tipSide ?? "below";
+  // An arrangement may turn a region (the rail laid across the top) with --z-tip-side.
+  const turned = getComputedStyle(el).getPropertyValue("--z-tip-side").trim();
+  const side = turned || (el.dataset.tipSide ?? "below");
   const t = ensure();
   const w = t.offsetWidth;
   const h = t.offsetHeight;

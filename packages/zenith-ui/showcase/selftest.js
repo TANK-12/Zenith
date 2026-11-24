@@ -1380,6 +1380,60 @@ await check(
   },
 );
 
+await check(
+  "an arrangement moves the rail and the header, keeps the look, and undoes in one move",
+  async () => {
+    const root = d.documentElement;
+    const field = d.querySelector(
+      '#z-drawer-right [data-setting="look.arrangement"]',
+    );
+    expect(
+      field?.querySelectorAll(".z-seg-item").length === 4,
+      "the Arrangement control does not list Zenith and the three layouts",
+    );
+    const look = root.dataset.zLook;
+    settings.commit("look.arrangement", "meridian");
+    await wait(120);
+    expect(
+      root.dataset.zLayout === "meridian",
+      `layout ${root.dataset.zLayout}`,
+    );
+    expect(
+      root.dataset.zRailAxis === "horizontal",
+      "the rail is not laid across",
+    );
+    expect(root.dataset.zLook === look, "the arrangement changed the look");
+    const rail = box(shell.rail);
+    const bar = box(header);
+    expect(
+      rail.top === 0 && near(bar.top, 0),
+      `rail ${rail.top}, header ${bar.top}`,
+    );
+    expect(
+      near(bar.left, rail.right, 1),
+      `header ${bar.left} after rail ${rail.right}`,
+    );
+    const pane = box(shell.pane("a"));
+    expect(
+      pane.top >= bar.bottom,
+      `pane ${pane.top} under the bar ${bar.bottom}`,
+    );
+    shell.pane("a").focus();
+    key({ key: "z", code: "KeyZ", ctrlKey: true });
+    await wait(120);
+    expect(
+      settings.get("look.arrangement") === "zenith",
+      "the arrangement is not undone",
+    );
+    expect(!("zLayout" in root.dataset), "the layout attribute stays");
+    expect(!("zRailAxis" in root.dataset), "the rail axis stays");
+    expect(
+      box(header).left === box(shell.rail).right,
+      "the header did not come back",
+    );
+  },
+);
+
 const passed = results.filter((r) => r.startsWith("ok")).length;
 const failed = results.length - passed;
 summary.textContent = `selftest: ${passed} passed, ${failed} failed`;

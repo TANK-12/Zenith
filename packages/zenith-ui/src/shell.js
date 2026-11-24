@@ -20,6 +20,7 @@ import {
   regionsAvailable,
 } from "./logic/focus.js";
 import { UndoStack } from "./logic/undo.js";
+import { PLAN_FIELDS } from "./logic/layout.js";
 import { settingEntry, valueLabel } from "./settings.js";
 import { closeMenu } from "./menu.js";
 import { hideTip, installTooltips } from "./tooltip.js";
@@ -128,6 +129,13 @@ export class ZShell extends HTMLElement {
     document.addEventListener("keydown", this.keyHandler);
     this.resizer = new ResizeObserver(() => this.layout());
     this.resizer.observe(this);
+    if (this.rail) this.resizer.observe(this.rail);
+    // A new arrangement or text size moves the rail and the header: plan again.
+    this.rooted = new MutationObserver(() => this.layout());
+    this.rooted.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-z-layout", "data-z-text"],
+    });
     installTooltips();
     this.layout();
     this.#applyFocus(false);
@@ -140,6 +148,7 @@ export class ZShell extends HTMLElement {
     if (this.isConnected) return;
     document.removeEventListener("keydown", this.keyHandler);
     this.resizer?.disconnect();
+    this.rooted?.disconnect();
   }
 
   get rail() {
@@ -184,13 +193,24 @@ export class ZShell extends HTMLElement {
       drawerLeft: get("--z-drawer-left", "13.75rem"),
       drawerRight: get("--z-drawer-right", "16.25rem"),
       slide: get("--z-dur-med", "180"),
+      // An arrangement other than the plain one (tokens/layouts.json) sets its own plan.
+      ...Object.fromEntries(
+        Object.entries(PLAN_FIELDS).flatMap(([name, field]) => {
+          const value = css.getPropertyValue(`--z-lo-${name}`).trim();
+          return value ? [[field, cssNumber(value, root)]] : [];
+        }),
+      ),
     };
   }
 
   /** Measure, plan and apply: which panes show, and how each open drawer sits. */
   layout({ animate = false } = {}) {
     const sizes = this.#sizes();
-    const railWidth = this.rail?.offsetWidth ?? 0;
+    // The rail's own width, for an arrangement that sets the header beside it.
+    this.style.setProperty("--z-rail-span", `${this.rail?.offsetWidth ?? 0}px`);
+    const railWidth = sizes.railX ??
+      ((this.rail?.offsetLeft ?? 0) + (this.rail?.offsetWidth ?? 0));
+    this.railX = railWidth;
     const panes = this.panes;
     const plan = planLayout({
       width: this.clientWidth - railWidth,
@@ -269,9 +289,22 @@ export class ZShell extends HTMLElement {
       right > (this.pushRight ?? 0);
     this.pushLeft = left;
     this.pushRight = right;
+    // Where the panes start and end, from the window's edges (the arrangements' CSS uses
+    // these; the plain layout keeps its own calc on --z-push-*).
+    const paneLeft = this.railX +
+      (left
+        ? (sizes.insetLeft ?? sizes.gutter) + left
+        : sizes.outerLeft ?? sizes.gutter);
+    const paneRight = right
+      ? (sizes.insetRight ?? sizes.gutter) + right
+      : sizes.outerRight ?? sizes.gutter;
+    this.dataset.push = [left ? "left" : "", right ? "right" : ""]
+      .filter(Boolean).join(" ") || "none";
     const apply = () => {
       this.style.setProperty("--z-push-left", `${left}px`);
       this.style.setProperty("--z-push-right", `${right}px`);
+      this.style.setProperty("--z-pane-left", `${paneLeft}px`);
+      this.style.setProperty("--z-pane-right", `${paneRight}px`);
       for (const p of this.panes) p.fit?.();
     };
     clearTimeout(this.pushTimer);

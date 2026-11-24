@@ -38,7 +38,12 @@ export class ZRail extends HTMLElement {
     this.append(this.nav);
     this.nav.addEventListener("click", (e) => this.#click(e));
     this.refreshRoving = roving(this.nav, ".z-rail-item", {
-      orientation: "vertical",
+      // Up and down, or left and right when an arrangement lays the rail across the top
+      // (tokens/layouts.json writes data-z-rail-axis).
+      orientation: () =>
+        document.documentElement.dataset.zRailAxis === "horizontal"
+          ? "horizontal"
+          : "vertical",
       prefer: '[aria-current="page"]',
     });
     this.#sync();

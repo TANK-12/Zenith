@@ -21,6 +21,7 @@ import {
   SOURCES,
   staticVariables,
 } from "../src/tokens-core.js";
+import { LAYOUTS, layoutVariables, SHARED } from "../src/logic/layout.js";
 
 const PACKAGE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -57,9 +58,11 @@ export function buildFiles() {
     `color-scheme: ${theme.colorScheme};\n${cssVariables(theme)}`;
   // Each look's stylesheet comes in right after the header comment (an @import must lead
   // the rules); its rules are scoped to :root[data-z-look] and outrank the plain ones in zenith-ui.css.
-  const imports = LOOKS.map((look) => `@import url("../${look.css}");`).join(
-    "\n",
-  );
+  // Layout stylesheets (tokens/layouts.json) follow the looks, so on a tie in specificity
+  // a layout's geometry wins over a look's (a look owns colour, a layout owns placement).
+  const imports = [...LOOKS, ...SHARED, ...LAYOUTS].map((entry) =>
+    `@import url("../${entry.css}");`
+  ).join("\n");
   const lookBlocks = LOOKS.filter((look) => look.sizes).map((look) =>
     block(`:root[data-z-look="${look.id}"]`, lookSizeVariables(look))
   );
@@ -83,6 +86,9 @@ export function buildFiles() {
     }\n}`,
     block(':root[data-z-motion="off"]', reducedMotionVariables()),
     ...lookBlocks,
+    ...LAYOUTS.map((layout) =>
+      block(`:root[data-z-layout="${layout.id}"]`, layoutVariables(layout))
+    ),
   ].join("\n\n") + "\n";
   const json = JSON.stringify(
     {

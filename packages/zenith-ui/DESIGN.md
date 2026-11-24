@@ -528,3 +528,66 @@ How a look works (verified by `tests/looks.test.mjs` and the self-test):
   whose ring is empty (a small cost, not measured).
 - Shots: `showcase/shots.json` entries `look-<id>-1536x864` and `-closed`.
 
+
+## 9. Zenith's own arrangements (2026-11-25, task 1437)
+Emerson, after the four looks: "Keep all the zenith look but I meant more layout and ui". So
+the looks stay as they are and three arrangements sit beside the plain grid. Gemini Neon set
+the design (the pair log of task 1437); Opus built and checked it. Each is one entry in
+`tokens/layouts.json` plus one stylesheet in `src/layouts/`; the setting is Arrangement
+(`look.arrangement`, group Look), the showcase parameter `?layout=<id>`.
+
+| layout | rail | header | panes | drawers | motion |
+|---|---|---|---|---|---|
+| Oculus | a crown of places at the top centre (`src/layouts/across.css`) | a floating bridge capsule under it | float in open sky; a lone pane is a 1080px aperture; a reticle between two | wings cropped 24px top and bottom, tied to the stage by a tick | wings unfold from the stage side (scaleX 0.94, 264ms) |
+| Stratum | a monolith standing free of the edges; the current place is a key pushed out 8px | a trough hanging from the top edge, open at the top | slabs: A high, B 28px lower; focus lifts a slab 6px onto a plinth | left slides out from under the slabs; right rises in front | slab lift 276ms; drawers rise or slide 264ms |
+| Meridian | fused with the header into one cranial bar, joined by a 2px seam | the rest of the bar | blades on a 32px spine (filament, 11px ticks every 24px, a 96px accent needle on the focused side) that hangs from an accent notch in the bar; spine-side corners square | counter-balanced shutters: the left hangs from the bar and stops 64px above the floor, the right rises from the floor and stops 64px under the bar (32px on short windows); overlaying, full height | shutters swing on their hinge (rotateY 12deg, 276ms) |
+
+How an arrangement works (verified by `tests/layouts.test.mjs`, the self-test and
+`showcase/layoutcheck.html`):
+- Geometry only. A layout stylesheet has no colour of its own (tested: no hex, rgb, oklch or
+  named colours); its fills are the look's roles, so every arrangement works under every look.
+  Looks own the radius tokens, layouts the gutter, strip and drawer sizes (tested disjoint).
+- The registry's `plan` feeds the shell's push-or-overlay planner (`planLayout` in
+  `src/logic/drawers.js`): outer margins, drawer insets, the gap between panes and a lone
+  pane's spine room. The build writes them as `--z-lo-*` on `:root[data-z-layout]`; the shell
+  reads them back from `z-shell`, so a stylesheet's `@media` rule can change them (Oculus at
+  under 900px wide). With no plan the sums are the plain layout's, unchanged.
+- The shell writes `--z-pane-left`, `--z-pane-right`, `--z-rail-span` and `data-push`; the
+  theme writes `data-z-layout`, `data-z-rail-axis` (horizontal for Oculus and Meridian) and
+  `data-z-text`. Tooltips and menus open below a rail laid across (`--z-tip-side`); the rail's
+  arrow keys work on both axes.
+- Motion: transform and opacity only, durations from the motion tokens, so reduced motion and
+  Motion: off collapse them; calm drops every move (tested). No loops; text is never turned at
+  rest (a rotateY is only a closed shutter's pose).
+- Measured headless at 1536x864, 1280x720 and 768x864 under rotating looks
+  (`showcase/layoutcheck.html`): panes at least 480px, no sideways scroll, a pushing drawer
+  never covers a pane, every rail, header and strip control inside the window, upright and
+  on top, F6 in drawn order, the Machines menu below a top rail.
+- Meridian stacks its bar in two rows under 1200px wide (at 1024 one row left the header too
+  little room: the Ask field covered the address), with words in the rail or text at 125% and up.
+- Build differs from Neon's spec (said in its review turn): absolute positions with CSS
+  variables instead of a grid rewrite (same geometry; the drawer slide and overlay logic
+  stay); the shell's existing attributes instead of new ones; the stylesheets come in through
+  `dist/tokens.css` after the looks; Stratum's trough hangs from the top edge.
+- Chrome a layout draws as a card (the crown, the bridge, the monolith, the trough) takes the
+  look's corner through `--z-corner-shape`, which each look now sets (bevel, scoop,
+  squircle); the looks themselves are unchanged.
+- The rail ranks over the header (z-index 5 and 4) and both over a rising drawer, so
+  tooltips, menus and the Ask results stay on top (checked by elementFromPoint). A rail laid
+  across shows words only from 1280px wide (1600px at text 125% and up); its arrow keys
+  follow its axis (`src/roving.js` takes an orientation function), so the plain rail still
+  moves only up and down; its menus open below the whole rail.
+- zenithd resolves the setting's options from `crates/zenithd/registry/settings-sources.json`
+  (`optionsFrom.layouts`).
+- Shots: `showcase/shots.json` entries `layout-<id>-<look>-1536x864`, `-tint-`, `-closed`,
+  `-1280x720` and `-768x864`.
+- Reviews (pair mode, task 1437): Neon designed (turn 1) and reviewed the code twice (its
+  bridge dropped the PNGs); Carbon looked at the shots twice; an Opus critic swept 4 x 5 sizes
+  x 3 text sizes x 4 setups. Final calls by Neon as lead: keep all three; Meridian's drawers
+  became counter-balanced shutters; show Stratum first (Carbon would show Oculus first).
+  Scores, Neon round 3: Stratum 8.5, Oculus 8.0, Meridian 8.0 with the shutters; Carbon round
+  2: Oculus 9/8/7, Meridian 8/9/8, Stratum 5/7/9 (alien, clean, looks). Not a scored panel.
+- Open: at 900px wide with text 150% the Ask icon covers the end of the address in Oculus
+  and in the plain layout alike (header fit, `src/logic/header-fit.js`; not from this work).
+  Left on purpose: Stratum's current place sticks out of its rail (the key), and a Meridian
+  shutter lies 1px under the bar so the two edges are one line.

@@ -33,6 +33,7 @@ import {
 } from "../src/settings.js";
 import { parseParams, settingsFromParams } from "../showcase/params.js";
 import { buildFiles } from "../build/tokens.mjs";
+import { mediaSpans, styleSelectors } from "./css-helpers.mjs";
 
 const PACKAGE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -267,38 +268,6 @@ test("dist CSS imports every look's stylesheet first and carries its sizes", () 
   const json = JSON.parse(buildFiles()["tokens.json"]);
   assert.deepEqual(Object.keys(json.looks), LOOKS.map((l) => l.id));
 });
-
-/** Selectors of a stylesheet's style rules (comments and at-rule preludes left out). */
-function styleSelectors(css) {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const out = [];
-  const re = /([^{}]+)\{/g;
-  let m;
-  while ((m = re.exec(text))) {
-    const prelude = m[1].trim();
-    if (prelude.startsWith("@") || /^(from|to|\d+%)$/.test(prelude)) continue;
-    out.push(prelude.replace(/\s+/g, " "));
-  }
-  return out;
-}
-
-/** [start, end] offsets of each block opened by `head`, found by matching braces. */
-function mediaSpans(text, head) {
-  const spans = [];
-  let at = text.indexOf(head);
-  while (at >= 0) {
-    const open = text.indexOf("{", at);
-    let depth = 0;
-    let i = open;
-    for (; i < text.length; i++) {
-      if (text[i] === "{") depth++;
-      else if (text[i] === "}" && --depth === 0) break;
-    }
-    spans.push([open, i]);
-    at = text.indexOf(head, i);
-  }
-  return spans;
-}
 
 test("mediaSpans finds the whole block, not just a head somewhere before", () => {
   const css = "@media (x) { a { b: c; } }\nd { animation: e; }";

@@ -28,7 +28,11 @@ export function setDrawer(state, side, open) {
 /**
  * Which panes show and how each open drawer sits. width: the space right of the rail;
  * panes: 1 or 2 asked for; left/right: open or not; sizes: {gutter, paneMin, drawerLeft,
- * drawerRight} in px. Drawers push while every pane keeps paneMin; otherwise the right
+ * drawerRight} in px, and for an arrangement other than the plain one (tokens/layouts.json)
+ * optionally outerLeft and outerRight (edge to pane with no drawer pushing), insetLeft and
+ * insetRight (edge to a pushing drawer), paneGap (between panes) and paneExtra (room a
+ * lone pane needs beside it, such as a spine); each defaults to the gutter (paneExtra to 0), which
+ * is the plain layout. Drawers push while every pane keeps paneMin; otherwise the right
  * drawer overlays first, then the left. If two panes cannot both keep paneMin, one pane
  * shows with an A/B switcher. twoFit says whether two panes fit at all (drawers closed),
  * so a "Show both panes" action can hide where it could never work.
@@ -37,13 +41,17 @@ export function planLayout(
   { width, panes = 1, left = false, right = false, sizes },
 ) {
   const { gutter, paneMin, drawerLeft, drawerRight } = sizes;
-  const free = (count, pushLeft, pushRight) => {
-    const blocks = count + (pushLeft ? 1 : 0) + (pushRight ? 1 : 0);
-    return (
-      width - gutter * (blocks + 1) - (pushLeft ? drawerLeft : 0) -
-      (pushRight ? drawerRight : 0)
-    );
-  };
+  const outerLeft = sizes.outerLeft ?? gutter;
+  const outerRight = sizes.outerRight ?? gutter;
+  const insetLeft = sizes.insetLeft ?? gutter;
+  const insetRight = sizes.insetRight ?? gutter;
+  const paneGap = sizes.paneGap ?? gutter;
+  const paneExtra = sizes.paneExtra ?? 0;
+  const free = (count, pushLeft, pushRight) =>
+    width -
+    (pushLeft ? insetLeft + drawerLeft + gutter : outerLeft) -
+    (pushRight ? insetRight + drawerRight + gutter : outerRight) -
+    paneGap * (count - 1) - (count === 1 ? paneExtra : 0);
   const fits = (count, l, r) => free(count, l, r) >= count * paneMin;
   const count = panes >= 2 && fits(2, false, false) ? 2 : 1;
   let leftMode = left ? "push" : "closed";

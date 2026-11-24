@@ -33,17 +33,21 @@ export function roving(
       el.setAttribute("tabindex", el === current ? "0" : "-1");
     }
   };
-  const keys = {
+  const KEYS = {
     horizontal: { ArrowLeft: -1, ArrowRight: 1 },
     vertical: { ArrowUp: -1, ArrowDown: 1 },
     both: { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 },
-  }[orientation];
+  };
+  // orientation may be a function, asked at each key (a rail an arrangement turns).
+  const keysNow = () =>
+    KEYS[typeof orientation === "function" ? orientation() : orientation];
   container.addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const list = items();
     const at = list.indexOf(event.target.closest(selector));
     if (at === -1) return;
     let next = null;
+    const keys = keysNow();
     if (event.key in keys) {
       next = (at + keys[event.key] + list.length) % list.length;
     } else if (event.key === "Home") next = 0;

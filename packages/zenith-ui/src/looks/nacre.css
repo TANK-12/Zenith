@@ -65,3 +65,8 @@
     transition: --z-sheen-turn 900ms var(--z-ease);
   }
 }
+
+/* The look's corner, for chrome an arrangement draws as a card (tokens/layouts.json). */
+:root[data-z-look="nacre"] {
+  --z-corner-shape: squircle;
+}

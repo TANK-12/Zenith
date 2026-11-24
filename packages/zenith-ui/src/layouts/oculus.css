@@ -1,0 +1,192 @@
+/* Oculus (tokens/layouts.json, DESIGN.md section 9; designed by Gemini Neon, built by
+   Opus): an orbital crown of places hangs at the top centre, a floating bridge carries the
+   header, and the panes float in open sky between cropped wing drawers. Geometry and
+   one-shot motion only; every colour is a look's role. */
+
+:root[data-z-layout="oculus"] z-shell {
+  /* Where the crown, the bridge and the stage (panes) sit, and how far the wings are
+     cropped. Heights follow the text size (rem), gaps stay in px. */
+  --z-lo-crown-top: 12px;
+  --z-lo-crown-h: 3rem;
+  --z-lo-crown-gap: 8px;
+  --z-lo-stage-gap: 16px;
+  --z-lo-bridge-top: calc(
+    var(--z-lo-crown-top) + var(--z-lo-crown-h) + var(--z-lo-crown-gap)
+  );
+  --z-lo-top: calc(
+    var(--z-lo-bridge-top) + var(--z-header) + var(--z-lo-stage-gap)
+  );
+  --z-lo-bottom: 16px;
+  --z-lo-wing: 16px;
+}
+
+/* Two faint orbits behind the crown, in the open sky (behind every block). */
+:root[data-z-layout="oculus"] z-shell::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+    circle at 50% -560px,
+    transparent 0 619px,
+    var(--z-border) 619.5px 620.5px,
+    transparent 621px
+  ),
+    radial-gradient(
+    circle at 50% -560px,
+    transparent 0 699px,
+    var(--z-border) 699.5px 700.5px,
+    transparent 701px
+  );
+}
+
+/* The crown: the rail as a pod at the top centre. */
+:root[data-z-layout="oculus"] z-rail {
+  top: var(--z-lo-crown-top);
+  left: 0;
+  right: 0;
+  width: fit-content;
+  height: var(--z-lo-crown-h);
+  max-width: calc(100% - 24px);
+  margin-inline: auto;
+  padding-inline: 10px;
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-l);
+  corner-shape: var(--z-corner-shape, round);
+  background: var(--z-glass);
+  box-shadow: var(--z-shadow-1);
+}
+
+/* The crown ranks over the bridge: its tooltips and menus open downward across it. */
+:root[data-z-layout="oculus"] z-rail {
+  z-index: 5;
+}
+
+:root[data-z-layout="oculus"] z-header {
+  z-index: 4;
+}
+
+/* The bridge: the header floats as one long capsule under the crown. */
+:root[data-z-layout="oculus"] z-header {
+  top: var(--z-lo-bridge-top);
+  left: var(--z-lo-outer-left);
+  right: var(--z-lo-outer-right);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-l);
+  corner-shape: var(--z-corner-shape, round);
+  background: var(--z-glass);
+  box-shadow: var(--z-shadow-1);
+}
+
+:root[data-z-layout="oculus"] .z-header-bar {
+  padding-inline: 12px 16px;
+}
+
+/* The stage: panes float in the sky; a lone pane is an aperture at the centre. */
+:root[data-z-layout="oculus"] .z-panes {
+  top: var(--z-lo-top);
+  bottom: var(--z-lo-bottom);
+  left: var(--z-pane-left);
+  right: var(--z-pane-right);
+  justify-content: center;
+  gap: var(--z-lo-pane-gap);
+}
+
+:root[data-z-layout="oculus"] z-shell[data-panes="1"][data-push="none"] z-pane {
+  max-width: 1080px;
+}
+
+/* Two panes: a short reticle hangs in the channel between them. */
+:root[data-z-layout="oculus"] z-shell[data-panes="2"] .z-panes {
+  background: linear-gradient(var(--z-border-strong), var(--z-border-strong))
+    50% 50% / 1px 48px no-repeat;
+}
+
+:root[data-z-layout="oculus"] z-pane[focused] {
+  box-shadow: var(--z-shadow-2);
+}
+
+/* Wings: the drawers, cropped top and bottom, tethered to the stage by a tick. */
+:root[data-z-layout="oculus"] z-drawer {
+  top: calc(var(--z-lo-top) + var(--z-lo-wing));
+  bottom: calc(var(--z-lo-bottom) + var(--z-lo-wing));
+  opacity: 0;
+  transition: transform var(--z-dur-med) var(--z-ease-exit), opacity
+    var(--z-dur-med) var(--z-ease-exit), visibility 0s linear var(--z-dur-med);
+}
+
+:root[data-z-layout="oculus"] z-drawer[data-mode="overlay"] {
+  /* An overlaying wing takes the stage's full height, level with the panes. */
+  top: var(--z-lo-top);
+  bottom: var(--z-lo-bottom);
+}
+
+:root[data-z-layout="oculus"] z-drawer[side="left"] {
+  left: var(--z-lo-inset-left);
+  transform: translateX(24px) scaleX(0.94);
+  transform-origin: right center;
+}
+
+:root[data-z-layout="oculus"] z-drawer[side="right"] {
+  right: var(--z-lo-inset-right);
+  transform: translateX(-24px) scaleX(0.94);
+  transform-origin: left center;
+}
+
+:root[data-z-layout="oculus"] z-drawer[data-state="open"] {
+  opacity: 1;
+  transform: none;
+  transition: transform calc(var(--z-dur-slow) * 1.1) cubic-bezier(0.16, 1, 0.3,
+    1),
+    opacity var(--z-dur-slow) var(--z-ease), visibility 0s;
+}
+
+:root[data-z-layout="oculus"] z-shell::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: var(--z-lo-top) 0 var(--z-lo-bottom);
+  pointer-events: none;
+  background:
+    var(--z-lo-tick-left, none) calc(var(--z-pane-left) - var(--z-gutter)) 50% /
+    var(--z-gutter) 1px no-repeat,
+    var(--z-lo-tick-right, none) calc(100% - var(--z-pane-right) +
+    var(--z-gutter))
+    50% / var(--z-gutter) 1px no-repeat;
+}
+
+:root[data-z-layout="oculus"] z-shell[data-push~="left"] {
+  --z-lo-tick-left: linear-gradient(var(--z-border-strong), var(--z-border-strong));
+}
+
+:root[data-z-layout="oculus"] z-shell[data-push~="right"] {
+  --z-lo-tick-right: linear-gradient(var(--z-border-strong), var(--z-border-strong));
+}
+
+/* Motion: calm keeps the fade and drops the unfold. */
+:root[data-z-layout="oculus"][data-z-motion="calm"] z-drawer[side] {
+  transform: none;
+}
+
+/* A short window: the sky gaps tighten so the stage keeps its height. */
+@media (max-height: 760px) {
+  :root[data-z-layout="oculus"] z-shell {
+    --z-lo-crown-top: 8px;
+    --z-lo-crown-h: 2.75rem;
+    --z-lo-stage-gap: 12px;
+    --z-lo-bottom: 12px;
+    --z-lo-wing: 12px;
+  }
+}
+
+/* A narrow window: the margins close in to 12px (the planner reads these too). */
+@media (max-width: 899px) {
+  :root[data-z-layout="oculus"] z-shell {
+    --z-lo-outer-left: 12px;
+    --z-lo-outer-right: 12px;
+    --z-lo-inset-left: 12px;
+    --z-lo-inset-right: 12px;
+  }
+}

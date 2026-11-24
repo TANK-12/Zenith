@@ -18,6 +18,14 @@
         "looks"
       ],
       "value": "id"
+    },
+    "layouts": {
+      "file": "packages/zenith-ui/tokens/layouts.json",
+      "items": [
+        "plain",
+        "layouts"
+      ],
+      "value": "id"
     }
   }
 }

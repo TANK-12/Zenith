@@ -11,6 +11,10 @@
 @import url("../src/looks/corona.css");
 @import url("../src/looks/hive.css");
 @import url("../src/looks/nacre.css");
+@import url("../src/layouts/across.css");
+@import url("../src/layouts/oculus.css");
+@import url("../src/layouts/stratum.css");
+@import url("../src/layouts/meridian.css");
 
 :root {
   --z-rail: 3rem;
@@ -193,4 +197,39 @@
   --z-radius-l: 30px;
   --z-radius-m: 16px;
   --z-radius-s: 14px;
+}
+
+:root[data-z-layout="oculus"] {
+  --z-gutter: 12px;
+  --z-lo-rail-x: 0px;
+  --z-lo-outer-left: 20px;
+  --z-lo-outer-right: 20px;
+  --z-lo-inset-left: 20px;
+  --z-lo-inset-right: 20px;
+  --z-lo-pane-gap: 16px;
+  --z-lo-pane-extra: 0px;
+}
+
+:root[data-z-layout="stratum"] {
+  --z-drawer-right: 16rem;
+  --z-lo-outer-left: 8px;
+  --z-lo-outer-right: 8px;
+  --z-lo-inset-left: 8px;
+  --z-lo-inset-right: 8px;
+  --z-lo-pane-gap: 12px;
+  --z-lo-pane-extra: 14px;
+}
+
+:root[data-z-layout="meridian"] {
+  --z-gutter: 12px;
+  --z-drawer-left: 14rem;
+  --z-drawer-right: 16.5rem;
+  --z-strip: 2.5rem;
+  --z-lo-rail-x: 0px;
+  --z-lo-outer-left: 12px;
+  --z-lo-outer-right: 12px;
+  --z-lo-inset-left: 0px;
+  --z-lo-inset-right: 0px;
+  --z-lo-pane-gap: 32px;
+  --z-lo-pane-extra: 12px;
 }

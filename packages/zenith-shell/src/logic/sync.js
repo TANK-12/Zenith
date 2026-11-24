@@ -51,6 +51,7 @@ export function lookFrom(get) {
     text: get("look.text"),
     motion: get("look.motion"),
     style: get("look.style"),
+    arrangement: get("look.arrangement"),
   };
 }
 

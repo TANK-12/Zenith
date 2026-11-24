@@ -59,6 +59,10 @@ impl Scratch {
             r#"{"plain":{"id":"zenith"},"looks":[{"id":"abyss"}]}"#,
         );
         w(
+            "packages/zenith-ui/tokens/layouts.json",
+            r#"{"plain":{"id":"zenith"},"layouts":[{"id":"oculus"}]}"#,
+        );
+        w(
             "packages/zenith-ui/src/places.json",
             r#"{"places":[{"id":"home","label":"Home","address":"zenith://home"},{"id":"market","label":"Market","address":"zenith://market","status":"planned"}]}"#,
         );

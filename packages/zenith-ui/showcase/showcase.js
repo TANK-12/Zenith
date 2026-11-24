@@ -1043,6 +1043,7 @@ function lookFromSettings() {
     text: settings.get("look.text"),
     motion: settings.get("look.motion"),
     style: settings.get("look.style"),
+    arrangement: settings.get("look.arrangement"),
   };
 }
 
@@ -1078,6 +1079,7 @@ buildStates();
 renderSettings($("#look-settings"), settings, {
   ids: [
     "look.style",
+    "look.arrangement",
     "look.mode",
     "look.tint",
     "look.hueSource",

@@ -1,0 +1,81 @@
+/* The rail laid across the top (DESIGN.md section 9): shared by every arrangement whose
+   registry entry says railAxis "horizontal" (tokens/layouts.json), which the theme writes
+   as data-z-rail-axis on the root. Geometry only: no colour of its own, so every look
+   keeps its fills, corners and current-place mark. */
+
+:root[data-z-rail-axis="horizontal"] z-rail {
+  /* Tooltips and menus open below the places, not to their right (src/tooltip.js and
+     src/menu.js read this). */
+  --z-tip-side: below;
+  inset: auto;
+  width: auto;
+}
+
+:root[data-z-rail-axis="horizontal"] .z-rail-nav {
+  height: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--z-space-1);
+  padding: 0 var(--z-space-3);
+}
+
+:root[data-z-rail-axis="horizontal"] .z-rail-mark {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0;
+}
+
+:root[data-z-rail-axis="horizontal"] .z-rail-list {
+  flex-direction: row;
+}
+
+:root[data-z-rail-axis="horizontal"] .z-rail-foot {
+  flex-direction: row;
+  margin: 0 0 0 6px;
+  padding-left: 7px;
+  border-left: 1px solid var(--z-border);
+}
+
+:root[data-z-rail-axis="horizontal"] .z-rail-item {
+  width: 2.5rem;
+}
+
+:root[data-z-rail-axis="horizontal"] z-shell[data-rail="words"] .z-rail-list .z-rail-item {
+  width: auto;
+  padding: 0 var(--z-space-3) 0 10px;
+}
+
+/* The current place: its 3px bar lies under the icon instead of beside it. */
+:root[data-z-rail-axis="horizontal"] .z-rail-item[aria-current="page"]::before {
+  inset: auto auto 2px 50%;
+  width: 22px;
+  height: var(--z-accent-bar);
+  border-radius: var(--z-accent-bar);
+  transform: translateX(-50%);
+}
+
+/* A rail across the top has room for words only in a wide window: under 1280px (under
+   1600px at text 125% and up) it shows icons only, and tooltips still name them. */
+@media (max-width: 1279px) {
+  :root[data-z-rail-axis="horizontal"] z-shell[data-rail="words"] .z-rail-list .z-rail-item {
+    width: 2.5rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+  :root[data-z-rail-axis="horizontal"] z-shell[data-rail="words"] .z-rail-word {
+    display: none;
+  }
+}
+
+@media (max-width: 1599px) {
+  :root[data-z-rail-axis="horizontal"]:is([data-z-text="125"], [data-z-text="150"]) z-shell[data-rail="words"] .z-rail-list .z-rail-item {
+    width: 2.5rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+  :root[data-z-rail-axis="horizontal"]:is([data-z-text="125"], [data-z-text="150"]) z-shell[data-rail="words"] .z-rail-word {
+    display: none;
+  }
+}

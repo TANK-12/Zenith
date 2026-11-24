@@ -10,8 +10,8 @@ framework, no build step for the shell. Brief: `DESIGN.md`.
   the bundled font `fonts/AdwaitaSans.ttf` with its licence `fonts/OFL.txt`.
 - The elements `<z-shell>`, `<z-rail>`, `<z-header>`, `<z-pane>` and
   `<z-drawer side="left|right">` (`<z-rail places="...">` lists only those), styled by `src/zenith-ui.css`.
-- `src/theme.js`: light, dark, auto, the wallpaper tint and Zenith's own looks
-  (`tokens/looks.json`, a stylesheet each in `src/looks/`; DESIGN.md section 8).
+- `src/theme.js`: light, dark, auto, the tint, looks (`tokens/looks.json`, `src/looks/`;
+  DESIGN.md 8) and arrangements (`tokens/layouts.json`, `src/layouts/`; DESIGN.md 9).
 - The registries `src/places.json`, `src/settings.json`, `src/keymap.json` and
   `src/reserved-keys.json` (his Hyprland binds); a face may serve its own settings (`useRegistry`).
 - The showcase `showcase/index.html` and its self-test.
@@ -39,14 +39,14 @@ framework, no build step for the shell. Brief: `DESIGN.md`.
 ## Tests & checks
 
 - `node --test` here: keymap clash gate, layout and Esc rules, focus model, tint
-  maths, the looks, registries, showcase parameters and this README.
+  maths, the looks, the arrangements, registries, showcase parameters, this README.
 - `node build/tokens.mjs --check`: `dist/tokens.css` is not stale.
 - Serve over http (ES modules and canvas sampling fail from file://):
   `python3 -m http.server 18731 -b 127.0.0.1 -d packages/zenith-ui`, then open
   /showcase/ with parameters such as `?mode=tint&panes=2&right=open&focus=b`
   (DESIGN.md section 5).
-- `showcase/selftest.html` on the same server ends with "selftest: N passed,
-  0 failed"; read it headless with `node build/shot.mjs URL --dom` (ours).
+- `showcase/selftest.html` and `showcase/layoutcheck.html` (the arrangements) end "N passed,
+  0 failed"; read headless: `node build/shot.mjs URL --dom --budget 60000` (ours).
 - `node build/shots.mjs --base URL` retakes the DESIGN.md section 6 shots listed
   in `showcase/shots.json` into `../../docs/shots/` (generated, not kept in git).
 

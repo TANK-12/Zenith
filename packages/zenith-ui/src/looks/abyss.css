@@ -20,7 +20,8 @@
 }
 
 :root[data-z-look="abyss"] .z-pane-body {
-  border-radius: 0 0 calc(var(--abyss-big) - 1px) calc(var(--abyss-small) - 1px);
+  border-radius: 0 0 calc(var(--abyss-big) - 1px) calc(var(--abyss-small) -
+    1px);
   corner-shape: squircle;
 }
 
@@ -84,4 +85,9 @@
   :root[data-z-look="abyss"]:not([data-z-motion]) z-pane[focused]::after {
     animation: z-abyss-breathe 5.6s ease-in-out infinite alternate;
   }
+}
+
+/* The look's corner, for chrome an arrangement draws as a card (tokens/layouts.json). */
+:root[data-z-look="abyss"] {
+  --z-corner-shape: squircle;
 }

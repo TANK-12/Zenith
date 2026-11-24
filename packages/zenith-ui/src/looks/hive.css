@@ -4,23 +4,7 @@
    Motion: when a pane takes focus its bar charges across from the left, once (a transform,
    240ms); calm, off or reduced motion shows it at once. */
 
-:root[data-z-look="hive"]
-  :is(
-    z-pane,
-    z-drawer,
-    .z-strip-bar,
-    .z-pane-body,
-    .z-btn,
-    .z-seg,
-    .z-seg-item,
-    .z-ask,
-    .z-rail-item,
-    .z-icon-btn,
-    .z-tab,
-    .z-row,
-    .z-chip,
-    .z-kbd
-  ) {
+:root[data-z-look="hive"] :is(z-pane, z-drawer, .z-strip-bar, .z-pane-body, .z-btn, .z-seg, .z-seg-item, .z-ask, .z-rail-item, .z-icon-btn, .z-tab, .z-row, .z-chip, .z-kbd) {
   corner-shape: bevel;
 }
 
@@ -54,9 +38,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-z-look="hive"]:not([data-z-motion])
-    z-pane[focused]
-    .z-strip-bar::before {
+  :root[data-z-look="hive"]:not([data-z-motion]) z-pane[focused] .z-strip-bar::before {
     animation: z-hive-charge var(--z-dur-slow) var(--z-ease) both;
   }
+}
+
+/* The look's corner, for chrome an arrangement draws as a card (tokens/layouts.json). */
+:root[data-z-look="hive"] {
+  --z-corner-shape: bevel;
 }

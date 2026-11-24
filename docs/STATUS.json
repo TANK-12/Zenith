@@ -95,6 +95,11 @@
           "evidence": "2026-11-24 23:10, task 1430: bin/zenith-dev check --tests printed 'check: 0 problems (21 fine, 0 skipped)' with zenith-ui 86 node tests passing (tests/looks.test.mjs proves every pair in pairs.json for each look, glass and wash over the computed backdrop range, surface-lit, the sheen, look stylesheet scoping and motion rules); showcase/selftest.html read headless printed 'selftest: 55 passed, 0 failed'. Shots docs/shots/zenith-ui-look-*-1536x864*.png. A short critic round (docs/reviews/2026-11-24-looks-round-1.md) is not a scored design-panel pass; which looks stay waits on Emerson."
         },
         {
+          "what": "zenith-ui arrangements of Zenith's own: Oculus, Stratum and Meridian (tokens/layouts.json, src/layouts/), setting look.arrangement",
+          "state": "verified",
+          "evidence": "2026-11-25, task 1437: bin/zenith-dev check --tests 'check: 0 problems (24 fine, 0 skipped)' with zenith-ui 98 and zenithd 51 tests passing; showcase/selftest.html 'selftest: 56 passed, 0 failed' (Arrangement moves rail and header, Ctrl+Z undoes it); showcase/layoutcheck.html 'layoutcheck: 52 passed, 0 failed' (every arrangement at 1536x864, 1280x720, 768x864, 900x700, 1024x768, 1199/1200 wide, 1920x1080, text 112/125/150, rail words, one pane: panes >= 480px, no sideways scroll, drawers never over panes, every control inside its bar and the window and on top, F6 order, rail arrows follow its axis, menus and Ask results on top, Meridian shutter gaps). zenithd on a scratch home served the shell face in Meridian and Oculus (looked at). Shots docs/shots/zenith-ui-layout-*.png. Reviews: Gemini Neon (design lead, code), Gemini Carbon (shots), an Opus critic. Which arrangement stays waits on Emerson."
+        },
+        {
           "what": "zenith-ui shell pieces: z-shell, z-rail, z-header, z-pane, z-drawer",
           "state": "verified",
           "evidence": "2026-11-24 21:00, final gate helper (task 1403): the same self-test run, 'selftest: 54 passed, 0 failed', drives the real elements; node --test covers the layout, Esc, focus and keymap rules (69 passed). The panel has not passed the screens (see the design panel item)."
@@ -326,6 +331,7 @@
     "Emerson: refunds",
     "Emerson: code signing",
     "Emerson: which of Zenith's own looks (Abyss, Corona, Hive, Nacre) to keep, drop or mix (asked on WhatsApp, task 1430)",
-    "Emerson: Gemini's three shell questions (which places stay in the rail, whether Touches allows music, what a stopped Forge app does when picked); see the end of packages/zenith-shell/DESIGN.md"
+    "Emerson: Gemini's three shell questions (which places stay in the rail, whether Touches allows music, what a stopped Forge app does when picked); see the end of packages/zenith-shell/DESIGN.md",
+    "Emerson: which of Zenith's arrangements (Oculus, Stratum, Meridian) to keep (asked on WhatsApp with shots, task 1437)"
   ]
 }

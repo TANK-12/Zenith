@@ -216,6 +216,150 @@
       "size": "1536,864",
       "query": "look=nacre",
       "shows": "the Nacre look: one pane, drawers closed"
+    },
+    {
+      "name": "layout-oculus-abyss-1536x864",
+      "size": "1536,864",
+      "query": "layout=oculus&look=abyss&panes=2&left=open&right=open&focus=b",
+      "shows": "the Oculus arrangement under Abyss: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-oculus-corona-1536x864",
+      "size": "1536,864",
+      "query": "layout=oculus&look=corona&panes=2&left=open&right=open&focus=b",
+      "shows": "the Oculus arrangement under Corona: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-oculus-hive-1536x864",
+      "size": "1536,864",
+      "query": "layout=oculus&look=hive&panes=2&left=open&right=open&focus=b",
+      "shows": "the Oculus arrangement under Hive: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-oculus-nacre-1536x864",
+      "size": "1536,864",
+      "query": "layout=oculus&look=nacre&panes=2&left=open&right=open&focus=b",
+      "shows": "the Oculus arrangement under Nacre: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-oculus-tint-1536x864",
+      "size": "1536,864",
+      "query": "layout=oculus&mode=tint&wall=day&panes=2&left=open&right=open&focus=b",
+      "shows": "Oculus under the plain look, tinted over the day wall"
+    },
+    {
+      "name": "layout-oculus-abyss-1536x864-closed",
+      "size": "1536,864",
+      "query": "layout=oculus&look=abyss",
+      "shows": "Oculus on day one: one pane, drawers closed"
+    },
+    {
+      "name": "layout-oculus-abyss-1280x720",
+      "size": "1280,720",
+      "query": "layout=oculus&look=abyss&panes=2&right=open",
+      "shows": "Oculus at 1280: the right drawer overlays two panes"
+    },
+    {
+      "name": "layout-oculus-nacre-768x864",
+      "size": "768,864",
+      "query": "layout=oculus&look=nacre&panes=2&left=open",
+      "shows": "Oculus at 768: one pane with the switcher, the left drawer"
+    },
+    {
+      "name": "layout-stratum-abyss-1536x864",
+      "size": "1536,864",
+      "query": "layout=stratum&look=abyss&panes=2&left=open&right=open&focus=b",
+      "shows": "the Stratum arrangement under Abyss: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-stratum-corona-1536x864",
+      "size": "1536,864",
+      "query": "layout=stratum&look=corona&panes=2&left=open&right=open&focus=b",
+      "shows": "the Stratum arrangement under Corona: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-stratum-hive-1536x864",
+      "size": "1536,864",
+      "query": "layout=stratum&look=hive&panes=2&left=open&right=open&focus=b",
+      "shows": "the Stratum arrangement under Hive: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-stratum-nacre-1536x864",
+      "size": "1536,864",
+      "query": "layout=stratum&look=nacre&panes=2&left=open&right=open&focus=b",
+      "shows": "the Stratum arrangement under Nacre: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-stratum-tint-1536x864",
+      "size": "1536,864",
+      "query": "layout=stratum&mode=tint&wall=day&panes=2&left=open&right=open&focus=b",
+      "shows": "Stratum under the plain look, tinted over the day wall"
+    },
+    {
+      "name": "layout-stratum-hive-1536x864-closed",
+      "size": "1536,864",
+      "query": "layout=stratum&look=hive",
+      "shows": "Stratum on day one: one pane, drawers closed"
+    },
+    {
+      "name": "layout-stratum-hive-1280x720",
+      "size": "1280,720",
+      "query": "layout=stratum&look=hive&panes=2&right=open",
+      "shows": "Stratum at 1280: the right drawer overlays two panes"
+    },
+    {
+      "name": "layout-stratum-abyss-768x864",
+      "size": "768,864",
+      "query": "layout=stratum&look=abyss&panes=2&left=open",
+      "shows": "Stratum at 768: one pane with the switcher, the left drawer"
+    },
+    {
+      "name": "layout-meridian-abyss-1536x864",
+      "size": "1536,864",
+      "query": "layout=meridian&look=abyss&panes=2&left=open&right=open&focus=b",
+      "shows": "the Meridian arrangement under Abyss: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-meridian-corona-1536x864",
+      "size": "1536,864",
+      "query": "layout=meridian&look=corona&panes=2&left=open&right=open&focus=b",
+      "shows": "the Meridian arrangement under Corona: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-meridian-hive-1536x864",
+      "size": "1536,864",
+      "query": "layout=meridian&look=hive&panes=2&left=open&right=open&focus=b",
+      "shows": "the Meridian arrangement under Hive: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-meridian-nacre-1536x864",
+      "size": "1536,864",
+      "query": "layout=meridian&look=nacre&panes=2&left=open&right=open&focus=b",
+      "shows": "the Meridian arrangement under Nacre: two panes, both drawers, pane B focused"
+    },
+    {
+      "name": "layout-meridian-tint-1536x864",
+      "size": "1536,864",
+      "query": "layout=meridian&mode=tint&wall=day&panes=2&left=open&right=open&focus=b",
+      "shows": "Meridian under the plain look, tinted over the day wall"
+    },
+    {
+      "name": "layout-meridian-corona-1536x864-closed",
+      "size": "1536,864",
+      "query": "layout=meridian&look=corona",
+      "shows": "Meridian on day one: one pane, drawers closed"
+    },
+    {
+      "name": "layout-meridian-corona-1280x720",
+      "size": "1280,720",
+      "query": "layout=meridian&look=corona&panes=2&right=open",
+      "shows": "Meridian at 1280: the right drawer overlays two panes"
+    },
+    {
+      "name": "layout-meridian-corona-768x864",
+      "size": "768,864",
+      "query": "layout=meridian&look=corona&panes=2&left=open",
+      "shows": "Meridian at 768: one pane with the switcher, the left drawer"
     }
   ]
 }

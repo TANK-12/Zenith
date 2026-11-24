@@ -13,6 +13,17 @@
       "display": "wrap"
     },
     {
+      "id": "look.arrangement",
+      "group": "Look",
+      "module": "shell",
+      "label": "Arrangement",
+      "type": "choice",
+      "default": "zenith",
+      "help": "How the rail, the header and the panes sit and move. Works with every style.",
+      "optionsFrom": "layouts",
+      "display": "wrap"
+    },
+    {
       "id": "look.mode",
       "group": "Look",
       "module": "shell",

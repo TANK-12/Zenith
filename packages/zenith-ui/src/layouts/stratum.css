@@ -1,0 +1,182 @@
+/* Stratum (tokens/layouts.json, DESIGN.md section 9; designed by Gemini Neon, built by
+   Opus): a detached monolith rail and a skylight trough hanging from the top edge, over
+   pane slabs stepped in depth. The focused slab rises onto a plinth; the left drawer slides
+   out from under the slabs and the right one rises in front of them. Geometry and one-shot
+   motion only; every colour is a look's role. */
+
+:root[data-z-layout="stratum"] z-shell {
+  /* The trough is the header plus a lip above it; the slabs start 12px under it. */
+  --z-lo-lip: 12px;
+  --z-lo-trough: calc(var(--z-header) + var(--z-lo-lip));
+  --z-lo-top: calc(var(--z-lo-trough) + 12px);
+  --z-lo-bottom: 16px;
+  --z-lo-step: 24px;
+  --z-lo-lift: 6px;
+}
+
+/* The rail and the header stay over the slabs and a rising drawer, so their tooltips,
+   menus and the Ask results are never under them. */
+:root[data-z-layout="stratum"] z-rail {
+  z-index: 5;
+}
+
+:root[data-z-layout="stratum"] z-header {
+  z-index: 4;
+}
+
+/* The monolith: the rail stands free of every edge. */
+:root[data-z-layout="stratum"] z-rail {
+  top: 12px;
+  bottom: var(--z-lo-bottom);
+  left: 8px;
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-l);
+  corner-shape: var(--z-corner-shape, round);
+  background: var(--z-glass);
+  box-shadow: var(--z-shadow-1);
+}
+
+:root[data-z-layout="stratum"] .z-rail-nav {
+  padding: 10px var(--z-space-1) 14px;
+}
+
+:root[data-z-layout="stratum"] .z-rail-mark {
+  height: 2.25rem;
+  margin-bottom: var(--z-space-2);
+}
+
+/* The current place is a key pushed out of the monolith. */
+:root[data-z-layout="stratum"] .z-rail-item[aria-current="page"] {
+  z-index: 1;
+  border: 1px solid var(--z-border);
+  background: var(--z-surface);
+  box-shadow: var(--z-shadow-1);
+  transform: translateX(8px);
+  transition: transform var(--z-dur-slow) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The skylight trough: the header hangs from the top edge, open at the top. */
+:root[data-z-layout="stratum"] z-header {
+  left: calc(16px + var(--z-rail-w));
+  right: 8px;
+  height: var(--z-lo-trough);
+  padding-top: var(--z-lo-lip);
+  border: 1px solid var(--z-border);
+  border-top: 0;
+  border-bottom-color: var(--z-border-strong);
+  border-radius: 0 0 var(--z-radius-l) var(--z-radius-l);
+  corner-shape: var(--z-corner-shape, round);
+  background: var(--z-glass);
+  box-shadow: inset 0 -2px 0 -1px var(--z-surface-2), var(--z-shadow-1);
+}
+
+/* The slabs. */
+:root[data-z-layout="stratum"] .z-panes {
+  top: var(--z-lo-top);
+  bottom: var(--z-lo-bottom);
+  left: var(--z-pane-left);
+  right: var(--z-pane-right);
+  gap: var(--z-lo-pane-gap);
+}
+
+:root[data-z-layout="stratum"] z-pane {
+  transform: translateY(var(--z-lo-lift));
+  transition: transform calc(var(--z-dur-slow) * 1.15) cubic-bezier(0.22, 1,
+    0.36, 1);
+}
+
+/* Focus raises a slab onto its plinth (a 6px step of surface-2 edged in border-strong). */
+:root[data-z-layout="stratum"] z-pane[focused] {
+  z-index: 1;
+  transform: translateY(calc(-1 * var(--z-lo-lift)));
+  box-shadow: 0 6px 0 -1px var(--z-surface-2), 0 7px 0 0 var(--z-border-strong),
+    var(--z-shadow-2);
+}
+
+:root[data-z-layout="stratum"] .z-strip {
+  border-bottom-color: var(--z-border-strong);
+}
+
+/* Two slabs step down from left to right: pane A sits high, pane B low. */
+:root[data-z-layout="stratum"] z-shell[data-panes="2"] z-pane[data-pane="a"] {
+  margin-bottom: var(--z-lo-step);
+}
+
+:root[data-z-layout="stratum"] z-shell[data-panes="2"] z-pane[data-pane="b"] {
+  margin-top: var(--z-lo-step);
+}
+
+/* One slab stands on a second plate of stone, offset down and right. */
+:root[data-z-layout="stratum"] z-shell[data-panes="1"] .z-panes {
+  padding: 0 14px 14px 0;
+}
+
+:root[data-z-layout="stratum"] z-shell[data-panes="1"] z-pane[focused] {
+  box-shadow: 0 6px 0 -1px var(--z-surface-2), 0 7px 0 0 var(--z-border-strong),
+    12px 14px 0 -2px var(--z-surface-2), 12px 14px 0 -1px
+    var(--z-border-strong),
+    var(--z-shadow-2);
+}
+
+/* Drawers: the left slides out from under the slabs; the right rises in front. */
+:root[data-z-layout="stratum"] z-drawer {
+  opacity: 0;
+  transition: transform var(--z-dur-med) var(--z-ease-exit), opacity
+    var(--z-dur-med) var(--z-ease-exit), visibility 0s linear var(--z-dur-med);
+}
+
+:root[data-z-layout="stratum"] z-drawer[side="left"] {
+  top: var(--z-lo-top);
+  bottom: var(--z-lo-bottom);
+  left: calc(16px + var(--z-rail-w));
+  transform: translate(28px, 8px);
+}
+
+/* Pushing, the left drawer sits lower, under the slabs' shadow; overlaying, it floats. */
+:root[data-z-layout="stratum"] z-drawer[side="left"][data-mode="push"] {
+  z-index: 0;
+  top: calc(var(--z-lo-top) + 20px);
+  bottom: calc(var(--z-lo-bottom) + 12px);
+  box-shadow: inset -6px 0 12px -8px var(--z-scrim), var(--z-shadow-1);
+}
+
+:root[data-z-layout="stratum"] z-drawer[side="right"] {
+  top: var(--z-lo-top);
+  bottom: calc(var(--z-lo-bottom) + 12px);
+  right: var(--z-lo-inset-right);
+  transform: translateY(28px);
+  box-shadow: 0 4px 0 -1px var(--z-surface-2), 0 5px 0 0 var(--z-border),
+    var(--z-shadow-2);
+}
+
+:root[data-z-layout="stratum"] z-drawer[side="right"][data-mode="overlay"] {
+  bottom: var(--z-lo-bottom);
+}
+
+:root[data-z-layout="stratum"] z-drawer[side="right"][data-mode="push"] {
+  z-index: 3;
+}
+
+:root[data-z-layout="stratum"] z-drawer[data-state="open"] {
+  opacity: 1;
+  transform: none;
+  transition: transform calc(var(--z-dur-slow) * 1.1) cubic-bezier(0.22, 1,
+    0.36, 1),
+    opacity var(--z-dur-slow) var(--z-ease), visibility 0s;
+}
+
+/* Motion: calm keeps the stagger and the plinth but nothing jumps or slides. */
+:root[data-z-layout="stratum"][data-z-motion="calm"] z-pane,
+:root[data-z-layout="stratum"][data-z-motion="calm"] z-pane[focused],
+:root[data-z-layout="stratum"][data-z-motion="calm"] z-drawer[side] {
+  transform: none;
+}
+
+@media (max-height: 760px) {
+  :root[data-z-layout="stratum"] z-shell {
+    --z-lo-lip: 6px;
+    --z-lo-top: calc(var(--z-lo-trough) + 10px);
+    --z-lo-bottom: 14px;
+    --z-lo-step: 14px;
+  }
+}

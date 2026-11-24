@@ -6,6 +6,7 @@
 //
 //   node build/shot.mjs URL OUT.png [--size W,H]
 //   node build/shot.mjs URL --dom          # prints the rendered DOM
+//   --budget MS                            # virtual time for the page (default 6000)
 //
 // A page that does not answer is a failure (exit 1), and OUT is only replaced once a new
 // picture exists, so a failed run never loses an older shot.
@@ -158,7 +159,9 @@ async function main(args) {
     return 1;
   }
   const out = dom ? null : resolve(second);
-  const { code, text } = shoot(url, out, { size });
+  const spend = args.indexOf("--budget");
+  const budget = spend === -1 ? 6000 : Number(args[spend + 1]);
+  const { code, text } = shoot(url, out, { size, budget });
   if (code !== 0) {
     console.error(text.trim() || `Chrome stopped with code ${code}.`);
     return 1;

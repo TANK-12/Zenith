@@ -1,0 +1,271 @@
+/* Meridian (tokens/layouts.json, DESIGN.md section 9; designed by Gemini Neon, built by
+   Opus): the rail and the header fuse into one cranial bar across the top; blade panes
+   clamp onto a calibrated spine; the drawers are shutters hinged on the window's edges.
+   Geometry and one-shot motion only; every colour is a look's role. */
+
+:root[data-z-layout="meridian"] z-shell {
+  --z-lo-bar: 3.25rem;
+  --z-lo-rail-row: var(--z-lo-bar);
+  --z-lo-header-top: 0px;
+  --z-lo-header-left: var(--z-rail-span);
+  --z-lo-work-top: var(--z-lo-bar);
+  --z-lo-blade: 0px;
+}
+
+/* The bar stacks in two rows when one would crowd: a window under 1200px, words in the
+   rail, or text at 125% and up. */
+:root[data-z-layout="meridian"]:is([data-z-text="125"], [data-z-text="150"]) z-shell,
+:root[data-z-layout="meridian"] z-shell[data-rail="words"] {
+  --z-lo-rail-row: var(--z-header);
+  --z-lo-header-top: var(--z-header);
+  --z-lo-header-left: 0px;
+  --z-lo-work-top: calc(2 * var(--z-header));
+}
+
+@media (max-width: 1199px) {
+  :root[data-z-layout="meridian"] z-shell {
+    --z-lo-rail-row: var(--z-header);
+    --z-lo-header-top: var(--z-header);
+    --z-lo-header-left: 0px;
+    --z-lo-work-top: calc(2 * var(--z-header));
+  }
+}
+
+/* The cranial bar: rail and header as one band of glass, joined by a machined seam. The
+   rail ranks over the header (its tooltips and menus open downward across it). */
+:root[data-z-layout="meridian"] z-rail {
+  z-index: 5;
+}
+
+:root[data-z-layout="meridian"] z-header {
+  z-index: 4;
+}
+
+:root[data-z-layout="meridian"] z-rail {
+  top: 0;
+  left: 0;
+  height: var(--z-lo-rail-row);
+  border-right: 2px solid var(--z-border-strong);
+  border-bottom: 1px solid var(--z-border);
+  background: var(--z-glass);
+}
+
+:root[data-z-layout="meridian"] z-header {
+  top: var(--z-lo-header-top);
+  left: var(--z-lo-header-left);
+  right: 0;
+  height: var(--z-lo-bar);
+  border-bottom: 1px solid var(--z-border);
+  background: var(--z-glass);
+}
+
+:root[data-z-layout="meridian"]:is([data-z-text="125"], [data-z-text="150"]) z-header,
+:root[data-z-layout="meridian"] z-shell[data-rail="words"] z-header {
+  height: var(--z-header);
+}
+
+:root[data-z-layout="meridian"]:is([data-z-text="125"], [data-z-text="150"]) z-rail,
+:root[data-z-layout="meridian"] z-shell[data-rail="words"] z-rail {
+  right: 0;
+  border-right: 0;
+}
+
+@media (max-width: 1199px) {
+  :root[data-z-layout="meridian"] z-header {
+    height: var(--z-header);
+  }
+
+  :root[data-z-layout="meridian"] z-rail {
+    right: 0;
+    border-right: 0;
+  }
+}
+
+:root[data-z-layout="meridian"]:is([data-z-text="125"], [data-z-text="150"]) .z-rail-foot,
+:root[data-z-layout="meridian"] z-shell[data-rail="words"] .z-rail-foot {
+  margin-left: auto;
+}
+
+@media (max-width: 1199px) {
+  :root[data-z-layout="meridian"] .z-rail-foot {
+    margin-left: auto;
+  }
+}
+
+:root[data-z-layout="meridian"] .z-header-bar {
+  padding-inline: 16px;
+}
+
+/* The workspace: the panes clamp onto the spine. */
+:root[data-z-layout="meridian"] .z-panes {
+  top: calc(var(--z-lo-work-top) + 12px);
+  bottom: 12px;
+  left: var(--z-pane-left);
+  right: var(--z-pane-right);
+  gap: var(--z-lo-pane-gap);
+  --z-lo-needle: calc(50% - 9px);
+  background:
+    linear-gradient(var(--z-accent), var(--z-accent)) var(--z-lo-needle) 50% /
+    3px 96px
+    no-repeat,
+    linear-gradient(var(--z-border-strong), var(--z-border-strong)) 50% 0 / 1px
+    100%
+    no-repeat,
+    repeating-linear-gradient(to bottom, var(--z-border-strong) 0 1px,
+    transparent 1px 24px)
+    50% 12px / 11px 100% no-repeat;
+}
+
+:root[data-z-layout="meridian"] .z-panes:has(> z-pane[data-pane="b"][focused]) {
+  --z-lo-needle: calc(50% + 9px);
+}
+
+/* The meridian itself: the spine hangs from the bar, which carries an accent notch where
+   it leaves. */
+:root[data-z-layout="meridian"] z-shell::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: var(--z-lo-work-top);
+  left: calc(
+    var(--z-pane-left) + (100% - var(--z-pane-left) - var(--z-pane-right)) / 2 -
+    16px
+  );
+  width: 32px;
+  height: 12px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--z-accent), var(--z-accent)) 50% 0 / 32px 3px
+    no-repeat,
+    linear-gradient(var(--z-border-strong), var(--z-border-strong)) 50% 0 / 1px
+    100%
+    no-repeat;
+}
+
+:root[data-z-layout="meridian"] z-shell[data-panes="1"]::before {
+  left: calc(var(--z-pane-left) - 9.5px);
+}
+
+:root[data-z-layout="meridian"] z-shell[data-panes="1"][data-push~="left"]::before {
+  display: none;
+}
+
+/* One pane: the spine docks on its left and the sky stays open on the right. */
+:root[data-z-layout="meridian"] z-shell[data-panes="1"] .z-panes {
+  padding-left: 12px;
+  --z-lo-needle: 8px;
+  background-position: 8px 50%, 6px 0, 0 12px;
+  background-size: 3px 96px, 1px 100%, 6px 100%;
+}
+
+/* Beside a left shutter a lone pane needs no spine: the shutter is its edge, and the pane
+   keeps the look's corners all round. */
+:root[data-z-layout="meridian"] z-shell[data-panes="1"][data-push~="left"] z-pane,
+:root[data-z-layout="meridian"] z-shell[data-panes="1"][data-push~="left"] z-pane .z-strip-bar {
+  border-radius: var(--z-radius-l);
+}
+
+:root[data-z-layout="meridian"] z-shell[data-panes="1"][data-push~="left"] z-pane[focused] {
+  box-shadow: var(--z-shadow-2);
+}
+
+:root[data-z-layout="meridian"] z-shell[data-panes="1"][data-push~="left"] .z-panes {
+  padding-left: 0;
+  background: none;
+}
+
+:root[data-z-layout="meridian"] z-shell[data-panes="1"][data-push="none"] z-pane {
+  max-width: 1120px;
+}
+
+/* Blades: outer corners keep the look's radius, the spine side is nearly square. */
+:root[data-z-layout="meridian"] z-pane,
+:root[data-z-layout="meridian"] z-pane .z-strip-bar {
+  border-radius: var(--z-lo-blade) var(--z-radius-l) var(--z-radius-l)
+    var(--z-lo-blade);
+}
+
+:root[data-z-layout="meridian"] z-shell[data-panes="2"] z-pane[data-pane="a"],
+:root[data-z-layout="meridian"] z-shell[data-panes="2"] z-pane[data-pane="a"] .z-strip-bar {
+  border-radius: var(--z-radius-l) var(--z-lo-blade) var(--z-lo-blade)
+    var(--z-radius-l);
+}
+
+:root[data-z-layout="meridian"] .z-strip {
+  padding-inline-end: 12px;
+}
+
+/* Focus clamps the blade to the spine: a 3px accent seam on its spine side. */
+:root[data-z-layout="meridian"] z-pane[focused] {
+  box-shadow: inset 3px 0 0 0 var(--z-accent), var(--z-shadow-2);
+}
+
+:root[data-z-layout="meridian"] z-shell[data-panes="2"] z-pane[data-pane="a"][focused] {
+  box-shadow: inset -3px 0 0 0 var(--z-accent), var(--z-shadow-2);
+}
+
+/* Shutters: the drawers are pinned to the window's sides and bottom and swing open. */
+:root[data-z-layout="meridian"] z-drawer {
+  /* One pixel up, so the shutter's top edge and the bar's bottom edge are one line. */
+  top: calc(var(--z-lo-work-top) - 1px);
+  bottom: 0;
+  opacity: 0;
+  border-bottom: 0;
+  transition: transform var(--z-dur-med) var(--z-ease-exit), opacity
+    var(--z-dur-med) var(--z-ease-exit), visibility 0s linear var(--z-dur-med);
+}
+
+:root[data-z-layout="meridian"] z-drawer[side="left"] {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 var(--z-radius-l) 0 0;
+  transform: perspective(1200px) rotateY(-12deg) translateX(-20px);
+  transform-origin: left center;
+}
+
+:root[data-z-layout="meridian"] z-drawer[side="right"] {
+  right: 0;
+  border-right: 0;
+  border-radius: var(--z-radius-l) 0 0 0;
+  transform: perspective(1200px) rotateY(12deg) translateX(20px);
+  transform-origin: right center;
+}
+
+:root[data-z-layout="meridian"] z-drawer[data-state="open"] {
+  opacity: 1;
+  transform: none;
+  transition: transform calc(var(--z-dur-slow) * 1.15) cubic-bezier(0.18, 0.9,
+    0.28, 1),
+    opacity var(--z-dur-slow) var(--z-ease), visibility 0s;
+}
+
+/* Motion: calm fades the shutters without the hinge. */
+:root[data-z-layout="meridian"][data-z-motion="calm"] z-drawer[side] {
+  transform: none;
+}
+
+/* Counter-balanced shutters (Neon, round 3): pushing, the left one hangs from the bar and
+   stops short of the floor, the right one rises from the floor and stops short of the bar,
+   each cantilevered edge machined with the bar's 2px seam. Overlaying, both take the full
+   height. */
+:root[data-z-layout="meridian"] z-shell {
+  --z-lo-shutter-gap: 64px;
+}
+
+@media (max-height: 760px) {
+  :root[data-z-layout="meridian"] z-shell {
+    --z-lo-shutter-gap: 32px;
+  }
+}
+
+:root[data-z-layout="meridian"] z-drawer[side="left"][data-mode="push"] {
+  bottom: var(--z-lo-shutter-gap);
+  border-bottom: 2px solid var(--z-border-strong);
+  border-radius: 0 0 var(--z-radius-l) 0;
+}
+
+:root[data-z-layout="meridian"] z-drawer[side="right"][data-mode="push"] {
+  top: calc(var(--z-lo-work-top) + var(--z-lo-shutter-gap));
+  border-top: 2px solid var(--z-border-strong);
+  border-radius: var(--z-radius-l) 0 0 0;
+}

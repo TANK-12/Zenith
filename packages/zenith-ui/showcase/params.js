@@ -2,6 +2,7 @@
 // the defaults and the fallbacks without a browser.
 
 import looksData from "../tokens/looks.json" with { type: "json" };
+import layoutsData from "../tokens/layouts.json" with { type: "json" };
 
 export const WALLS = {
   night: "assets/daymoon-night.jpg",
@@ -23,6 +24,7 @@ const CHOICES = {
   quiet: ["undo"],
   view: ["shell", "hues"],
   look: [looksData.plain.id, ...looksData.looks.map((l) => l.id)],
+  layout: [layoutsData.plain.id, ...layoutsData.layouts.map((l) => l.id)],
 };
 
 export const DEFAULTS = {
@@ -39,6 +41,7 @@ export const DEFAULTS = {
   quiet: null,
   view: "shell",
   look: looksData.plain.id,
+  layout: layoutsData.plain.id,
 };
 
 /**
@@ -72,5 +75,6 @@ export function settingsFromParams(p) {
     "look.hue": p.hue ?? 250,
     "look.text": p.text,
     "look.style": p.look,
+    "look.arrangement": p.layout,
   };
 }
