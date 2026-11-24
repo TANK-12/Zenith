@@ -2,8 +2,19 @@
    --z-* tokens, so light, dark, tint and Zenith's own looks work unchanged. */
 
 .zs-page {
-  padding: var(--z-space-6) var(--z-space-6) var(--z-space-9);
+  padding: 0 0 var(--z-space-9);
   max-width: 64rem;
+}
+
+.zs-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 30rem));
+  column-gap: var(--z-space-7);
+  align-items: start;
+}
+
+.zs-columns > .zs-section:first-child {
+  grid-column: 1 / -1;
 }
 
 .zs-greeting {
@@ -79,6 +90,9 @@
   flex-direction: column;
   justify-content: center;
   min-height: 2.75rem;
+}
+
+.zs-row + .zs-row {
   border-top: 1px solid var(--z-border);
 }
 

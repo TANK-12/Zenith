@@ -106,6 +106,9 @@ pub fn read_request(stream: &mut impl Read) -> Result<Request, ReadError> {
     if headers.len() > 100 {
         return Err(ReadError::Bad(431, "too many headers"));
     }
+    if headers.iter().filter(|(k, _)| k == "host").count() > 1 {
+        return Err(ReadError::Bad(400, "host given twice"));
+    }
     if headers.iter().any(|(k, _)| k == "transfer-encoding") {
         return Err(ReadError::Bad(501, "chunked bodies are not accepted"));
     }
@@ -116,9 +119,10 @@ pub fn read_request(stream: &mut impl Read) -> Result<Request, ReadError> {
         .collect();
     let length = match lengths.as_slice() {
         [] => 0,
-        [one] => one
+        [one] if !one.is_empty() && one.bytes().all(|b| b.is_ascii_digit()) => one
             .parse::<usize>()
-            .map_err(|_| ReadError::Bad(400, "bad content-length"))?,
+            .map_err(|_| ReadError::Bad(413, "body too large"))?,
+        [_] => return Err(ReadError::Bad(400, "bad content-length")),
         _ => return Err(ReadError::Bad(400, "content-length given twice")),
     };
     if length > MAX_BODY {
@@ -408,7 +412,7 @@ mod tests {
 
     #[test]
     fn refuses_bad_requests() {
-        let cases: [(&[u8], u16); 8] = [
+        let cases: [(&[u8], u16); 10] = [
             (b"GET / HTTP/2\r\n\r\n", 505),
             (b"get / HTTP/1.1\r\n\r\n", 400),
             (b"GET http://x/ HTTP/1.1\r\n\r\n", 400),
@@ -422,6 +426,8 @@ mod tests {
                 400,
             ),
             (b"POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n", 413),
+            (b"POST / HTTP/1.1\r\nContent-Length: +1\r\n\r\nx", 400),
+            (b"GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n", 400),
             (b"GET /%zz HTTP/1.1\r\n\r\n", 400),
         ];
         for (text, status) in cases {

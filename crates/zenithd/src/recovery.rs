@@ -8,15 +8,18 @@ use crate::settings;
 use crate::util::{html, utc_minute};
 
 const STYLE: &str = "
-:root{color-scheme:light dark;--bg:#f6f7f9;--ink:#1d2330;--ink2:#4d5566;--line:#d5d9e0;--card:#fff;--accent:#2f5fb3}
-@media (prefers-color-scheme:dark){:root{--bg:#14171d;--ink:#e6e9ef;--ink2:#a7afbd;--line:#323844;--card:#1b1f27;--accent:#8fb0f0}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:860px;margin:0 auto;padding:32px 24px 64px}
-h1{font-size:28px;margin:0 0 8px}h2{font-size:20px;margin:32px 0 8px}
+:root{color-scheme:light dark;--bg:#f6f7f9;--ink:#1d2330;--ink2:#4d5566;--line:#c9ced6;--card:#fff;--btn:#f1f3f6;--edge:#7d8796;--accent:#2f5fb3}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--ink:#e6e9ef;--ink2:#a7afbd;--line:#3d4553;--card:#1b1f27;--btn:#262c36;--edge:#6b7688;--accent:#8fb0f0}}
+@font-face{font-family:'Adwaita Sans';src:url(/ui/zenith-ui/fonts/AdwaitaSans.ttf)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Adwaita Sans',system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:40px 24px 64px}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
+h1{font-size:28px;font-weight:600;margin:0 0 8px}h2{font-size:20px;font-weight:600;margin:32px 0 8px}
 p{margin:0 0 12px;color:var(--ink2)}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:12px 0}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
-th{color:var(--ink2);font-weight:600;border-top:0}.now{font-weight:600}
-form{display:inline}button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;margin:4px 8px 4px 0}
+th{color:var(--ink2);font-weight:600;border-top:0}.now td{font-weight:600}.now td:first-child{box-shadow:inset 3px 0 var(--accent)}
+td.t{font-variant-numeric:tabular-nums;white-space:nowrap}.s{text-align:right;white-space:nowrap;color:var(--ink2)}
+form{display:inline}button{font:inherit;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--edge);background:var(--btn);color:var(--ink);cursor:pointer;margin:8px 8px 0 0}
 button:hover{border-color:var(--accent)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .msg{border-left:4px solid var(--accent)}ul{margin:0;padding-left:20px}a{color:var(--accent)}
 ";
@@ -48,9 +51,10 @@ pub fn page(core: &Core, token: &str, message: Option<&str>) -> String {
     b.push_str("<title>Zenith recovery</title><style>");
     b.push_str(STYLE);
     b.push_str("</style></head><body><main>");
-    b.push_str("<h1>Zenith recovery</h1>");
-    b.push_str("<p>This page works even when the rest of Zenith does not. Nothing here deletes anything: rolling back keeps what it replaces, so you can roll forward again.</p>");
-    b.push_str("<p><a href=\"/\">Back to Zenith</a></p>");
+    b.push_str(
+        "<div class=\"top\"><h1>Zenith recovery</h1><a href=\"/\">Return to Zenith</a></div>",
+    );
+    b.push_str("<p>This page works without scripts, so you can always get back to a steady state. Nothing here deletes anything: rolling back keeps what it replaces, so you can roll forward again.</p>");
     if let Some(m) = message {
         b.push_str(&format!(
             "<div class=\"card msg\" role=\"status\"><p>{}</p></div>",
@@ -107,13 +111,28 @@ pub fn page(core: &Core, token: &str, message: Option<&str>) -> String {
             if recent.is_empty() {
                 b.push_str("<p>No settings have changed yet.</p>");
             } else {
-                b.push_str("<table><tr><th>When</th><th>What changed</th><th>State</th></tr>");
+                b.push_str(
+                    "<table><tr><th>When</th><th>What changed</th><th class=\"s\">State</th></tr>",
+                );
+                let mut seen_current = false;
                 for (c, undone) in recent {
+                    let state = if undone {
+                        "undone"
+                    } else if !seen_current {
+                        seen_current = true;
+                        "current"
+                    } else {
+                        "earlier"
+                    };
                     b.push_str(&format!(
-                        "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+                        "<tr{}><td class=\"t\">{}</td><td>{}</td><td class=\"s\">{state}</td></tr>",
+                        if state == "current" {
+                            " class=\"now\""
+                        } else {
+                            ""
+                        },
                         html(&utc_minute(c.at)),
                         html(&settings::describe(c, &core.registry)),
-                        if undone { "undone" } else { "in effect" }
                     ));
                 }
                 b.push_str("</table>");

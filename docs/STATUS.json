@@ -153,13 +153,13 @@
         },
         {
           "what": "Change this button that records a wish",
-          "state": "in progress",
-          "evidence": "zenithd records wishes (end-to-end test wishes_and_asks_are_recorded_and_found passes); the shell passes a store hook to zenith-ui's dialog. The click-to-save path in a browser is reasoned, not yet driven by a test."
+          "state": "verified",
+          "evidence": "zenithd test wishes_and_asks_are_recorded_and_found passes; the task 1394 critic drove Change this then Save wish in headless Chrome and the wish reached zenithd."
         },
         {
           "what": "Settings registry and recovery page",
           "state": "verified",
-          "evidence": "zenithd tests: settings change, undo and redo across restarts; a registry change becomes store version 2 and rolls back with its values; the recovery page has forms and no scripts and works when the store will not open. Shots of the Settings place and /recovery looked at (task 1394)."
+          "evidence": "zenithd tests (36 passed): undo and redo across restarts, undo back to the default, a registry change becomes store version 2 and rolls back with its values, the recovery page has forms and no scripts and works when the store will not open, form posts carry Chrome's Origin and Sec-Fetch-Site. The critic found Chrome refused the forms under Referrer-Policy no-referrer (Origin null); fixed to same-origin and checked with curl sending Chrome's headers, not yet re-clicked in Chrome. The shell still reads the registry from the repo, not from zenithd's version (named in HANDOFF)."
         },
         {
           "what": "Sound setting from off to full and a simple music player",
@@ -178,6 +178,11 @@
         },
         {
           "what": "Kill-and-corrupt sweep and light-hardware budgets",
+          "state": "planned",
+          "evidence": ""
+        },
+        {
+          "what": "Shell reads the settings registry from zenithd's current version, not the repo files",
           "state": "planned",
           "evidence": ""
         }

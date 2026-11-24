@@ -268,9 +268,13 @@ impl Core {
     /// Opens the store again and repairs it (recovery page).
     pub fn repair(&mut self) -> String {
         self.start_store();
-        match &self.store_error {
-            None => "Zenith checked and repaired the store.".into(),
-            Some(e) => format!("The store still will not open: {e}"),
+        match (&self.store_error, &self.settings) {
+            (Some(e), _) => format!("The store still will not open: {e}"),
+            (None, None) => {
+                "Zenith checked the store, but settings still cannot load; the notices say why."
+                    .into()
+            }
+            (None, Some(_)) => "Zenith checked and repaired the store.".into(),
         }
     }
 

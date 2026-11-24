@@ -6,8 +6,9 @@ zenith-core. Phase 1, slice 1 (task 1394).
 
 ## What it owns
 - The HTTP server: strict request reading (16 KiB head, 1 MiB body, no
-  chunked bodies), one thread per connection (64 at most), every response
-  closes the connection and carries a strict Content-Security-Policy.
+  chunked bodies, one 10 s deadline per request), one thread per connection
+  (64 at most), HEAD answered as GET, every response closes the connection
+  and carries a strict Content-Security-Policy and Referrer-Policy same-origin.
 - The guard on changes: the Host must be zenithd itself (stops DNS
   rebinding); every change needs this start's token (`X-Zenith-Token`, or a
   hidden form field on the recovery page) and, when the browser sends them,

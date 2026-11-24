@@ -66,6 +66,7 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Zenith design panel, result round 1](docs/reviews/2026-11-24-design-round-1.md)
 - [Zenith design panel, result round 2](docs/reviews/2026-11-24-design-round-2.md)
 - [Looks round 1: Zenith's own looks](docs/reviews/2026-11-24-looks-round-1.md)
+- [Shell face review by Gemini, round 1](docs/reviews/2026-11-24-shell-gemini-review-1.md)
 - [Window host bench: wry against Tauri 2](docs/reviews/2026-11-24-window-host-bench.md)
 
 ### Plans

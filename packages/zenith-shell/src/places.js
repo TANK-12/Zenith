@@ -49,14 +49,16 @@ export async function home(page, ctx) {
   const appsNote = el("p", "z-help zs-planned");
   appsNote.innerHTML = statusChip("planned", "Planned");
   appsNote.append(
-    " The bridge that opens Forge apps inside Zenith comes next in Phase 1.",
+    " Opening Forge apps inside Zenith is not built yet.",
   );
   apps.append(appsNote);
 
   const wishes = section("Recent wishes", "home-wishes");
   const list = el("ul", "zs-list");
   wishes.append(list);
-  page.replaceChildren(top, quick, apps, wishes);
+  const columns = el("div", "zs-columns");
+  columns.append(quick, apps, wishes);
+  page.replaceChildren(top, columns);
   try {
     const recent = wishesFor(await ctx.core.get("/api/wishes")).slice(0, 3);
     if (!recent.length) {
@@ -88,7 +90,7 @@ export function settings(page, ctx) {
   filter.type = "search";
   filter.placeholder = "Filter settings";
   filter.setAttribute("aria-label", "Filter settings");
-  const recovery = el("a", "zs-link", "Open recovery");
+  const recovery = el("a", "zs-link", "Open Recovery");
   recovery.href = "/recovery";
   bar.append(filter, recovery);
   const none = el("p", "z-help zs-none");
@@ -160,7 +162,7 @@ export function unreachable(page, message, retry) {
   const again = el("button", "z-btn z-btn-primary", "Try again");
   again.type = "button";
   again.addEventListener("click", retry);
-  const rec = el("a", "z-btn z-btn-quiet", "Open recovery");
+  const rec = el("a", "z-btn z-btn-quiet", "Open Recovery");
   rec.href = "/recovery";
   card.append(again, rec);
   page.replaceChildren(card);

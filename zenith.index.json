@@ -250,6 +250,10 @@
       "title": "Looks round 1: Zenith's own looks"
     },
     {
+      "path": "docs/reviews/2026-11-24-shell-gemini-review-1.md",
+      "title": "Shell face review by Gemini, round 1"
+    },
+    {
       "path": "docs/reviews/2026-11-24-window-host-bench.md",
       "title": "Window host bench: wry against Tauri 2"
     }

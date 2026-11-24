@@ -11,6 +11,7 @@ import { settingEntry, valueLabel } from "../../zenith-ui/src/settings.js";
 import placesData from "../../zenith-ui/src/places.json" with { type: "json" };
 import { Core } from "./api.js";
 import {
+  acceptable,
   addressOf,
   lookFrom,
   toHeaderResults,
@@ -40,7 +41,11 @@ const say = (text, opts) => header.say(text, opts);
 /** Put zenithd's values into the page's store without recording them as new changes. */
 function take(values) {
   for (const [id, v] of valuesToApply(settings.values, values)) {
-    settings.set(id, v);
+    try {
+      settings.set(id, v);
+    } catch {
+      say(`${id} has a value this screen does not offer yet; Zenith keeps it`);
+    }
   }
 }
 
@@ -215,14 +220,19 @@ function wire() {
 }
 
 async function start() {
+  let answer;
   try {
     await core.start();
-    const answer = await core.get("/api/settings");
-    settings = new Settings(withValues(answer.values));
+    answer = await core.get("/api/settings");
   } catch (err) {
     place.unreachable(page, err.message, start);
     return;
   }
+  const { values, refused } = acceptable(
+    withValues(answer.values),
+    (id, v) => new Settings({ [id]: v }),
+  );
+  settings = new Settings(values);
   wire();
   await applyLook();
   shell.setPanes(1);
@@ -231,6 +241,13 @@ async function start() {
     pane.go({ address: addressOf(first), place: first });
   }
   await show(first);
+  if (refused.length) {
+    say(
+      `Some saved settings are not offered by this screen yet (${
+        refused.join(", ")
+      }); Zenith keeps them`,
+    );
+  }
   document.documentElement.dataset.ready = "true";
 }
 

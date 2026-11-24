@@ -18,12 +18,12 @@ use crate::recovery;
 use crate::search;
 use crate::util::{random_token, same_secret};
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The most connections served at once; more get a 503 straight away.
 pub const MAX_CONNECTIONS: usize = 64;
@@ -98,7 +98,11 @@ impl Server {
             if shared.active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
                 shared.active.fetch_sub(1, Ordering::SeqCst);
                 let mut s = stream;
-                let _ = http::write_response(&mut s, Response::text(503, "zenithd is busy"), false);
+                let _ = http::write_response(
+                    &mut s,
+                    secure(Response::text(503, "zenithd is busy")),
+                    false,
+                );
                 continue;
             }
             let spawned = std::thread::Builder::new()
@@ -149,10 +153,33 @@ fn read_faces(core: &mut Core) -> (Vec<(String, PathBuf)>, String) {
     (faces, home)
 }
 
+/// Reads with one deadline for the whole request, so a peer sending a byte now
+/// and then cannot hold a connection open.
+struct Deadline<'a> {
+    stream: &'a TcpStream,
+    until: Instant,
+}
+
+impl Read for Deadline<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let left = self
+            .until
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "the request took too long"))?;
+        self.stream.set_read_timeout(Some(left))?;
+        let mut s = self.stream;
+        s.read(buf)
+    }
+}
+
 fn serve(shared: &Shared, mut stream: TcpStream) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
-    let (resp, head_only) = match http::read_request(&mut stream) {
+    let mut reader = Deadline {
+        stream: &stream,
+        until: Instant::now() + Duration::from_secs(10),
+    };
+    let (resp, head_only) = match http::read_request(&mut reader) {
         Ok(req) => {
             let head_only = req.method == "HEAD";
             (route(shared, &req), head_only)
@@ -168,7 +195,9 @@ fn serve(shared: &Shared, mut stream: TcpStream) {
 fn secure(resp: Response) -> Response {
     resp.with("Content-Security-Policy", CSP)
         .with("X-Content-Type-Options", "nosniff")
-        .with("Referrer-Policy", "no-referrer")
+        // same-origin, not no-referrer: under no-referrer Chrome sends Origin: null on
+        // form posts, and the recovery page's forms would be refused.
+        .with("Referrer-Policy", "same-origin")
         .with("Cross-Origin-Resource-Policy", "same-origin")
         .with("X-Frame-Options", "SAMEORIGIN")
 }
@@ -190,9 +219,14 @@ fn route(shared: &Shared, req: &Request) -> Response {
     if !host_ok {
         return Response::text(421, "this is zenithd; ask for it by 127.0.0.1 and its port");
     }
-    let m = req.method.as_str();
+    // HEAD is answered as GET; the writer leaves the body out.
+    let m = if req.method == "HEAD" {
+        "GET"
+    } else {
+        req.method.as_str()
+    };
     let p = req.path.as_str();
-    let get = m == "GET" || m == "HEAD";
+    let get = m == "GET";
     if get && p == "/" {
         return Response::new(302, "text/plain; charset=utf-8", "")
             .with("Location", &shared.home_path);
@@ -216,6 +250,14 @@ fn route(shared: &Shared, req: &Request) -> Response {
                             "open"
                         } else {
                             "not open"
+                        }),
+                    ),
+                    (
+                        "settings",
+                        Value::from(if core.settings.is_some() {
+                            "available"
+                        } else {
+                            "not available"
                         }),
                     ),
                     ("notices", core.notices_json()),

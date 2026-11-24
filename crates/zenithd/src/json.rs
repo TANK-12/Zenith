@@ -236,6 +236,7 @@ impl Parser<'_> {
     fn object(&mut self, depth: usize) -> Result<Value, ParseError> {
         self.pos += 1;
         let mut pairs: Vec<(String, Value)> = Vec::new();
+        let mut keys: std::collections::HashSet<String> = std::collections::HashSet::new();
         self.skip_ws();
         if self.bytes.get(self.pos) == Some(&b'}') {
             self.pos += 1;
@@ -254,7 +255,7 @@ impl Parser<'_> {
             self.pos += 1;
             self.skip_ws();
             let value = self.value(depth + 1)?;
-            if pairs.iter().any(|(k, _)| *k == key) {
+            if !keys.insert(key.clone()) {
                 return Err(self.error("the same key twice"));
             }
             pairs.push((key, value));

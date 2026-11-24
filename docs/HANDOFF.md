@@ -71,6 +71,22 @@ Forge apps).
   the shell; headless shots of Home and Settings (light, dark, 1536x864 and
   1920x1080) and /recovery looked at. Results of `bin/zenith-dev check --tests`
   are in the task's State.
+- Critic on the result (Opus, fresh): 2 high, 2 medium, 4 low. Fixed: the
+  recovery forms were refused in Chrome (Referrer-Policy no-referrer made
+  Origin null; now same-origin); the shell no longer fails to load when a saved
+  value is not in its registry (it names it and keeps it); repair says when
+  settings still cannot load and `zenithd recover` then exits 1; undo goes back
+  to following the default; a missing settings.json falls back to its spare;
+  one 10 s deadline per request; duplicate JSON keys checked with a set;
+  duplicate Host and non-digit Content-Length refused; HEAD works on GET routes.
+  Open: the shell reads the registry from the repo, not zenithd's version
+  (serve it from zenithd); a damaged pointer file is not repointed to the newest
+  intact version (zenith-core change).
+- Gemini reviewed the first screens: mean 5.57
+  (`docs/reviews/2026-11-24-shell-gemini-review-1.md`, outcomes per issue).
+  Open from it, all in zenith-ui's shared pieces: the rail shows unbuilt places,
+  the wrapped Style control, the gear and icon-only undo in the pane strip, the
+  bottom fade, card border tokens.
 - Run it: `ZENITH_HOME=/tmp/zh cargo run -q -p zenithd`, then open
   http://127.0.0.1:47860/ in a browser (never on Emerson's screen for checks).
 

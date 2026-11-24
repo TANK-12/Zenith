@@ -169,12 +169,13 @@ impl Client {
         )
     }
 
+    /// A form post with the headers Chrome sends from zenithd's own page.
     fn form(&self, path: &str, fields: &str) -> Reply {
         let body = format!("token={}&{fields}", self.token);
+        let host = self.host();
         self.raw(
             format!(
-                "POST {path} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{body}",
-                self.host(),
+                "POST {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{body}",
                 body.len()
             )
             .as_bytes(),
@@ -205,6 +206,13 @@ fn only_requests_for_zenithd_itself_are_answered() {
         .contains("Content-Security-Policy: default-src 'self'"));
     assert!(health.head.contains("frame-ancestors 'self'"));
     assert!(health.head.contains("X-Content-Type-Options: nosniff"));
+    assert!(
+        health.head.contains("Referrer-Policy: same-origin"),
+        "no-referrer makes Chrome send Origin: null on forms"
+    );
+    assert_eq!(health.json().str_of("settings"), Some("available"));
+    let head = c.raw(format!("HEAD /api/health HTTP/1.1\r\nHost: {}\r\n\r\n", c.host()).as_bytes());
+    assert_eq!((head.status, head.body.len()), (200, 0));
     assert!(!health
         .head
         .to_lowercase()

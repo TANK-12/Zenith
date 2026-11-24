@@ -308,6 +308,13 @@ impl Settings {
             next_seq: 1,
         };
         if !path.exists() {
+            if let Ok(state) = read_state(&prev) {
+                notices.push(
+                    "Your settings file was missing, so Zenith used the copy from just before the last change.".into(),
+                );
+                s.take(state);
+                let _ = s.save();
+            }
             return (s, notices);
         }
         match read_state(&path) {
@@ -392,8 +399,10 @@ impl Settings {
             if set.iter().any(|(k, _, _): &(String, Value, Value)| k == id) {
                 return Err(format!("{id} is given twice"));
             }
-            let before = self.current(reg, id);
-            if before != after {
+            if self.current(reg, id) != after {
+                // The log keeps what was saved before: null when nothing was, so
+                // undo goes back to following the default rather than fixing it.
+                let before = self.stored(id).cloned().unwrap_or(Value::Null);
                 set.push((id.clone(), before, after));
             }
         }
@@ -471,7 +480,15 @@ impl Settings {
             .collect()
     }
 
+    fn stored(&self, id: &str) -> Option<&Value> {
+        self.values.iter().find(|(k, _)| k == id).map(|(_, v)| v)
+    }
+
     fn put(&mut self, id: &str, v: Value) {
+        if v == Value::Null {
+            self.values.retain(|(k, _)| k != id);
+            return;
+        }
         if let Some(slot) = self.values.iter_mut().find(|(k, _)| k == id) {
             slot.1 = v;
         } else {
@@ -556,6 +573,7 @@ pub fn describe(change: &Change, reg: &Registry) -> String {
 
 fn show(v: &Value) -> String {
     match v {
+        Value::Null => "the default".into(),
         Value::Str(s) => s.clone(),
         Value::Bool(true) => "on".into(),
         Value::Bool(false) => "off".into(),
@@ -744,6 +762,41 @@ mod tests {
         assert!(notes.is_empty());
         assert_eq!(val(&again, &reg, "look.mode"), Value::from("light"));
         assert_eq!(again.undo_next().unwrap().seq, 3);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn undo_returns_to_following_the_default() {
+        let reg = registry();
+        let dir = temp();
+        let (mut s, _) = Settings::load(&dir);
+        s.apply(&reg, &[("look.hue".into(), Value::Num(10.0))])
+            .unwrap();
+        let undone = s.undo().unwrap().unwrap();
+        assert_eq!(describe(&undone, &reg), "look.hue: the default to 10");
+        assert!(
+            s.stored("look.hue").is_none(),
+            "undo leaves the default in charge"
+        );
+        assert_eq!(val(&s, &reg, "look.hue"), Value::Num(250.0));
+        s.redo().unwrap();
+        assert_eq!(s.stored("look.hue"), Some(&Value::Num(10.0)));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_missing_file_falls_back_to_the_spare() {
+        let reg = registry();
+        let dir = temp();
+        let (mut s, _) = Settings::load(&dir);
+        s.apply(&reg, &[("look.mode".into(), Value::from("dark"))])
+            .unwrap();
+        s.apply(&reg, &[("look.mode".into(), Value::from("light"))])
+            .unwrap();
+        fs::remove_file(dir.join("settings.json")).unwrap();
+        let (s2, notes) = Settings::load(&dir);
+        assert_eq!(val(&s2, &reg, "look.mode"), Value::from("dark"));
+        assert!(notes[0].contains("missing"), "{notes:?}");
         fs::remove_dir_all(&dir).unwrap();
     }
 

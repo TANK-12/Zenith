@@ -85,6 +85,25 @@ export function valuesToApply(local, remote) {
   return out;
 }
 
+/**
+ * Split values into those this screen's registry takes and those it refuses (`check`
+ * throws for those). zenithd may be on a different registry version than the files
+ * this screen loaded; refused values stay in zenithd and are named, never dropped.
+ */
+export function acceptable(values, check) {
+  const ok = {};
+  const refused = [];
+  for (const [id, v] of Object.entries(values ?? {})) {
+    try {
+      check(id, v);
+      ok[id] = v;
+    } catch {
+      refused.push(id);
+    }
+  }
+  return { values: ok, refused };
+}
+
 /** zenithd's values without the planned settings, which have none (null). */
 export function withValues(values) {
   return Object.fromEntries(

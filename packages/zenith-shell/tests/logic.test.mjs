@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Core } from "../src/api.js";
 import {
+  acceptable,
   greeting,
   lookFrom,
   matchesFilter,
@@ -134,4 +135,17 @@ test("planned settings with no value are left out", () => {
     "look.mode": "dark",
   });
   assert.deepEqual(withValues(undefined), {});
+});
+
+test("values this screen does not offer are named, not fatal", () => {
+  const check = (id, v) => {
+    if (v === "dim") throw new Error(`${id} has no option dim`);
+  };
+  assert.deepEqual(
+    acceptable({ "look.mode": "dim", "look.tint": true }, check),
+    {
+      values: { "look.tint": true },
+      refused: ["look.mode"],
+    },
+  );
 });

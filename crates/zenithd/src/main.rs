@@ -28,7 +28,14 @@ fn main() -> ExitCode {
     match words.as_slice() {
         [] | ["serve"] => serve(config),
         ["status"] => status(config),
-        ["recover"] => offline(config, |core| Ok(core.repair())),
+        ["recover"] => offline(config, |core| {
+            let said = core.repair();
+            if core.settings.is_some() {
+                Ok(said)
+            } else {
+                Err(said)
+            }
+        }),
         ["rollback", unit] => offline(config, |core| core.rollback(unit)),
         ["roll-forward", unit] => offline(config, |core| core.roll_forward(unit)),
         ["-h" | "--help" | "help"] => {
