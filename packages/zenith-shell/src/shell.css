@@ -1,25 +1,80 @@
 /* The shell face's own layout; every colour, size and radius comes from zenith-ui's
    --z-* tokens, so light, dark, tint and Zenith's own looks work unchanged. */
 
+:root {
+  --zs-page-max: 84rem;
+  --zs-col-min: 24rem;
+  --zs-col-max: var(--z-pane-min);
+  --zs-col-gap: var(--z-space-7);
+  --zs-section-gap: var(--z-space-7);
+}
+
+/* One page: its sections 32px apart by one gap (no margins of their own), so every place's
+   first block sits on the pane body's 24px inset. The page is the container the column
+   breakpoints read. */
 .zs-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zs-section-gap);
+  width: 100%;
+  max-width: var(--zs-page-max);
   padding: 0 0 var(--z-space-9);
-  max-width: 64rem;
+  container: zs-page / inline-size;
 }
 
-.zs-columns {
+.zs-page [hidden] {
+  display: none !important;
+}
+
+/* How wide a column region may grow: one 30rem column below 50rem of page (room for two
+   24rem columns and a gap), two 30rem columns below 76rem (room for three), then the page. */
+.zs-page > * {
+  --zs-grid-max: var(--zs-col-max);
+}
+
+@container zs-page (min-width: 50rem) {
+  .zs-page > * {
+    --zs-grid-max: calc(var(--zs-col-max) * 2 + var(--zs-col-gap));
+  }
+}
+
+@container zs-page (min-width: 76rem) {
+  .zs-page > * {
+    --zs-grid-max: none;
+  }
+}
+
+/* The one column grid of every multi-column region (Home, Apps, Music, Settings): tracks of
+   at least 24rem sharing the width, capped as above, so 3 x 26.67rem at 1536, 2 x 30rem at
+   1280 and one 30rem column at 768. auto-fill keeps empty tracks, so Music's Folders sits
+   on the same pixel as the second column of Tracks below it. (A 30rem max inside repeat()
+   would count tracks at 30rem: two, not three, on an 84rem page.) */
+.zs-columns,
+.zs-pair,
+.zs-groups,
+.zs-list.zs-grid-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 30rem));
-  column-gap: var(--z-space-7);
-  align-items: start;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, var(--zs-col-min)), 1fr)
+  );
+  column-gap: var(--zs-col-gap);
+  max-width: var(--zs-grid-max);
 }
 
-.zs-columns > .zs-section:first-child {
-  grid-column: 1 / -1;
+.zs-columns,
+.zs-pair,
+.zs-groups {
+  row-gap: var(--zs-section-gap);
+  align-items: start;
 }
 
 .zs-greeting {
   max-width: 68ch;
-  margin-bottom: var(--z-space-6);
+}
+
+.zs-greeting > .z-help {
+  margin: 0;
 }
 
 .zs-title {
@@ -30,31 +85,66 @@
 }
 
 .zs-section {
-  margin-top: var(--z-space-7);
+  margin: 0;
+  min-width: 0;
 }
 
 .zs-heading {
   margin: 0 0 var(--z-space-3);
-  font-size: var(--z-text-l);
+  font-size: var(--z-text-section);
+  line-height: var(--z-leading-heading);
   font-weight: var(--z-weight-strong);
   color: var(--z-ink);
 }
 
-.zs-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: var(--z-space-3);
+/* Home: Running apps, then a side stack of Quick places over Recent wishes, on the one
+   column grid. One column: all three stacked; two: apps beside the stack. Three: four or
+   more apps span columns 1 and 2 in two columns of rows with the stack in column 3; fewer,
+   the stack opens (display: contents) so apps, places and wishes take a column each. */
+.zs-home-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zs-section-gap);
+  min-width: 0;
 }
 
+@container zs-page (min-width: 76rem) {
+  #home-apps:has(.zs-list > :nth-child(4)) {
+    grid-column: span 2;
+  }
+
+  #home-apps:has(.zs-list > :nth-child(4)) .zs-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--zs-col-gap);
+    row-gap: var(--z-space-1);
+    max-width: none;
+  }
+
+  #home-apps:not(:has(.zs-list > :nth-child(4))) ~ .zs-home-side {
+    display: contents;
+  }
+}
+
+/* Quick places: always a compact two by two, at most one column wide. */
+.zs-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--z-space-3);
+  max-width: var(--zs-col-max);
+}
+
+/* A resting card is the plain surface; hover lifts it to surface-2. */
 .zs-card {
   display: flex;
   align-items: center;
   gap: var(--z-space-3);
-  min-height: 4rem;
-  padding: var(--z-space-3);
-  border: 1px solid transparent;
+  min-height: 3.25rem;
+  padding: var(--z-space-2) var(--z-space-3);
+  border: 1px solid var(--z-border);
   border-radius: var(--z-radius-m);
-  background: var(--z-surface-2);
+  corner-shape: var(--z-corner-shape, round);
+  background: var(--z-surface);
   color: var(--z-ink);
   font: inherit;
   font-size: var(--z-text-m);
@@ -69,6 +159,7 @@
 }
 
 .zs-card:hover {
+  background: var(--z-surface-2);
   border-color: var(--z-border-strong);
 }
 
@@ -132,7 +223,7 @@
 }
 
 .zs-track-filter {
-  margin-bottom: var(--z-space-3);
+  margin-bottom: var(--z-space-4);
 }
 
 /* The one link style (All N running, Change folders, Open Recovery): the accent, as
@@ -167,18 +258,27 @@
   margin-top: var(--z-space-2);
 }
 
+/* Settings fields: the grid's 20px gap alone sets them apart (zenith-ui's z-field + z-field
+   margin would double it). */
 .zs-fields {
   display: grid;
-  gap: var(--z-space-4);
+  gap: var(--z-space-5);
   max-width: 30rem;
+}
+
+.zs-fields > .z-field + .z-field,
+.zs-group > .z-field + .z-field,
+.zs-quick-fields > .z-field + .z-field {
+  margin-top: 0;
+}
+
+/* A section's help line sits 12px above its list (Asleep in Forge, Not running). */
+.zs-section > .z-help {
+  margin-bottom: var(--z-space-3);
 }
 
 .zs-filtered {
   display: none;
-}
-
-.zs-none {
-  margin-top: var(--z-space-5);
 }
 
 .zs-empty,
@@ -198,22 +298,42 @@
   background: var(--z-surface);
 }
 
-.zs-group {
-  padding: var(--z-space-3) var(--z-space-4);
+.zs-group,
+.zs-quick-fields {
   display: grid;
   gap: var(--z-space-3);
+}
+
+/* The drawer body already holds the 24px reading inset, so its groups add none; 20px
+   apart by the body's gap. */
+.zs-group {
+  padding: 0;
+}
+
+z-drawer[side="right"] .z-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-5);
+}
+
+.zs-group[hidden],
+.zs-quick-fields[hidden] {
+  display: none;
 }
 
 .zs-group-title {
   margin: 0;
   font-size: var(--z-text-s);
   font-weight: var(--z-weight-strong);
-  color: var(--z-ink-2);
+  color: var(--z-ink);
 }
 
+/* The section buttons' 12px padding reaches into the inset, so their words sit on the 24px
+   reading axis. */
 .zs-sections {
   display: grid;
-  padding: var(--z-space-2);
+  padding: 0;
+  margin-inline: calc(-1 * var(--z-space-3));
 }
 
 .zs-planned {
@@ -229,32 +349,77 @@
   grid-template-columns: 2rem 1fr auto;
   align-items: center;
   column-gap: var(--z-space-3);
-  padding-block: var(--z-space-1);
+  padding-block: var(--z-space-2);
 }
 
-/* App and track lists flow in columns of at least 26rem (two on a wide pane, one on a
-   narrow one), so rows carry no dividers: the tile and the spacing set them apart. */
+/* Open and Start: one quiet resting button, 56 x 28, ink-2 on the surface (4.8:1 or more
+   in every theme). */
+.zs-row-btn {
+  height: 28px;
+  min-width: 3.5rem;
+  margin: 0;
+  padding: 0 var(--z-space-3);
+  justify-content: center;
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-s);
+  corner-shape: var(--z-corner-shape, round);
+  background: var(--z-surface);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  font-weight: var(--z-weight-medium);
+}
+
+.zs-row-btn:is(:hover, .z-hover) {
+  background: var(--z-surface-2);
+  border-color: var(--z-border-strong);
+  color: var(--z-ink);
+}
+
+/* Metadata reads as words, so hyphens keep their natural width (Sign-in, 2132-sunset). */
+.zs-row .z-meta,
+.zs-track .z-meta {
+  font-variant-numeric: normal;
+}
+
+/* App and track lists flow in the page's columns, so rows carry no dividers: the tile and
+   the spacing set them apart. */
 .zs-row.zs-app-row + .zs-row.zs-app-row {
   border-top: 0;
 }
 
-#apps-all .zs-list,
-#apps-asleep .zs-list,
-#apps-running .zs-list,
-#music-tracks .zs-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr));
-  column-gap: var(--z-space-7);
+.zs-list.zs-grid-list {
   row-gap: var(--z-space-1);
-  max-width: 64rem;
 }
 
-/* Settings groups: two columns on a wide pane, one on a narrow one. */
-.zs-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 30rem));
-  column-gap: var(--z-space-7);
-  align-items: start;
+/* Settings: the groups in up to three stacks, one per column. With two columns the third
+   stack sits under the second (the first spans both rows, the spare height goes to row 2,
+   so nothing leaves a hole); filtered, the stacks with a match pack from the left. */
+.zs-settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zs-section-gap);
+  min-width: 0;
+}
+
+@container zs-page (min-width: 50rem) and (max-width: 75.999rem) {
+  .zs-groups:not(.is-filtered) {
+    grid-template-rows: auto 1fr;
+  }
+
+  .zs-groups:not(.is-filtered) > .zs-settings-col[data-col="1"] {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .zs-groups:not(.is-filtered) > .zs-settings-col[data-col="2"] {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .zs-groups:not(.is-filtered) > .zs-settings-col[data-col="3"] {
+    grid-column: 2;
+    grid-row: 2;
+  }
 }
 
 .zs-row-main {
@@ -262,10 +427,20 @@
   min-width: 0;
 }
 
-.zs-row-main > * {
+.zs-row-main > .zs-row-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* An app's description wraps to two lines before it is cut. */
+.zs-app-row .zs-row-main > .z-meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+  line-height: 1.35;
 }
 
 .zs-app-tile {
@@ -275,8 +450,11 @@
   height: 2rem;
   border: 1px solid var(--z-border);
   border-radius: var(--z-radius-s);
+  corner-shape: var(--z-corner-shape, round);
   background: var(--z-surface-2);
   color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  line-height: 1;
   font-weight: var(--z-weight-strong);
 }
 
@@ -322,15 +500,6 @@
   opacity: 1;
 }
 
-/* Two sections side by side from the top (Music), unlike Home's full-width first row. */
-.zs-pair > .zs-section:first-child {
-  grid-column: auto;
-}
-
-.zs-pair > .zs-section {
-  margin-top: var(--z-space-4);
-}
-
 /* Music: what plays and its two buttons, then every track as a full-width button. */
 .zs-now-line {
   margin: 0 0 var(--z-space-3);
@@ -342,28 +511,47 @@
   gap: var(--z-space-3);
 }
 
-/* A passive notice, so a quiet card: surface-2 and the plain border. */
+/* A passive notice, so a calm card in one row: surface-2, the plain border, its words
+   beside the one button that changes the level (wrapping under them when narrow). */
 .zs-gate {
-  margin-top: var(--z-space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+  padding: var(--z-space-3) var(--z-space-4);
   border: 1px solid var(--z-border);
   border-radius: var(--z-radius-m);
+  corner-shape: var(--z-corner-shape, round);
   background: var(--z-surface-2);
+}
+
+.zs-gate > .z-help {
+  margin: 0;
 }
 
 /* The 8px hover pill reaches into the gutter, so the words sit on the 24px reading axis. */
 .zs-track {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: calc(100% + 2 * var(--z-space-2));
   margin-inline: calc(-1 * var(--z-space-2));
   min-height: 2.75rem;
   padding: var(--z-space-1) var(--z-space-2);
   border: 0;
   border-radius: var(--z-radius-s);
+  corner-shape: var(--z-corner-shape, round);
   background: transparent;
   color: var(--z-ink);
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.zs-track > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .zs-track:hover:not(:disabled) {

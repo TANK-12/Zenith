@@ -26,15 +26,21 @@
           data-address="zenith://home"
           data-module="shell.home"
         >
-          <div class="zs-page" id="page" aria-live="polite"></div>
+          <div class="zs-page" id="page"></div>
         </z-pane>
       </div>
-      <z-drawer side="right" label="Look and sound">
-        <div class="zs-group" id="quick-look">
-          <h3 class="zs-group-title">Look</h3>
+      <z-drawer side="right" label="Settings">
+        <div class="zs-group" id="quick-pane" hidden>
+          <h3 class="zs-group-title"></h3>
         </div>
         <div class="zs-group" id="quick-sound">
           <h3 class="zs-group-title">Sound</h3>
+        </div>
+        <div class="zs-group" id="quick-look">
+          <h3 class="zs-group-title">Look</h3>
+        </div>
+        <div class="zs-group" id="quick-shell">
+          <h3 class="zs-group-title">Shell</h3>
         </div>
       </z-drawer>
     </z-shell>

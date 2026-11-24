@@ -235,14 +235,64 @@ axis. Round 2: mean 8.29 (Neon 8.84, Opus 8.29, Sonnet 8.21, Haiku 7.8), no crit
 19). Note for shots: a framed app fades in once painted, so `shot.mjs --budget 12000` for
 app panes, or a picture can catch it mid-fade (it did in round 2).
 
+## Phase 1, slice 7: shell design pass and second scored panel (task 1445, 2026-11-25)
+Gemini 4 Neon wrote the visual spec for `docs/reviews/2026-11-25-shell-panel-round-2.md`'s open
+items; Opus 5.5 built both passes; Opus 5.5 and subagent code critics reviewed the diffs;
+Gemini 4 Neon, Opus 5.5, Sonnet 5.5 and Haiku 5.5 ran a fresh two-round scored panel on twelve
+headless pictures served from a clean checkout (`--budget 30000` on dark Calendar so its fade
+completed in full; `data-frame="painted"` verified in light and dark).
+- Built: one 84rem page and one shared 24rem-to-30rem column grid across Home, Apps, Music and
+  Settings (three columns from a 76rem page, two from 50rem, one 30rem column at 768px);
+  Settings balanced at four visible controls per column (`Look`: Style, Mode, Wallpaper tint,
+  Fixed hue; `Shell`: Arrangement, Rail, Text size, Motion, ids unchanged; `Sound` and `Music`:
+  Sound, Speech, `Music visualiser` Planned, `Music folders` at two rows; showcase settings
+  excluded from Settings and Ask); Home aligned to the three-column grid (`Running apps` up to
+  eight across columns 1–2, `Quick places` 2×2 on `surface` over `Recent wishes` in column 3);
+  one 28px resting pill for `Open` and `Start`, two-line app descriptions, proportional hyphens
+  on row metadata, camelCase two-character monograms (`BentoPDF` -> `BP`), trailing downloader
+  `[id]` tags stripped from displayed track titles, compact `Sound is Off` notice in Music, the
+  `tune` slider icon on every non-Settings strip (labelled `Zenith settings` on framed apps),
+  clipped hue-band ticks, no focus bar on a lone plain pane, and `--z-border` sent to framed
+  Forge apps.
+- Fresh scored design panel: round 1 mean 8.23 (Neon 8.57, Haiku 8.36, Opus 8.14, Sonnet 7.86,
+  0 high; `docs/reviews/2026-11-25-shell-panel-round-3.md`); round 2 mean **8.47** (Neon 8.89,
+  Opus 8.57, Haiku 8.43, Sonnet 8.00, 0 high, no critic under 7.5;
+  `docs/reviews/2026-11-25-shell-panel-round-4.md`). Short of the 8.5 bar by 0.03 after the two
+  allowed rounds, so the item stays `in progress` until Emerson accepts 8.47 or asks for a
+  follow-on pass on round 4's open items (`--z-edge` on dark-mode resting pills/cards, column-major
+  or play-glyph Music track list, `align-items: start` on wrapped app rows).
+- Critics fixed: Music redraws after `save()`/`step()` finishes for both `sound.level` and
+  `music.folders`, and pauses orphaned audio if the playing track's folder was removed;
+  `z-pane-settings` scrolls `.z-drawer-body` directly with `preventScroll: true` focus;
+  `openAppNamed` and `openAppNamedInPlace` guard stale responses on both success and error;
+  picking a track in Ask below Sound Full explains why instead of triggering a 403 error;
+  `trackTitle` requires a digit or camelCase inside `[...]` so tags such as `[Instrumental]` or
+  `[Remaster]` stay intact; keyboard range edits capture `start` on `input` so `commit` fires;
+  collapsed `text: true` strip actions carry `aria-label` into `More actions` and skip disabled
+  items; removed noisy `aria-live` from `#page` and guarded `Try again` against double clicks;
+  `packages/zenith-ui/showcase/selftest.js` restores `look.arrangement` and pane focus after its
+  one-pane bar check.
+- Picked (say if Emerson wants otherwise): moved `look.arrangement` into `Shell` (id unchanged)
+  so all three Settings columns hold four controls and `Sound` stays with `Music`; kept single
+  pane without a split button in Phase 1; labelled framed apps' strip `tune` button `Zenith
+  settings`.
+- Verified: `bin/zenith-dev check --tests` printed "check: 0 problems (24 fine, 0 skipped)"
+  (zenith-core 37, zenith-host 11, zenithd 51, zenith-shell 25, zenith-ui 98, zenith-dev 67);
+  `packages/zenith-ui/showcase/selftest.html` "selftest: 58 passed, 0 failed";
+  `packages/zenith-ui/showcase/layoutcheck.html` "layoutcheck: 52 passed, 0 failed".
+- Reasoned only: open-drawer visual alignment in screenshots (tested by CSS and selftest, not
+  in the 12 static panel shots); `Open in browser` reaching `xdg-open`.
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed); the seed direction in
-`docs/CREED.md` (candidate); the business picks in `docs/STATUS.json` waiting_on.
+`docs/CREED.md` (candidate); the business picks in `docs/STATUS.json` waiting_on; whether to
+accept the shell face at 8.47 (`docs/reviews/2026-11-25-shell-panel-round-4.md`) or run a
+small pass on its open items.
 
 ## Next steps
-1. A design pass on the panel's open items (wide panes, Settings columns, one grid,
-   spacing), then a fresh panel (the two rounds of slice 6 are used); a fresh drift
-   critic on the docs.
+1. Either accept the shell panel at 8.47 or build `docs/reviews/2026-11-25-shell-panel-round-4.md`'s
+   open items (`--z-edge` on dark-mode resting pills and cards, Music track list affordance/flow,
+   `align-items: start` on app rows); run a fresh drift critic on the docs.
 2. Open from the critics: Forge's "unsaved?" ask before a pane closes an app; ranges with
    several parts get 416; music and Forge reading run under zenithd's one lock.
 3. zenith-host next: restart zenithd if it stops while the window is open, a desktop

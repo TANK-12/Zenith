@@ -1,5 +1,5 @@
 {
-  "about": "The one settings registry (DESIGN.md sections 2 and 4). The right drawer's Look and Sound and each pane's gear are filtered views of it, never a second settings home. optionsFrom: a choice whose options come from another registry (looks: tokens/looks.json). display wrap: a segmented control in rows of three. type: choice, toggle, range or planned. module: which part of Zenith a setting belongs to.",
+  "about": "The one settings registry (DESIGN.md sections 2 and 4). The right drawer's groups and each pane's settings button are filtered views of it, never a second settings home. optionsFrom: a choice whose options come from another registry (looks: tokens/looks.json). display wrap: a segmented control in rows of three. type: choice, toggle, range or planned. module: which part of Zenith a setting belongs to.",
   "settings": [
     {
       "id": "look.style",
@@ -10,17 +10,6 @@
       "default": "zenith",
       "help": "Zenith's own looks. Each brings its mode, colours, shapes and light; Zenith is the calm default.",
       "optionsFrom": "looks",
-      "display": "wrap"
-    },
-    {
-      "id": "look.arrangement",
-      "group": "Look",
-      "module": "shell",
-      "label": "Arrangement",
-      "type": "choice",
-      "default": "zenith",
-      "help": "How the rail, the header and the panes sit and move. Works with every style.",
-      "optionsFrom": "layouts",
       "display": "wrap"
     },
     {
@@ -110,8 +99,38 @@
       "when": "look.tint|look.style!=zenith"
     },
     {
+      "id": "look.arrangement",
+      "group": "Shell",
+      "module": "shell",
+      "label": "Arrangement",
+      "type": "choice",
+      "default": "zenith",
+      "help": "How the rail, the header and the panes sit and move. Works with every style.",
+      "optionsFrom": "layouts",
+      "display": "wrap"
+    },
+    {
+      "id": "shell.rail",
+      "group": "Shell",
+      "module": "shell",
+      "label": "Rail",
+      "type": "choice",
+      "default": "icons",
+      "help": "Show words beside the place icons.",
+      "options": [
+        {
+          "value": "icons",
+          "label": "Icons"
+        },
+        {
+          "value": "words",
+          "label": "Icons and words"
+        }
+      ]
+    },
+    {
       "id": "look.text",
-      "group": "Look",
+      "group": "Shell",
       "module": "shell",
       "label": "Text size",
       "type": "choice",
@@ -137,7 +156,7 @@
     },
     {
       "id": "look.motion",
-      "group": "Look",
+      "group": "Shell",
       "module": "shell",
       "label": "Motion",
       "type": "choice",
@@ -154,24 +173,6 @@
         {
           "value": "off",
           "label": "Off"
-        }
-      ]
-    },
-    {
-      "id": "shell.rail",
-      "group": "Shell",
-      "module": "shell",
-      "label": "Rail",
-      "type": "choice",
-      "default": "icons",
-      "options": [
-        {
-          "value": "icons",
-          "label": "Icons"
-        },
-        {
-          "value": "words",
-          "label": "Icons and words"
         }
       ]
     },
@@ -210,9 +211,9 @@
       "id": "sound.player",
       "group": "Sound",
       "module": "shell",
-      "label": "Music player",
+      "label": "Music visualiser",
       "type": "planned",
-      "help": "A built-in player and visualiser, silent until you press play."
+      "help": "Draws to the music when you press play; the player itself lives in Music."
     },
     {
       "id": "tokens.values",

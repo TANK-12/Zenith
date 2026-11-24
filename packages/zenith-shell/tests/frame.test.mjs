@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   appMatches,
+  appMonogram,
   appOrigin,
   BAR,
   forgeTheme,
@@ -35,6 +36,7 @@ test("the theme sent to a Forge app comes from Zenith's tokens", () => {
     "--z-bg": "#0d1117",
     "--z-surface": "#141a21",
     "--z-surface-2": "#1b222b",
+    "--z-border": "#30363d",
     "--z-border-strong": "#4b5563",
     "--z-ink": "#e6edf3",
     "--z-ink-2": "#a9b4c0",
@@ -49,6 +51,11 @@ test("the theme sent to a Forge app comes from Zenith's tokens", () => {
   assert.equal(t.theme_mode, "dark");
   assert.equal(t.surfaces.bg, "#0d1117");
   assert.equal(t.surfaces.text, "#e6edf3");
+  assert.equal(
+    t.surfaces.border,
+    "#30363d",
+    "the plain border, not the input one",
+  );
   assert.equal(t.accent, "#58a6ff");
   assert.equal(
     t.unify_accent,
@@ -158,4 +165,35 @@ test("the bar message hides only the app's own Full screen and Close app", () =>
   // forge_chrome.js toggles forge-hub-bar on shown === true and forge-hub-peek on peek.
   assert.deepEqual({ ...BAR }, { forge: "bar", shown: true, peek: false });
   assert.equal(Object.isFrozen(BAR), true);
+});
+
+test("app tiles carry two-character monograms that tell like names apart", () => {
+  const cases = {
+    "AI pictures and video": "AI",
+    "Habit Net": "HN",
+    "Mission Control": "MC",
+    "Parley Projects": "PP",
+    Parley: "Pa",
+    Power: "Po",
+    Calendar: "Ca",
+    "  arena  ": "Ar",
+    "Night-shift": "NS",
+    "3D Lab": "3D",
+    X: "X",
+    "": "",
+    // camelCase is two words, so BentoPDF no longer reads like Beets.
+    BentoPDF: "BP",
+    Beets: "Be",
+    // Never more than two characters, never half of an astral letter.
+    "ß": "SS",
+    "ßeta": "SS",
+    "\u{10428}\u{10429}": "\u{10400}\u{10429}",
+    "\u{1D400}pple": "\u{1D400}p",
+  };
+  for (const [label, mono] of Object.entries(cases)) {
+    const got = appMonogram(label);
+    assert.equal(got, mono, label);
+    assert.ok([...got].length <= 2, `${label}: ${got}`);
+    assert.ok(got.isWellFormed(), `${label}: a lone surrogate`);
+  }
 });

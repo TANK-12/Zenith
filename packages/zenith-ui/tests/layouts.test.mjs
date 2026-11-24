@@ -227,7 +227,7 @@ test("layout stylesheets: scoped, no colour of their own, no loops, moves only t
 
 test("the Arrangement setting lists every layout; the root attributes follow it", () => {
   const entry = settingEntry("look.arrangement");
-  assert.equal(entry.group, "Look");
+  assert.equal(entry.group, "Shell");
   assert.deepEqual(entry.options.map((o) => o.value), LAYOUT_IDS);
   assert.equal(defaultValues()["look.arrangement"], PLAIN_LAYOUT);
   assert.deepEqual(layoutAttributes(PLAIN_LAYOUT), {

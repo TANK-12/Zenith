@@ -324,7 +324,7 @@ export class ZShell extends HTMLElement {
     hideTip();
     this.layout({ animate: true });
     if (opening && this.modes[side] === "overlay") {
-      drawer.focus({ focusVisible: false });
+      drawer.focus({ focusVisible: false, preventScroll: true });
     }
     if (!opening && hadFocus) this.#returnFocus(side);
     cue(this.settings?.get("sound.level"), opening ? "open" : "tick");
@@ -448,8 +448,9 @@ export class ZShell extends HTMLElement {
       this.header?.querySelector(
         ".z-header-start [tabindex='0'], .z-header-start button",
       )?.focus();
-    } else if (next === "left" || next === "right") this.drawer(next)?.focus();
-    else if (next?.startsWith("pane-")) this.focusPane(next.slice(5));
+    } else if (next === "left" || next === "right") {
+      this.drawer(next)?.focus({ preventScroll: true });
+    } else if (next?.startsWith("pane-")) this.focusPane(next.slice(5));
     this.region = next;
     return next;
   }

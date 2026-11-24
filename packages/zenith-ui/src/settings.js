@@ -255,7 +255,7 @@ function control(entry, settings) {
   if (entry.type === "folders") {
     field.innerHTML =
       `<div class="z-field-head"><label class="z-label" for="${id}">${entry.label}</label></div>` +
-      `<textarea class="z-input z-textarea" id="${id}" rows="3" spellcheck="false"></textarea>${help}`;
+      `<textarea class="z-input z-textarea" id="${id}" rows="2" spellcheck="false"></textarea>${help}`;
     const area = field.querySelector("textarea");
     area.addEventListener("change", () => {
       try {
@@ -298,12 +298,18 @@ function control(entry, settings) {
       "pointerdown",
       () => (start = settings.get(entry.id)),
     );
-    input.addEventListener("input", () => settings.set(entry.id, input.value));
+    // Keyboard edits (arrow keys) fire input and change with no pointerdown, so the
+    // first input of an edit also records where it started.
+    input.addEventListener("input", () => {
+      start ??= settings.get(entry.id);
+      settings.set(entry.id, input.value);
+    });
     input.addEventListener("change", () => {
       const before = start ?? settings.get(entry.id);
       start = null;
+      const after = input.value;
       settings.set(entry.id, before);
-      settings.commit(entry.id, input.value);
+      settings.commit(entry.id, after);
     });
     field.sync = () => {
       const value = settings.get(entry.id);

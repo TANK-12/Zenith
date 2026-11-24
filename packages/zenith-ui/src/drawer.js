@@ -79,6 +79,9 @@ export class ZDrawer extends HTMLElement {
     const context = this.card.querySelector(".z-drawer-context");
     context.textContent = this.getAttribute("context") ?? "";
     context.dataset.tip = context.textContent;
+    // No context, no separator: a drawer titled alone has no stray bar after its title.
+    const sep = this.card.querySelector(".z-strip-sep");
+    if (sep) sep.hidden = !context.textContent;
     const overlay = this.dataset.mode === "overlay";
     this.setAttribute("role", overlay ? "dialog" : "complementary");
     if (overlay) this.setAttribute("aria-modal", "true");

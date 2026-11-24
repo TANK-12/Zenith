@@ -12,7 +12,8 @@ export const SURFACES = {
   surface: "--z-surface",
   raise: "--z-surface-2",
   raise_2: "--z-surface-2",
-  border: "--z-border-strong",
+  // The plain border, not the 3:1 input one: a calendar's 35 day cells stay calm.
+  border: "--z-border",
   text: "--z-ink",
   muted: "--z-ink-2",
   faint: "--z-ink-3",
@@ -107,6 +108,28 @@ export function appOrigin(url) {
   } catch {
     return null;
   }
+}
+
+/**
+ * An app's two-character tile: a two-character initialism as it is (AI), else the first
+ * letters of the first two words (Habit Net, HN), else a word's first two (Parley, Pa).
+ */
+export function appMonogram(label) {
+  // camelCase splits into words (BentoPDF: Bento PDF), and letters count by code point,
+  // so an astral letter is never cut in half.
+  const words = String(label ?? "").trim()
+    .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+    .split(/[\s-]+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ""))
+    .filter(Boolean);
+  const [w0, w1] = words.map((w) => [...w]);
+  if (!w0) return "";
+  const two = (s) => [...s].slice(0, 2).join("");
+  if (w0.length === 2 && w0.every((c) => /[\p{Lu}\p{N}]/u.test(c))) {
+    return w0.join("");
+  }
+  if (w1) return two((w0[0] + w1[0]).toUpperCase());
+  return two(w0[0].toUpperCase() + (w0[1] ?? "").toLowerCase());
 }
 
 /** Apps in the order the Apps place shows them: running first, then by label. */

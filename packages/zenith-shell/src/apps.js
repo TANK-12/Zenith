@@ -5,6 +5,7 @@
 import { filterBox } from "./filter.js";
 import {
   appMatches,
+  appMonogram,
   appOrigin,
   BAR,
   forgeTheme,
@@ -57,6 +58,7 @@ const GROUPS = [
     heading: "Not running",
     states: null,
     said: ["stopped"],
+    help: "Stopped apps start in Forge.",
   },
 ];
 
@@ -67,9 +69,9 @@ function inGroup(group, app) {
     : !GROUPS.some((g) => g.states?.includes(app.state));
 }
 
-/** A neutral letter tile (Forge's emoji icons and colours stay in Forge). */
+/** A neutral two-letter tile (Forge's emoji icons and colours stay in Forge). */
 function tile(app) {
-  const t = el("span", "zs-app-tile", (app.label || app.name).slice(0, 1));
+  const t = el("span", "zs-app-tile", appMonogram(app.label || app.name));
   t.setAttribute("aria-hidden", "true");
   return t;
 }
@@ -102,15 +104,16 @@ function row(app, ctx, said = ["running"]) {
   text.title = `${app.label}: ${app.tagline}`;
   li.append(tile(app), text);
   if (app.state === "running" || app.state === "asleep") {
-    const open = el("button", "z-btn z-btn-quiet", "Open");
+    const open = el("button", "z-btn zs-row-btn", "Open");
     open.type = "button";
     open.setAttribute("aria-label", `Open ${app.label}`);
     open.addEventListener("click", () => ctx.openApp(app));
     li.append(open);
   } else if (app.state === "stopped" || app.state === "unknown") {
-    const start = el("button", "z-btn z-btn-quiet", "Start in Forge");
+    const start = el("button", "z-btn zs-row-btn", "Start");
     start.type = "button";
     start.setAttribute("aria-label", `Start ${app.label} in Forge`);
+    start.dataset.tip = "Start in Forge";
     start.addEventListener("click", async () => {
       start.disabled = true;
       await startInForge(app, ctx);
@@ -132,7 +135,7 @@ export async function apps(page, ctx) {
     section.id = g.id;
     section.append(el("h2", "zs-heading", g.heading));
     if (g.help) section.append(el("p", "z-help", g.help));
-    const list = el("ul", "zs-list");
+    const list = el("ul", "zs-list zs-grid-list");
     section.append(list);
     return { ...g, section, list };
   });
@@ -171,11 +174,12 @@ export async function apps(page, ctx) {
     none.textContent = list.length
       ? `No apps match "${q.trim()}".`
       : "Forge lists no apps.";
+    ctx.syncSections?.();
   };
   draw();
 }
 
-/** Home's running apps: up to six, each opens in a pane. */
+/** Home's running apps: up to eight (two columns of four on a wide page), each opens in a pane. */
 export async function runningOn(section, ctx) {
   try {
     const answer = await ctx.core.get("/api/forge/apps");
@@ -187,9 +191,9 @@ export async function runningOn(section, ctx) {
       return;
     }
     const list = el("ul", "zs-list");
-    list.append(...up.slice(0, 6).map((a) => row(a, ctx)));
+    list.append(...up.slice(0, 8).map((a) => row(a, ctx)));
     section.append(list);
-    if (up.length > 6) {
+    if (up.length > 8) {
       const more = el("button", "zs-link", `All ${up.length} running`);
       more.type = "button";
       more.addEventListener("click", () => ctx.go("apps"));

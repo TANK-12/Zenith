@@ -4,8 +4,14 @@
 import { filterBox } from "./filter.js";
 import { icon, renderSettings } from "../../zenith-ui/src/index.js";
 import { runningOn } from "./apps.js";
-import { SETTINGS } from "../../zenith-ui/src/settings.js";
-import { greeting, matchesFilter, wishesFor } from "./logic/sync.js";
+import { SETTINGS, whenMatches } from "../../zenith-ui/src/settings.js";
+import {
+  balanceGroups,
+  greeting,
+  matchesFilter,
+  shellSettings,
+  wishesFor,
+} from "./logic/sync.js";
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -28,6 +34,8 @@ export async function home(page, ctx) {
     el("h1", "zs-title", greeting(new Date().getHours())),
     el("p", "z-help", "Everything is local and quiet."),
   );
+  const apps = section("Running apps", "home-apps");
+
   const quick = section("Quick places", "home-places");
   const grid = el("div", "zs-cards");
   const targets = [
@@ -47,13 +55,15 @@ export async function home(page, ctx) {
   }
   quick.append(grid);
 
-  const apps = section("Running apps", "home-apps");
-
   const wishes = section("Recent wishes", "home-wishes");
   const list = el("ul", "zs-list");
   wishes.append(list);
+  // Running apps first, then Quick places over Recent wishes: the order Tab and the eye
+  // both follow at every width (the CSS only spreads the side stack over the columns).
+  const side = el("div", "zs-home-side");
+  side.append(quick, wishes);
   const columns = el("div", "zs-columns");
-  columns.append(quick, apps, wishes);
+  columns.append(apps, side);
   page.replaceChildren(top, columns);
   await runningOn(apps, ctx);
   if (!ctx.live?.()) return;
@@ -91,35 +101,65 @@ export function settings(page, ctx) {
   const none = el("p", "z-help zs-none");
   none.hidden = true;
   page.replaceChildren(bar, none);
-  const groups = [...new Set(SETTINGS.map((s) => s.group))];
-  // On a wide pane the groups sit in two columns, one below 61rem.
+  const entries = shellSettings(SETTINGS);
+  const groups = [...new Set(entries.map((s) => s.group))].map((name) => ({
+    name,
+    entries: entries.filter((s) => s.group === name),
+  }));
+  // The groups in three stacks of about the same height, one per column of the shared
+  // grid; with two columns the CSS puts the third stack under the second.
   const columns = el("div", "zs-groups");
   page.append(columns);
+  const stacks = [];
   const drawn = [];
-  for (const g of groups) {
-    const s = section(g, `settings-${g.toLowerCase().replace(/\W+/g, "-")}`);
-    const box = el("div", "zs-fields");
-    s.append(box);
-    columns.append(s);
-    for (const field of renderSettings(box, ctx.settings, { group: g })) {
-      drawn.push({ section: s, field });
+  const visible = (e) => whenMatches(e.when, ctx.settings.values);
+  balanceGroups(groups, 3, visible).forEach((col, i) => {
+    const stack = el("div", "zs-settings-col");
+    stack.dataset.col = String(i + 1);
+    stack.hidden = !col.length;
+    columns.append(stack);
+    stacks.push(stack);
+    for (const g of col) {
+      const id = `settings-${g.name.toLowerCase().replace(/\W+/g, "-")}`;
+      const s = section(g.name, id);
+      const box = el("div", "zs-fields");
+      s.append(box);
+      stack.append(s);
+      const ids = g.entries.map((e) => e.id);
+      for (const field of renderSettings(box, ctx.settings, { ids })) {
+        drawn.push({ section: s, field });
+      }
     }
-  }
+  });
   const apply = () => {
     const q = filter.value;
     const shown = new Set();
     for (const { section: s, field } of drawn) {
       const entry = SETTINGS.find((x) => x.id === field.dataset.setting);
-      const ok = matchesFilter(entry, q);
+      const ok = !field.hidden && matchesFilter(entry, q);
       field.classList.toggle("zs-filtered", !ok);
       if (ok) shown.add(s);
     }
     for (const s of page.querySelectorAll(".zs-section")) {
       s.hidden = !shown.has(s);
     }
+    // Filtered, the stacks with a match pack from the left.
+    columns.classList.toggle("is-filtered", q.trim() !== "");
+    for (const stack of stacks) {
+      stack.hidden = ![...stack.children].some((s) => !s.hidden);
+    }
     none.hidden = shown.size > 0;
     none.textContent = `No settings match "${q.trim()}".`;
+    ctx.syncSections?.();
   };
+  // A change can show or hide a row (its `when`), so the page filters again, filter or
+  // not, and sections and stacks follow; the listener lets go once this page is gone.
+  const onChange = () => {
+    if (!columns.isConnected) {
+      ctx.settings.removeEventListener("change", onChange);
+    } else apply();
+  };
+  ctx.settings.addEventListener("change", onChange);
 }
 
 /** A place that is not built yet. */
@@ -151,7 +191,12 @@ export function unreachable(page, message, retry) {
   );
   const again = el("button", "z-btn z-btn-primary", "Try again");
   again.type = "button";
-  again.addEventListener("click", retry);
+  // Disabled while it runs, so a double click never starts the place twice.
+  again.addEventListener("click", async () => {
+    again.disabled = true;
+    await retry();
+    again.disabled = false;
+  });
   const rec = el("a", "z-btn z-btn-quiet", "Open Recovery");
   rec.href = "/recovery";
   card.append(again, rec);

@@ -74,6 +74,8 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Shell face review by Gemini Neon, round 3](docs/reviews/2026-11-25-shell-neon-review-3.md)
 - [Shell face: scored design panel, round 1 (slice 6)](docs/reviews/2026-11-25-shell-panel-round-1.md)
 - [Shell face: scored design panel, round 2 (slice 6, the last round allowed)](docs/reviews/2026-11-25-shell-panel-round-2.md)
+- [Shell face: second scored design panel, round 1 (design pass on task 1435's open items)](docs/reviews/2026-11-25-shell-panel-round-3.md)
+- [Shell face: second scored design panel, round 2 (the last round allowed)](docs/reviews/2026-11-25-shell-panel-round-4.md)
 
 ### Plans
 

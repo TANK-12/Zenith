@@ -821,6 +821,29 @@ await check("Ctrl+Z inside a text field stays the field's own undo", () => {
 });
 
 await check(
+  "a keyboard range edit records where it started and commits",
+  () => {
+    const input = d.querySelector(
+      '#z-drawer-right [data-setting="look.hue"] input[type="range"]',
+    );
+    expect(input, "no Fixed hue range");
+    const was = settings.get("look.hue");
+    const seen = [];
+    const log = (e) => seen.push(`${e.detail.before}>${e.detail.after}`);
+    settings.addEventListener("commit", log);
+    input.value = String(was === 359 ? was - 1 : was + 1);
+    input.dispatchEvent(new w.Event("input", { bubbles: true }));
+    input.dispatchEvent(new w.Event("change", { bubbles: true }));
+    settings.removeEventListener("commit", log);
+    expect(
+      seen.length === 1 && seen[0] === `${was}>${input.value}`,
+      `commits ${seen.join(", ")}`,
+    );
+    settings.set("look.hue", was);
+  },
+);
+
+await check(
   "Ctrl+K puts the caret in Ask; it finds Library from the registries",
   () => {
     shell.pane("a").focus();
@@ -1431,6 +1454,50 @@ await check(
       box(header).left === box(shell.rail).right,
       "the header did not come back",
     );
+  },
+);
+
+await check(
+  "one pane in plain Zenith paints no focus bar; a look paints the accent bar",
+  async () => {
+    const panes = Number(shell.dataset.panes) || 2;
+    const style = settings.get("look.style");
+    const beforeArrangement = settings.get("look.arrangement");
+    const beforeFocus = shell.focusState.pane;
+    const pane = shell.pane("a");
+    // The strip is drawn again when the panes change, so it is found afresh each time.
+    const barColor = () => {
+      const strip = pane.querySelector(".z-strip-bar");
+      expect(strip?.isConnected, "pane a has no strip bar");
+      css(strip);
+      return w.getComputedStyle(strip, "::before").backgroundColor;
+    };
+    try {
+      settings.set("look.style", "zenith");
+      settings.set("look.arrangement", "zenith");
+      shell.setPanes(1);
+      shell.focusPane("a");
+      await settle();
+      expect(pane.hasAttribute("focused"), "pane a is not focused");
+      const plain = barColor();
+      expect(plain === "rgba(0, 0, 0, 0)", `plain, one pane: ${plain}`);
+      // Abyss keeps the plain accent fill (Hive dashes it with a gradient).
+      settings.set("look.style", "abyss");
+      await settle();
+      const probe = d.createElement("div");
+      probe.style.background = "var(--z-accent)";
+      pane.append(probe);
+      const accent = w.getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const looked = barColor();
+      expect(looked === accent, `with a look: ${looked}, accent ${accent}`);
+    } finally {
+      settings.set("look.style", style);
+      settings.set("look.arrangement", beforeArrangement);
+      shell.setPanes(panes);
+      if (beforeFocus) shell.focusPane(beforeFocus, { move: false });
+      await settle();
+    }
   },
 );
 

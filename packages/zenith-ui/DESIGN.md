@@ -82,25 +82,32 @@ come from arithmetic, not built code; the contrast sweep settles them. That swee
 - Pane strip (36px from the card's top edge to its hairline, the 1px card border included;
   drawn by `<z-pane>` from the pane's declared data; content never draws its own top bar):
   title (18/600, line height 1.25, ink on every pane and drawer: the bar is the only focus
-  cue), then, only when a pane
-  declares two or more tabs, a 1px border-colour divider 16px tall with 12px each side, then the
-  tabs (active: ink plus a 2px accent underline lying on the strip's hairline), then the
-  actions: the pane's own first (up to three, then an overflow), then the shared set in a
-  fixed order on every pane: the pane split action and the gear (the settings registry
-  filtered to that module). Every control in a strip is a 28px box, radius 8, centred (4px
-  clear above and below), 4px apart; strip icons are 18px.
+  cue), then, only when a pane declares two or more tabs, a 1px border-colour divider 16px
+  tall with 12px each side, then the tabs (active: ink plus a 2px accent underline lying on
+  the strip's hairline), then the actions: the pane's own first (up to three, then an
+  overflow), then the shared set in a fixed order on every pane: the pane split action and
+  the settings button (`tune`, three slider tracks; the settings registry filtered to that
+  module; the rail keeps the gear). Every control in a strip is a 28px box, radius 8,
+  centred (4px clear above and below), 4px apart; strip icons are 18px.
+- A single-pane shell (`zenith-shell` in Phase 1) omits the pane split action but keeps
+  `tune` on every pane but Settings itself, a framed app's pane included (its three actions
+  All apps, Reload and Open in browser fit before it). A framed Forge app fills the pane
+  body from edge to edge under the strip, with no 24px inset: it brings its own sidebar and
+  padding, so Zenith adds none.
   Collapse order: actions into the overflow, extra tabs into "More", then the title truncates
   with a tooltip.
 - One reading axis: the strip title, the pane content and drawer text share one 24px inset from
-  the card's inner edge. Pane content is left-aligned, at most 1024px wide (prose 68ch). Lists
-  bleed their 12px hover pill into the inset, so row text stays on the axis. Setting rows and
+  the card's inner edge. Pane content is left-aligned, at most 84rem wide on one column grid
+  (section 10; prose 68ch). Lists bleed their 12px hover pill into the inset, so row text stays on the axis. Setting rows and
   list rows are capped at 480px (`--z-pane-min`), so a label and its control sit together.
 - Panes: one by default, two side by side on request. Panes are cards (14px radius, 1px border,
   shadow-1). Every pane reserves a 3px bar over its top edge: a layer over the card's border
   box, clipped to its 14px radius, with the bar at inset 0 across the full width, so the
   focused pane's accent bar follows the top corner arcs (at 1536, row y 52 is accent from arc
   to arc). The unfocused pane paints the bar transparent and keeps the same 1px hairline on
-  its top as on its other sides. Pane
+  its top as on its other sides. With one pane in plain Zenith (no look, no arrangement) the
+  focused pane paints no bar either: nothing needs telling apart, so the card keeps its calm
+  1px top; two panes, every look and every arrangement keep the bar. Pane
   focus moves only when focus enters a pane (click, Tab, Ctrl+1, Ctrl+2), never the rail,
   header or a drawer; drawers describe the last focused pane. Ctrl+1 and Ctrl+2 act only on a
   pane that shows, or one the A/B switcher can bring up; otherwise they do nothing and the quiet
@@ -216,7 +223,7 @@ exceeds C 0.02.
 | indicator | means |
 |---|---|
 | 3px accent bar on a left edge | current place, current section or selected row (on rows: 8px in from top and bottom, radius 2, on the pill's flat edge) |
-| 3px accent bar over a pane's top edge, following its arcs | focused pane (the only focus cue) |
+| 3px accent bar over a pane's top edge, following its arcs | focused pane (the only focus cue; none with one pane in plain Zenith) |
 | 2px accent underline on the strip hairline | active tab |
 | accent-soft fill, 1.5px inset accent edge (`box-shadow: inset 0 0 0 1.5px`, inside the 32px box), ink at 600 on the surface-2 track | chosen segment (Sound, Mode, Hue, Glass, every segmented control, all modes); unchosen segments are clear, ink-2 at 500 |
 | 32px accent-soft pill with a 1.5px inset accent edge and the icon in accent with its filled half | pressed drawer toggle (toggles always carry a 4px filled side bar, unlike the outline pane split icon) |
@@ -534,7 +541,7 @@ Emerson, after the four looks: "Keep all the zenith look but I meant more layout
 the looks stay as they are and three arrangements sit beside the plain grid. Gemini Neon set
 the design (the pair log of task 1437); Opus built and checked it. Each is one entry in
 `tokens/layouts.json` plus one stylesheet in `src/layouts/`; the setting is Arrangement
-(`look.arrangement`, group Look), the showcase parameter `?layout=<id>`.
+(`look.arrangement`, group Shell since task 1445), the showcase parameter `?layout=<id>`.
 
 | layout | rail | header | panes | drawers | motion |
 |---|---|---|---|---|---|
@@ -591,3 +598,49 @@ How an arrangement works (verified by `tests/layouts.test.mjs`, the self-test an
   and in the plain layout alike (header fit, `src/logic/header-fit.js`; not from this work).
   Left on purpose: Stratum's current place sticks out of its rail (the key), and a Meridian
   shutter lies 1px under the bar so the two edges are one line.
+
+## 10. Round 3 design pass (2026-11-25, task 1445)
+Gemini Neon's spec, built by Opus. Measured headless (1536, 1400, 1280, 768 and 1920 wide,
+one pane, drawers closed) on the shell with zenithd running.
+- One page, one grid: the shell's pages grow to 84rem. Every multi-column region (Home's
+  columns, Music's pair and tracks, the Apps lists, Settings) uses one rule, tracks of at least
+  24rem sharing the width with a 2rem gap, auto-fill so empty tracks stay and column 2 is the
+  same pixel everywhere. Below a 50rem page a region is one 30rem column, below 76rem two,
+  then the page: 3 x 426.7px at 1536 and 1920, 3 x 407.3px at 1400, 2 x 480px at 1280, one
+  480px column at 768. (A 30rem max inside repeat() counts tracks at 30rem: two, not three,
+  on an 84rem page; so the max is 1fr and the cap steps.)
+- Rhythm: sections 32px apart by one gap, no margins of their own; every place's first block
+  24px under the strip; section headings 20/600 with 12px below.
+- Home (round 2): Running apps, then a side stack of Quick places (always a compact two by
+  two, cards on `surface` at rest, `surface-2` on hover) over Recent wishes, in DOM and Tab
+  order at every width. One column stacks them; two put apps beside the stack. From three
+  columns, four or more running apps (Home shows up to eight) span columns 1 and 2 as two
+  columns of rows and the stack takes column 3; with fewer, the stack opens
+  (`display: contents`) so apps, places and wishes take a column each.
+- Settings (round 2): every column holds four controls of about the same height: Look
+  (Style, Mode, Wallpaper tint, Fixed hue) | Shell (Arrangement, Rail, Text size, Motion;
+  Arrangement moved from Look, id unchanged) | Sound and Music (Sound, Speech, Music
+  visualiser, Music folders). The groups pack into three stacks by weight (heading 1, a
+  toggle 1, a choice or range 1.5, folders 2, a help line 0.5), counting only the rows drawn
+  now (`when`). With two columns the third stack sits under the second; a filter packs the
+  stacks with a match from the left, and matches option labels too. Fields sit 20px apart by
+  the grid gap alone. Music visualiser (planned) says the player itself lives in Music
+  (creed 5). The showcase's own settings (modules `showcase.*`) never show there, nor in Ask's
+  results. Segmented rows of more choices keep one row down to 4.5rem a choice, so Style's
+  five fit a 24rem (384px) column.
+- Apps (round 2): Open and Start share one quiet resting button (28px tall, at least 56px,
+  `ink-2` on `surface`, the plain border); Start's tooltip says Start in Forge. An app's
+  description wraps to two lines before it is cut; metadata hyphens keep their natural width.
+- Music (round 2): with Sound below Full the Now playing line and buttons give way to one calm
+  row card (`surface-2`, plain border): the reason beside Set Sound to Full. Track titles lose
+  a downloader's trailing id (`[3UJZ8CndI8Y]`); the filter still finds it.
+- The right drawer is Settings: the pane's own settings first (hidden when its place has
+  none), then Sound, Look and Shell; a pane's settings button opens it there.
+- Craft: hue ticks sit inside the 6px track, which clips them; app tiles carry two-character
+  monograms at 14px (Habit Net HN, Parley Pa, AI as it is, BentoPDF BP by its camelCase);
+  framed Forge apps get the plain border token, not the input one: a trade-off, since Forge's
+  inputs then read a little quieter inside Zenith than in Forge.
+- Verified versus reasoned (round 2): the unit tests, `showcase/selftest.html` and
+  `showcase/layoutcheck.html` prove the registry moves, the weights, the 4.5rem rule and the
+  one-pane bar rule. The Home and Settings column placements are reasoned from the grid rule
+  at widths not photographed this round.

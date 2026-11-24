@@ -1,8 +1,12 @@
 // Pure helpers between zenithd's answers and zenith-ui's pieces. No DOM here, so node
 // tests run them as they are.
 
-/** zenithd's grouped search answer as the header's flat result list. */
-export function toHeaderResults(answer) {
+/**
+ * zenithd's grouped search answer as the header's flat result list. With `allowedSettings`
+ * (a Set of ids), a setting hit outside it (the showcase's own) is left out, so picking one
+ * never opens Settings at a row it does not draw.
+ */
+export function toHeaderResults(answer, allowedSettings = null) {
   const out = [];
   for (const g of answer?.groups ?? []) {
     for (const item of g.items ?? []) {
@@ -27,6 +31,9 @@ export function toHeaderResults(answer) {
       } else if (open.track) {
         kind = "track";
         id = open.track;
+      }
+      if (kind === "setting" && allowedSettings && !allowedSettings.has(id)) {
+        continue;
       }
       out.push({
         kind,
@@ -73,13 +80,55 @@ export function wishesFor(answer) {
     }));
 }
 
-/** Whether a settings entry matches a filter (label, help, group or id). */
+/** Whether a settings entry matches a filter (label, help, group, id or an option's label). */
 export function matchesFilter(entry, query) {
   const q = String(query ?? "").trim().toLowerCase();
   if (!q) return true;
-  const text = [entry.label, entry.help, entry.group, entry.id].join(" ")
-    .toLowerCase();
+  const text = [
+    entry.label,
+    entry.help,
+    entry.group,
+    entry.id,
+    ...(entry.options ?? []).map((o) => o.label),
+  ].join(" ").toLowerCase();
   return q.split(/\s+/).every((t) => text.includes(t));
+}
+
+/** The settings zenith://settings shows: the showcase's own (modules showcase.*) stay there. */
+export function shellSettings(entries) {
+  return (entries ?? []).filter((s) => !s.module?.startsWith("showcase."));
+}
+
+// How tall a settings control stands, roughly, in rows: a heading is one; a segmented
+// choice or a range is one and a half; a folder list two. Unknown types count as one, and a
+// help line under a control adds half a row.
+const WEIGHT = { planned: 1, toggle: 1, choice: 1.5, range: 1.5, folders: 2 };
+
+/**
+ * A settings group's rough height: its heading plus each entry's weight. With `visible`
+ * (entry => boolean), only the entries it passes count.
+ */
+export function groupWeight(group, visible = null) {
+  const entries = (group.entries ?? []).filter((e) => !visible || visible(e));
+  return 1 +
+    entries.reduce((n, e) => n + (WEIGHT[e.type] ?? 1) + (e.help ? 0.5 : 0), 0);
+}
+
+/**
+ * Settings groups ([{name, entries}], in registry order) packed into `columns` stacks of
+ * about the same height: each group in turn joins the lightest stack (the leftmost on a
+ * tie), so the first groups open the columns and the order still reads left to right.
+ * `visible` (entry => boolean) weighs only the rows the page draws now.
+ */
+export function balanceGroups(groups, columns = 3, visible = null) {
+  const stacks = Array.from({ length: columns }, () => []);
+  const heights = stacks.map(() => 0);
+  for (const g of groups ?? []) {
+    const i = heights.indexOf(Math.min(...heights));
+    stacks[i].push(g);
+    heights[i] += groupWeight(g, visible);
+  }
+  return stacks;
 }
 
 /** Whether two setting values are the same (lists compare item by item). */

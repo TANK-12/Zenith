@@ -58,6 +58,19 @@ test("icons are line drawings: one grid, round caps, no emoji", () => {
     "eight four-point teeth",
   );
   assert.doesNotMatch(gear, /A/, "no arcs");
+  // Round 3: a pane strip's settings are three slider tracks with round knobs, each line
+  // ending at its knob's edge (cx ± 2), so the rail keeps the only gear.
+  assert.equal((ICONS.tune.match(/<circle /g) ?? []).length, 3);
+  for (const [, cx, cy] of ICONS.tune.matchAll(/cx="(\d+)" cy="(\d+)"/g)) {
+    const row = ICONS.tune.match(new RegExp(`M4 ${cy}h(\\d+)M(\\d+) ${cy}h`));
+    assert.equal(4 + Number(row[1]), Number(cx) - 2, `line ends at knob ${cy}`);
+    assert.equal(
+      Number(row[2]),
+      Number(cx) + 2,
+      `line starts after knob ${cy}`,
+    );
+  }
+  assert.notEqual(ICONS.tune, ICONS.settings);
   assert.match(ICONS["panel-left"], /fill="currentColor"/);
   assert.doesNotMatch(ICONS.columns, /fill="currentColor"/);
   assert.match(GLYPHS.planned, /stroke-width="1.75"/);

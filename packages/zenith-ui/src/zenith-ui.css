@@ -822,6 +822,15 @@ z-pane[focused] .z-strip-bar::before {
   background: var(--z-accent);
 }
 
+/* One pane in plain Zenith: nothing to tell apart, so no focus bar, only the card's calm
+   1px top. Two panes, every look and every arrangement keep the 3px bar. */
+:root:not([data-z-look]):not([data-z-layout])
+  z-shell[data-panes="1"]
+  z-pane[focused]
+  .z-strip-bar::before {
+  background: transparent;
+}
+
 .z-strip-title {
   flex: 0 1 auto;
   min-width: 3em;
@@ -1200,11 +1209,11 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
 }
 
 /* A segmented control with more choices (Style, Arrangement): the same track and chosen
-   state as every other one, in a single row while each choice gets 5.5rem; narrower, the
-   choices wrap onto even rows of the same track. */
+   state as every other one, in a single row while each choice gets 4.5rem (Style's five fit
+   one 24rem Settings column); narrower, the choices wrap onto even rows of the same track. */
 .z-seg.z-seg-wrap {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
   height: auto;
 }
 
@@ -1381,6 +1390,7 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   height: 6px;
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px var(--z-border-strong);
+  overflow: hidden;
   pointer-events: none;
 }
 
@@ -1395,8 +1405,8 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
 .z-hue-band::after {
   content: "";
   position: absolute;
-  top: -3px;
-  bottom: -3px;
+  top: 0;
+  bottom: 0;
   width: 1px;
   background: var(--z-ink-3);
 }

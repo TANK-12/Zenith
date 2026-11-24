@@ -34,6 +34,9 @@ export const ICONS = {
     '<path d="M5.4 8.25h13.2l-.86 10.55a1.75 1.75 0 0 1-1.75 1.6H8a1.75 1.75 0 0 1-1.74-1.6z"/>' +
     '<path d="M9 10.75V7.5a3 3 0 0 1 6 0v3.25"/>',
   settings: `<path d="${GEAR}"/><circle cx="12" cy="12" r="2.5"/>`,
+  // A pane's own settings (the strip): three slider tracks, each line stopping at its knob.
+  tune: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h9M17 18h3"/>' +
+    '<circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="18" r="2"/>',
   apps:
     '<rect x="4.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.5"/>' +
     '<rect x="4.5" y="13.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.5"/>',

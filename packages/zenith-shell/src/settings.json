@@ -11,7 +11,7 @@
         "~/Music"
       ],
       "max": 8,
-      "help": "Zenith lists the sound files in these folders, one folder per line. It only reads them."
+      "help": "Sound files in these folders, one folder per line. Zenith only reads them."
     }
   ]
 }

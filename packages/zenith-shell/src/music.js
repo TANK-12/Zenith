@@ -93,6 +93,8 @@ export async function music(page, ctx) {
   const playingId = player.current?.id;
   player.tracks = answer.tracks;
   player.at = player.tracks.findIndex((t) => t.id === playingId);
+  // The playing track's folder was removed: stop its audio rather than leave it orphaned.
+  if (playingId && player.at < 0 && player.playing) player.audio.pause();
 
   const now = el("section", "zs-section zs-now");
   now.id = "music-now";
@@ -109,8 +111,9 @@ export async function music(page, ctx) {
 
   // While music cannot play, the notice takes the buttons' place.
   if (!answer.plays) {
+    line.hidden = true;
     controls.hidden = true;
-    const gate = el("div", "zs-alert zs-gate");
+    const gate = el("div", "zs-gate");
     gate.append(
       el(
         "p",
@@ -196,7 +199,7 @@ export async function music(page, ctx) {
       el("p", "z-help", "No sound files in these folders yet."),
     );
   }
-  const tl = el("ul", "zs-list zs-track-list");
+  const tl = el("ul", "zs-list zs-grid-list zs-track-list");
   for (const t of answer.tracks) {
     const li = el("li");
     li.dataset.track = t.id;

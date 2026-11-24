@@ -47,6 +47,8 @@ export class ZPane extends HTMLElement {
     "data-actions",
     "switcher",
     "data-address",
+    "data-gear-title",
+    "data-gear",
   ];
 
   connectedCallback() {
@@ -182,6 +184,8 @@ export class ZPane extends HTMLElement {
         return a.text
           ? `<button type="button" class="z-btn z-btn-quiet z-strip-text" data-action="${
             esc(a.id)
+          }" aria-label="${
+            esc(a.detail ? `${a.label} · ${a.detail}` : a.label)
           }"${off}>${icon(a.icon, { size: 16 })}<span>${esc(a.label)}</span>${
             a.detail
               ? `<span class="z-strip-detail">· ${esc(a.detail)}</span>`
@@ -194,12 +198,15 @@ export class ZPane extends HTMLElement {
           }</button>`;
       })
       .join("");
+    // The gear names whose settings it opens: the pane's own title, or data-gear-title
+    // when the pane frames something else (a Forge app's gear opens Zenith's settings).
+    const gearWho = this.dataset.gearTitle || this.title;
     const gear = this.dataset.gear === "off"
       ? ""
       : `<button type="button" class="z-icon-btn z-strip-gear" aria-label="${
-        esc(this.title)
-      } settings" data-tip="Settings for ${esc(this.title)}">${
-        icon("settings")
+        esc(gearWho)
+      } settings" data-tip="Settings for ${esc(gearWho)}">${
+        icon("tune")
       }</button>`;
     this.strip.innerHTML =
       `<span class="z-strip-bar" aria-hidden="true"></span>${title}${tabs}` +
@@ -237,7 +244,9 @@ export class ZPane extends HTMLElement {
           this.#emit("z-pane-settings", { module: this.dataset.module ?? "" });
         } else if (b.classList.contains("z-strip-more")) {
           const hidden = [
-            ...this.strip.querySelectorAll("[data-action][hidden]"),
+            ...this.strip.querySelectorAll(
+              '[data-action][hidden]:not([aria-disabled="true"])',
+            ),
           ];
           openMenu(
             b,

@@ -9,6 +9,7 @@ import {
 } from "../../zenith-ui/src/index.js";
 import {
   settingEntry,
+  SETTINGS,
   useRegistry,
   valueLabel,
 } from "../../zenith-ui/src/settings.js";
@@ -18,6 +19,7 @@ import {
   acceptable,
   addressOf,
   lookFrom,
+  shellSettings,
   toHeaderResults,
   valuesToApply,
   wishesFor,
@@ -114,10 +116,11 @@ async function applyLook() {
   shell.layout();
 }
 
+/** The left drawer's list of the place's sections; a place calls it again when it filters. */
 function sections() {
   const nav = document.querySelector(".zs-sections");
   nav.replaceChildren();
-  for (const h of page.querySelectorAll(".zs-section")) {
+  for (const h of page.querySelectorAll(".zs-section:not([hidden])")) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "z-menu-item";
@@ -138,6 +141,7 @@ function context() {
     say,
     openApp,
     showSetting,
+    syncSections: sections,
     saved: () => saving,
     redraw: () => show(current),
   };
@@ -151,8 +155,31 @@ const APP_ACTIONS = [
 ];
 
 function strip(p, app = null) {
-  pane.dataset.gear = p.id === "settings" || app ? "off" : "on";
+  pane.dataset.gear = p.id === "settings" ? "off" : "on";
   pane.dataset.actions = app ? JSON.stringify(APP_ACTIONS) : "[]";
+  // A framed Forge app's gear opens Zenith's settings, not the app's own.
+  if (app) pane.dataset.gearTitle = "Zenith";
+  else delete pane.dataset.gearTitle;
+}
+
+// The right drawer's first group: the settings of the pane's own module (Music: its
+// folders), drawn once per module and kept; hidden when the place has none of its own.
+const quickFields = new Map();
+
+function paneSettings(p) {
+  const box = document.getElementById("quick-pane");
+  const module = pane.dataset.module ?? "";
+  if (!quickFields.has(module)) {
+    const fields = document.createElement("div");
+    fields.className = "zs-quick-fields";
+    const drawn = module ? renderSettings(fields, settings, { module }) : [];
+    quickFields.set(module, drawn.length ? fields : null);
+    if (drawn.length) box.append(fields);
+  }
+  const mine = quickFields.get(module);
+  for (const f of quickFields.values()) if (f) f.hidden = f !== mine;
+  box.querySelector(".zs-group-title").textContent = p.label;
+  box.hidden = !mine;
 }
 
 // Each show() takes a number; a place that finishes loading after the next show() began
@@ -168,6 +195,7 @@ async function show(id, app = null) {
   pane.dataset.place = p.id;
   pane.dataset.module = `shell.${p.id}`;
   strip(p, app);
+  paneSettings(p);
   appsPlace.leaveApp();
   const draw = BUILT[p.id];
   const ctx = { ...context(), live: () => turn === shown };
@@ -198,8 +226,11 @@ function openApp(app) {
 
 /** Find an app by name in zenithd's list, then open it (search, back and forward). */
 async function openAppNamed(name) {
+  const turn = shown;
   try {
     const answer = await core.get("/api/forge/apps");
+    // A newer place began while the list loaded: it stays.
+    if (turn !== shown) return;
     const app = answer.apps.find((a) => a.name === name);
     if (!app) say(`There is no Forge app called ${name}`, { error: true });
     else if (app.state === "running" || app.state === "asleep") openApp(app);
@@ -209,6 +240,7 @@ async function openAppNamed(name) {
       else say(`${app.label} is put away in Forge`);
     }
   } catch (err) {
+    if (turn !== shown) return;
     say(`Apps could not load: ${err.message}`, { error: true });
   }
 }
@@ -229,29 +261,50 @@ function wire() {
     if (e.detail.id.startsWith("look.")) {
       applyLook().then(appsPlace.sendTheme);
     }
-    if (e.detail.id === "sound.level") {
-      if (e.detail.after !== "full") player.hush(e.detail.after);
-      // Music shows what plays; redraw it once zenithd has the new level.
-      if (current === "music" && !pane.dataset.app) {
-        saving.then(() => show("music"));
-      }
+    if (e.detail.id === "sound.level" && e.detail.after !== "full") {
+      player.hush(e.detail.after);
+    }
+    // Music shows what plays and from where; redraw it once zenithd has the new value. A
+    // commit fires its change before its commit, so the save is queued a microtask later.
+    if (e.detail.id === "sound.level" || e.detail.id === "music.folders") {
+      queueMicrotask(() =>
+        saving.then(() => {
+          if (current === "music" && !pane.dataset.app) show("music");
+        })
+      );
     }
   });
   appsPlace.listen(context());
-  renderSettings(document.getElementById("quick-look"), settings, {
-    group: "Look",
-  });
-  renderSettings(document.getElementById("quick-sound"), settings, {
-    group: "Sound",
-  });
+  for (const group of ["Sound", "Look", "Shell"]) {
+    renderSettings(
+      document.getElementById(`quick-${group.toLowerCase()}`),
+      settings,
+      { group },
+    );
+  }
 
   header.askable = true;
+  header.toggleFor("right").dataset.tip = "Settings";
+  // Setting hits only for rows Settings draws here (the showcase's own stay out).
   header.search = async (text) =>
     toHeaderResults(
       await core.get(`/api/search?q=${encodeURIComponent(text)}`),
+      new Set(shellSettings(SETTINGS).map((s) => s.id)),
     );
 
   shell.addEventListener("z-place", (e) => go(e.detail.place));
+  // A pane's settings button opens the right drawer at that pane's own settings.
+  shell.addEventListener("z-pane-settings", () => {
+    shell.toggleDrawer("right", true);
+    const own = document.getElementById("quick-pane");
+    if (own.hidden) return;
+    // The pane's group is first in the drawer: scroll only the drawer's own body, so the
+    // shell never shifts sideways to bring it into view.
+    const body = own.closest(".z-drawer-body");
+    if (body) body.scrollTop = 0;
+    shell.drawer("right")?.focusables().find((el) => own.contains(el))
+      ?.focus({ preventScroll: true });
+  });
   shell.addEventListener("z-navigate", (e) => {
     const entry = e.detail.entry;
     if (entry.app) {
@@ -291,6 +344,15 @@ function wire() {
       openAppNamed(r.id);
     } else if (r.kind === "track") {
       await go("music");
+      const level = settings.get("sound.level");
+      if (level !== "full") {
+        say(
+          `Sound is ${
+            valueLabel(settingEntry("sound.level"), level)
+          }; set Sound to Full to play music`,
+        );
+        return;
+      }
       if (!player.tracks.length) await show("music");
       if (!player.play(r.id)) say(`${r.label} is not in the music folders now`);
     } else if (r.kind === "setting") {
@@ -320,8 +382,10 @@ function wire() {
 
 /** Back or forward to an app: show it without adding another history entry. */
 async function openAppNamedInPlace(name) {
+  const turn = shown;
   try {
     const answer = await core.get("/api/forge/apps");
+    if (turn !== shown) return;
     const app = answer.apps.find((a) => a.name === name);
     if (app && (app.state === "running" || app.state === "asleep")) {
       show("apps", app);
@@ -331,6 +395,7 @@ async function openAppNamedInPlace(name) {
       say(`${app?.label ?? name} is not running now`);
     }
   } catch (err) {
+    if (turn !== shown) return;
     delete pane.dataset.app;
     show("apps");
     say(`Apps could not load: ${err.message}`, { error: true });

@@ -32,6 +32,34 @@ test("a title loses its leading track number, and only that", () => {
   }
 });
 
+test("a title loses a downloader's trailing id, and only that", () => {
+  const cases = [
+    ["Jvke - golden hour [q172866215]", "Jvke - golden hour"],
+    [
+      "ariiol - typing (ft.歌愛ユキ) [3UJZ8CndI8Y]",
+      "ariiol - typing (ft.歌愛ユキ)",
+    ],
+    ["01 Song [abcdEFGH_-12]", "Song"],
+    // Not an id: too short, not at the end, round brackets, or nothing else left.
+    ["Song [live]", "Song [live]"],
+    // Real tags of eight letters or more: no digit and no camelCase turn, so they stay.
+    ["Song [Instrumental]", "Song [Instrumental]"],
+    ["Song [Remaster]", "Song [Remaster]"],
+    ["Song [Acoustic]", "Song [Acoustic]"],
+    ["Song [Explicit]", "Song [Explicit]"],
+    ["Song [Nightcore]", "Song [Nightcore]"],
+    ["Song (Full Piano Album)", "Song (Full Piano Album)"],
+    ["[3UJZ8CndI8Y] Song", "[3UJZ8CndI8Y] Song"],
+    ["[3UJZ8CndI8Y]", "[3UJZ8CndI8Y]"],
+    ["Song [this-id-is-far-too-long]", "Song [this-id-is-far-too-long]"],
+  ];
+  for (const [given, want] of cases) {
+    assert.equal(trackTitle(given), want, given);
+  }
+  const track = { title: "Jvke - golden hour [q172866215]", rel: "a.opus" };
+  assert.ok(trackMatches(track, "q172866215"), "the id still finds the track");
+});
+
 test("line two names the folder a track sits in, not the file again", () => {
   assert.equal(
     trackWhere({
