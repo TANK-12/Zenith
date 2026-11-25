@@ -378,6 +378,9 @@ Item 1 of the ranked list in `~/Forge/docs/library/zenith/2026-11-25-best-deskto
   zero refused, small numbers keep their digits), the guess line never over an answer, the
   showcase's settings left out of search, Enter waits for the newest results, a screen-reader
   status for the guess line and one name per row, the dialog's Forget waits for its count.
+- Visual critic (Opus, `packages/zenith-ui/DESIGN.md` section 6), three rounds on the real shots:
+  Ask results 7.6, 8.2, then 8.6; What Zenith learnt 8.3, then 8.6. Declined: lower-case "Now
+  auto" (registry labels) and 4-digit conversions (absolute zero would read -273.1).
 - Verified: `bin/zenith-dev check --tests`: check: 0 problems (24 fine), zenithd 86 tests
   (three end-to-end search tests, the paired-device test and calculator tests extended),
   zenith-shell 41, zenith-ui 100. Before and after headless shots in
