@@ -1,6 +1,8 @@
 // "Change this" (creed 6, plan A): say how a screen should change. Zenith cannot build
 // changes yet, so it says so plainly, keeps every wish in this browser and lets you save
-// them as a plain text file. Never a dead end.
+// them as a plain text file. Never a dead end. With a core that can plan wishes (store.plan
+// and store.apply), the settings a wish names show as "Ready now" while you type, and
+// Apply changes them in one undoable step; the rest is kept as a wish.
 
 import { icon } from "./icons.js";
 
@@ -43,7 +45,120 @@ export function wishesAsText(list) {
   return lines.join("\n");
 }
 
+/**
+ * What a wish's plan shows (zenithd's POST /api/wishes/plan): lines for Ready now ("Mode:
+ * Auto → Dark"), Kept as a wish, what is already so and what clashes, and the Apply
+ * button's words. Empty lists when the wish names no setting.
+ */
+export function planView(plan) {
+  const ready = (plan?.ready ?? []).map((r) =>
+    `${r.label}: ${r.from} → ${r.to}`
+  );
+  const later = [...(plan?.later ?? [])];
+  const n = ready.length;
+  const apply = !n
+    ? ""
+    : later.length
+    ? "Apply and keep the rest"
+    : n === 1
+    ? "Apply 1 change"
+    : `Apply ${n} changes`;
+  return {
+    ready,
+    later,
+    already: [...(plan?.already ?? [])],
+    conflicts: [...(plan?.conflicts ?? [])],
+    apply,
+    canApply: Boolean(plan?.canApply) && n > 0,
+  };
+}
+
+/** The longest one-change line after Apply that the header's quiet line shows whole. */
+const APPLIED_MOST = 22;
+
+/**
+ * The quiet line after Apply, short enough for the header's 10rem: one change by name
+ * ("Text size: 112%"), else by count ("2 settings changed"); the full story is its tooltip
+ * and the kept rest shows on Home. Nothing applied but a wish kept: "Kept as a wish".
+ */
+export function appliedText(ready = [], kept = false) {
+  const n = ready.length;
+  if (!n) return kept ? "Kept as a wish" : "";
+  const one = n === 1 ? `${ready[0].label}: ${ready[0].to}` : "";
+  if (one && one.length <= APPLIED_MOST) return one;
+  return `${n} ${n === 1 ? "setting" : "settings"} changed`;
+}
+
 let dialog = null;
+
+/** Shows a wish's plan under the box, and which button leads. */
+function drawPlan(plan) {
+  const v = planView(plan);
+  // What Apply sends back with the wish, so zenithd writes only what this showed.
+  dialog.plan = plan;
+  const box = dialog.querySelector(".z-wish-plan");
+  const fill = (sel, lines) => {
+    const part = box.querySelector(sel);
+    part.hidden = !lines.length;
+    part.querySelector("ul").replaceChildren(
+      ...lines.map((line) => {
+        const li = document.createElement("li");
+        li.textContent = line;
+        return li;
+      }),
+    );
+  };
+  fill(".z-wish-ready", v.ready);
+  // The rest shows whenever the plan does, so no part of the wish goes unsaid.
+  const shown = v.ready.length || v.conflicts.length || v.already.length;
+  fill(".z-wish-later", shown ? v.later : []);
+  const note = (sel, lines) => {
+    const p = box.querySelector(sel);
+    p.hidden = !lines.length;
+    p.textContent = lines.join(". ");
+  };
+  note(".z-wish-conflict", v.conflicts);
+  note(".z-wish-already", v.already);
+  box.hidden = !shown;
+  const apply = dialog.querySelector(".z-wish-apply");
+  const save = dialog.querySelector(".z-wish-save");
+  // A clash keeps Apply in view but not pressable, so it is plain what waits.
+  apply.hidden = !v.ready.length && !v.conflicts.length;
+  apply.disabled = !v.canApply || Boolean(dialog.applying);
+  apply.textContent = v.apply || "Apply";
+  // The button that does what the wish asks leads; Save wish keeps it all for later.
+  apply.classList.toggle("z-btn-primary", v.ready.length > 0);
+  save.classList.toggle("z-btn-primary", !v.ready.length);
+  save.classList.toggle("z-btn-quiet", v.ready.length > 0);
+}
+
+/** Asks the store for a plan of what is typed now; only the newest answer is drawn. */
+function planNow() {
+  const text = dialog.querySelector("textarea").value.trim();
+  const mine = ++dialog.asked;
+  if (!dialog.store?.plan || !text) {
+    drawPlan(null);
+    return;
+  }
+  const err = dialog.querySelector(".z-wish-error");
+  dialog.store.plan(text).then(
+    (plan) => {
+      if (mine !== dialog.asked) return;
+      if (dialog.planFailed) err.hidden = true;
+      dialog.planFailed = false;
+      drawPlan(plan);
+    },
+    (e) => {
+      if (mine !== dialog.asked) return;
+      drawPlan(null);
+      if (e?.locked) return;
+      // Said, not just gone: the plan and Apply vanish for a reason.
+      dialog.planFailed = true;
+      err.textContent = `Zenith could not read this wish: ${e.message}`;
+      err.hidden = false;
+    },
+  );
+}
 
 function draw(list) {
   dialog.list = list;
@@ -51,7 +166,7 @@ function draw(list) {
   ul.replaceChildren();
   dialog.querySelector(".z-wish-count").textContent = list.length
     ? `${list.length} saved ${dialog.store?.where ?? "in this browser"}`
-    : "Nothing saved yet";
+    : "No wishes kept yet";
   for (const w of list.slice(0, 4)) {
     const li = document.createElement("li");
     const meta = document.createElement("span");
@@ -71,7 +186,7 @@ function draw(list) {
  * list of wishes ([{text, screen, at}], newest first) and `where` says where they are kept.
  * Without one, wishes stay in this browser.
  */
-export function openChangeThis(screen, { onSaved, store } = {}) {
+export function openChangeThis(screen, { onSaved, onApplied, store } = {}) {
   if (!dialog) {
     dialog = document.createElement("dialog");
     dialog.className = "z-dialog";
@@ -89,6 +204,12 @@ export function openChangeThis(screen, { onSaved, store } = {}) {
         <label class="z-label" for="z-wish">Your wish for <span class="z-change-screen"></span></label>
         <textarea id="z-wish" class="z-input z-textarea" rows="4"
           placeholder="For example: put the sound control next to the clock"></textarea>
+        <div class="z-wish-plan" aria-live="polite" hidden>
+          <div class="z-wish-ready" hidden><p class="z-wish-plan-head">Ready now</p><ul></ul></div>
+          <p class="z-wish-conflict" hidden></p>
+          <p class="z-wish-already" hidden></p>
+          <div class="z-wish-later" hidden><p class="z-wish-plan-head">Kept as a wish</p><ul></ul></div>
+        </div>
         <div class="z-dialog-actions">
           <button type="button" class="z-btn z-btn-quiet z-wish-file">${
       icon("download")
@@ -96,6 +217,7 @@ export function openChangeThis(screen, { onSaved, store } = {}) {
           <span class="z-grow"></span>
           <button class="z-btn z-btn-quiet" value="close">Cancel</button>
           <button type="button" class="z-btn z-btn-primary z-wish-save">Save wish</button>
+          <button type="button" class="z-btn z-btn-primary z-wish-apply" hidden>Apply</button>
         </div>
         <p class="z-help z-quiet-error z-wish-error" role="alert" hidden></p>
         <div class="z-wish-list"><h3 class="z-wish-count"></h3><ul class="z-wishes"></ul></div>
@@ -126,6 +248,42 @@ export function openChangeThis(screen, { onSaved, store } = {}) {
         err.hidden = false;
       });
     });
+    dialog.asked = 0;
+    dialog.querySelector("textarea").addEventListener("input", () => {
+      clearTimeout(dialog.planTimer);
+      dialog.planTimer = setTimeout(planNow, 150);
+    });
+    dialog.querySelector(".z-wish-apply").addEventListener("click", () => {
+      const area = dialog.querySelector("textarea");
+      const text = area.value.trim();
+      const err = dialog.querySelector(".z-wish-error");
+      err.hidden = true;
+      if (!text || !dialog.store?.apply || dialog.applying) return;
+      // One Apply at a time: a second click waits for the first (zenithd also refuses a
+      // plan other than the one shown, so a repeat never steps a setting twice).
+      const seen = (dialog.plan?.ready ?? []).map((r) => [r.id, r.value]);
+      const apply = dialog.querySelector(".z-wish-apply");
+      dialog.applying = true;
+      apply.disabled = true;
+      dialog.store.apply(text, dialog.dataset.screen, seen).then((answer) => {
+        dialog.applying = false;
+        area.value = "";
+        drawPlan(null);
+        dialog.close();
+        dialog.onAppliedHook?.(answer);
+      }, (e) => {
+        dialog.applying = false;
+        if (e.data?.plan) drawPlan(e.data.plan);
+        else drawPlan(dialog.plan);
+        if (e.locked) return;
+        err.textContent = e.data?.stale
+          ? "Settings changed meanwhile, so nothing was applied. Check the plan and apply again."
+          : e.status === 409
+          ? "Two parts of the wish set one setting two ways. Keep one to apply it."
+          : `Nothing was changed: ${e.message}`;
+        err.hidden = false;
+      });
+    });
     dialog.querySelector(".z-wish-file").addEventListener("click", () => {
       const text = dialog.querySelector("textarea").value.trim();
       const draft = text
@@ -147,7 +305,13 @@ export function openChangeThis(screen, { onSaved, store } = {}) {
   }
   dialog.dataset.screen = screen;
   dialog.onSavedHook = onSaved;
+  dialog.onAppliedHook = onApplied;
   dialog.store = store ?? null;
+  dialog.querySelector(".z-change-note").textContent = store?.plan
+    ? "Zenith changes the settings a wish names when you press Apply, and keeps the rest for when it can build it."
+    : "Zenith cannot build changes yet. It keeps what you write here and will read it when it can.";
+  drawPlan(null);
+  planNow();
   dialog.querySelector(".z-wish-error").hidden = true;
   dialog.querySelector(".z-change-screen").textContent = screen;
   if (store) store.load().then(draw, () => draw([]));

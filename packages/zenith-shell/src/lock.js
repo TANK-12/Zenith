@@ -152,6 +152,13 @@ function draw(status) {
   // Behaviour sign-in locked it (never unlocks it): said once, calmly, under the title.
   view.reason.hidden = remote || damaged ||
     view.status.lockReason !== "behaviour";
+  // A behaviour lock: what was being typed in Ask or Change this was most likely someone
+  // else's, so it goes (a lock by hand keeps the owner's own words).
+  for (const box of document.querySelectorAll(".z-ask-input, #z-wish")) {
+    if (view.reason.hidden || !box.value) continue;
+    box.value = "";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   // The damage line already names the reset, so the foot does not say it twice.
   view.forgot.hidden = remote || damaged;
   const line = lockLine(view.status);

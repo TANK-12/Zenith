@@ -28,6 +28,7 @@ pub mod server;
 pub mod settings;
 pub mod signin;
 pub mod util;
+pub mod wish;
 
 pub use config::Config;
 pub use server::Server;

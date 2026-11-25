@@ -489,7 +489,10 @@ anything.
   (nine items, all fixed: Learn without the passcode, recovery past the careful gate, phone
   answers carrying behaviour data, unscored windows after a restart, a check stuck after a
   lock, and four lower); visual critic round 1 (mean 8.0) and round 2 (mean 8.48, 5 of 12
-  screens at 8.5; its findings are the next step, see `docs/STATUS.json`).
+  screens at 8.5; fixed), code critic 2 (seven items, all fixed, among them toggles that reset
+  trust and learning that took a stranger), visual round 3 (mean 8.51; the sticky head had
+  regressed, fixed) and round 4 (14 of 14 screens at 8.5 or more, mean 8.76; its three low
+  items fixed: test box height, balanced lines, a hairline under the head once scrolled).
 - Verified: `cargo test -q -p zenithd` 134 passed (three runs in a row); zenith-shell 56
   node tests; release budget: a 64-event batch 0.06 ms, training 500 + 500 windows 186 ms;
   `~/Forge/outputs/1462/check_behaviour.py` (a real zenithd and the real shell in headless
@@ -503,16 +506,62 @@ anything.
   figure comes from simulated typists, not real people; one odd window can make a careful
   action ask for the passcode.
 
+## Wishes that come true, first rung (task 1462, 2026-11-25)
+Item 3 of the ranked list. Change this reads a wish as it is typed and shows what Apply does.
+- **zenithd** (`crates/zenithd/src/wish.rs`, `crates/zenithd/registry/wishes.json`): a wish
+  is cut at punctuation and at whole joining words (never inside a label that holds one,
+  such as "Icons and words"); each part is matched in whole words against the settings in
+  use (a value's words, the setting's name, filler skipped; a range takes the one number
+  typed), and step words ("bigger", "quieter", "less motion") move through the option order
+  (`steps` in `packages/zenith-ui/src/settings.json`). The plan: Ready now (from and to),
+  Already ("Mode is already Dark"; "the least it goes" at an end), clashes (two parts set
+  one setting two ways, at the ends of the order too; they block Apply) and the rest, kept
+  as a wish. POST /api/wishes/plan writes nothing; /api/wishes/apply writes every ready
+  change as one settings change (one Undo takes them back) and saves the rest as a wish.
+  Apply sends the changes it showed (`seen`): a plan that reads otherwise now (a setting
+  changed meanwhile, a second click) writes nothing and answers 409 with the new plan.
+  Careful settings ask for the passcode, checked under the same hold of the lock as the
+  write; phones never get local-only settings; 423 while locked.
+- **Faces**: `packages/zenith-ui/src/change.js` (the live plan under the box, Apply leads, a
+  clash keeps Apply in view but blocked, a failed plan is said), `packages/zenith-shell/src/app.js`
+  (after Apply the quiet line names one change or counts them, its tooltip has every value
+  and the kept rest; Home's recent wishes are drawn again). The header's quiet line now
+  keeps 14rem (was 10rem), so such a line shows whole at 112% text. A behaviour lock
+  empties Change this as it does Ask.
+- Reviews: code critic (1 high, 4 medium, 7 low: a double click on Apply stepped twice, a
+  stale plan applied, opposite steps at the ends, options sharing a word clashed with
+  themselves, joins across line breaks, numbers like 12.5, "i'd like", the careful recheck,
+  a failed plan said nothing, Change this kept across a behaviour lock, a flaky behaviour
+  test; all fixed except L1 below) and visual critic round 4 (wishes 2 of 7 at 8.5, mean
+  8.00: Apply clipped on a phone, the applied line cut short, the clash plain, "Saved for
+  later" before anything was saved; all fixed).
+- Verified (2026-11-25, session 9): `cargo test -p zenithd` 151 passed (new: opposite steps
+  at both ends, labels holding a join, joins across line breaks, 12.5 and "12 200", "i'd
+  like it dark", a repeated or stale Apply answered 409 with the new plan, a careful wish);
+  node 157 (zenith-ui 101, zenith-shell 56); `bin/zenith-dev check --tests` 0 problems;
+  `~/Forge/outputs/1462/check_wish.py` (a real zenithd and the real shell in headless
+  Chrome): 23 of 23, among them a double click changing Text size once, the phone row with
+  nothing scrolling sideways, the quiet line whole, the clash's edge and blocked Apply, the
+  rest shown beside Already lines, a too-long wish said, a behaviour lock emptying Change
+  this (lock screen drawn for a behaviour answer; a hand lock keeps it). Behaviour check
+  after this session's shell changes: 67 of 67. Shots: `~/Forge/outputs/1462/shots/after-wish-*.png`.
+- Open question (not understood): in `check_behaviour.py`, opening Change this and closing
+  it just before the stranger types made "Learn it" after the lock learn nothing, twice
+  (without that step: 67 of 67). Worth a look: does something in that flow clear what
+  led to the lock?
+- Left on purpose (L1): Undo after Apply takes the settings back and keeps the saved rest
+  (wishes are never deleted; Withdraw in Change this). Honest limits: whole words only, so
+  "drak" or "bigger bigger" wait as a wish; hue names ("teal") are not wish words yet; a
+  wish changes settings only, never layout or new cards.
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
 (ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and
 aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
-0. Task 1462 carries on: the visual critic's round-2 findings for behaviour sign-in
-   (`~/Forge/outputs/1462/visual-critic-behaviour-r2.md`) and a second code critic's report
-   (`~/Forge/outputs/1462/code-critic-behaviour-r2.md` when it is there), then wishes that
-   come true (first rung) and history you can restore (ranked list, section 5).
+0. Task 1462 carries on: History you can restore (ranked list item 4; the plan is in the
+   task's State), then its critics, the WhatsApp summary and the open question above.
 1. Native window-close (`CloseRequested`) unsaved-work prompt in `crates/zenith-host` and
    network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
 2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked

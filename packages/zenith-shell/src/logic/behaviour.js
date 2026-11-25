@@ -253,8 +253,8 @@ export function summaryLine(status, now = Date.now()) {
     case "damaged":
       return "The saved file could not be read. The passcode lock still works.";
     default:
-      // Without a passcode the page's own box says to set one first.
-      return status?.passcodeSet ? "Nothing is learnt or kept." : "";
+      // Off, with or without a passcode (the page's own box says to set one first).
+      return "Nothing is learnt or kept.";
   }
 }
 
@@ -320,6 +320,9 @@ export function carefulWhat(path = "", body = {}) {
     "/api/search/forget": "Forgetting search picks",
     "/api/settings/undo": "Undoing that change",
     "/api/settings/redo": "Redoing that change",
+    "/api/settings/restore": "Restoring earlier settings",
+    "/api/settings/reset": "Resetting settings to their defaults",
+    "/api/wishes/apply": "Applying this wish",
   };
   return words[path] ?? "This";
 }

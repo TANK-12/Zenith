@@ -34,6 +34,12 @@ function build() {
   const d = document.createElement("dialog");
   d.className = "z-dialog zs-dialog zs-devices-dialog zs-bh-dialog";
   d.tabIndex = -1;
+  // The head's hairline shows only once the page scrolls under it (shell.css).
+  d.addEventListener(
+    "scroll",
+    () => d.toggleAttribute("data-scrolled", d.scrollTop > 0),
+    { passive: true },
+  );
   d.setAttribute("aria-labelledby", "zs-bh-title");
   d.innerHTML = `
     <div class="zs-devices-head">
@@ -61,6 +67,7 @@ function build() {
         <button type="button" class="z-btn zs-quiet-btn zs-bh-test">Start test mode</button>
       </div>
     </section>
+    <p class="zs-devices-note" role="status" aria-live="polite"></p>
     <p class="zs-devices-help zs-bh-what">Zenith learns the rhythm of your typing and pointer in its own window, and locks itself if someone else seems to be using it. It never unlocks Zenith: only your passcode does.</p>
     <p class="zs-bh-needs" hidden><span>Set a passcode first: behaviour sign-in only adds to it.</span>
       <button type="button" class="z-btn zs-quiet-btn zs-bh-signin">Open Sign-in</button></p>
@@ -99,13 +106,13 @@ function build() {
       <div class="zs-bh-sure" role="group" aria-labelledby="zs-bh-sure-text" hidden>
         <span class="zs-bh-sure-text" id="zs-bh-sure-text"></span>
         <span class="zs-bh-sure-buttons">
-          <button type="button" class="z-btn zs-quiet-btn zs-bh-no">Keep</button>
+          <button type="button" class="z-btn zs-bh-banner-plain zs-bh-no">Keep</button>
           <button type="button" class="z-btn zs-bh-yes"></button>
         </span>
       </div>
       <p class="zs-devices-help">Only Zenith's own window counts. Behaviour can be imitated, so it only adds to the passcode.</p>
     </section>
-    <p class="zs-devices-note" role="status" aria-live="polite"></p>`;
+`;
   document.body.append(d);
   const q = (s) => d.querySelector(s);
   return {

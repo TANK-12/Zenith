@@ -30,7 +30,7 @@ export {
   valueLabel,
 } from "./settings.js";
 export { glyph, icon, ICONS, STATUS, statusChip } from "./icons.js";
-export { openChangeThis } from "./change.js";
+export { appliedText, openChangeThis } from "./change.js";
 export { openMenu } from "./menu.js";
 export { roving } from "./roving.js";
 export { hideTip, showTip } from "./tooltip.js";

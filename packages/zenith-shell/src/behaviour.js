@@ -247,8 +247,7 @@ const BANNERS = {
     actions: [["learn", "Learn it…", "main"], ["dismiss", "Not now", "plain"]],
   },
   test: {
-    text:
-      "Test mode: Zenith will not lock or learn. Hand over the keyboard, type in the box and watch trust.",
+    text: "Test mode: nothing locks or learns. Let someone type in this box.",
     actions: [["end-test", "End test", "plain"]],
   },
   unfamiliar: {

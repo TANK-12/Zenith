@@ -711,12 +711,18 @@ fn the_owner_stays_and_a_stranger_is_locked_out_end_to_end() {
     assert!(note.is_none());
     on(&b);
     let mut seq = 0;
-    let outs = send(&b, "tab", &mut seq, typed(OWNER, 60, 101, 1000.0));
+    // In batches that let each model finish, so how many windows are kept never hangs
+    // on how fast the background training runs (it failed under load at 60 in one go).
+    let mut outs = Vec::new();
+    for k in 0..6 {
+        let t0 = 1000.0 + k as f64 * 1e6;
+        outs.extend(send(&b, "tab", &mut seq, typed(OWNER, 10, 101 + k, t0)));
+        b.settle();
+    }
     assert!(
         outs.iter().all(|o| !o.lock),
         "the owner was locked out while learning"
     );
-    b.settle();
     let st = b.status(true);
     assert_eq!(st.str_of("stage"), Some("active"));
     let typing = st.get("typing").unwrap();

@@ -1774,12 +1774,78 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
 
 .z-dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--z-space-4);
+  gap: var(--z-space-3) var(--z-space-4);
+}
+
+/* A plan under the box: 20px down to the actions, as everywhere a block ends. */
+.z-wish-plan:not([hidden]) + .z-dialog-actions {
+  margin-top: var(--z-space-5);
+}
+
+/* On a phone Apply takes its own full-width row first; the rest wrap below it. */
+@media (max-width: 512px) {
+  .z-dialog-actions .z-wish-apply:not([hidden]) {
+    order: -1;
+    flex: 1 0 100%;
+  }
+
+  .z-dialog-actions:has(> .z-wish-apply:not([hidden])) .z-grow {
+    display: none;
+  }
+}
+
+/* Save as file has no resting shape when it can be pressed, so none when it cannot. */
+.z-btn.z-wish-file:disabled {
+  border-color: transparent;
 }
 
 .z-grow {
   flex: 1;
+}
+
+/* A wish's plan (change.js): Ready now, what clashes or is already so, Saved for later. */
+.z-wish-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+  margin-top: var(--z-space-3);
+  padding: var(--z-space-3);
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface-2);
+  font-size: var(--z-text-s);
+}
+
+.z-wish-plan[hidden],
+.z-wish-plan [hidden] {
+  display: none;
+}
+
+.z-wish-plan-head {
+  margin: 0 0 2px;
+  color: var(--z-ink-2);
+  font-weight: 600;
+}
+
+.z-wish-plan ul {
+  margin: 0;
+  padding-left: var(--z-space-4);
+  color: var(--z-ink);
+}
+
+.z-wish-conflict,
+.z-wish-already {
+  margin: 0;
+  color: var(--z-ink-2);
+}
+
+/* A clash blocks Apply: it says so in the warning colour's edge, ink words. */
+.z-wish-conflict {
+  padding-left: var(--z-space-2);
+  border-left: 3px solid var(--z-warn);
+  color: var(--z-ink);
+  font-weight: 600;
 }
 
 .z-wish-list h3 {

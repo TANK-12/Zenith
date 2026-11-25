@@ -166,6 +166,7 @@
     },
     {
       "id": "look.text",
+      "steps": { "next": ["bigger", "larger"], "prev": ["smaller"] },
       "group": "Shell",
       "module": "shell",
       "label": "Text size",
@@ -205,6 +206,10 @@
     },
     {
       "id": "look.motion",
+      "steps": {
+        "next": ["less motion", "calmer", "less animation"],
+        "prev": ["more motion", "more animation"]
+      },
       "group": "Shell",
       "module": "shell",
       "label": "Motion",
@@ -239,6 +244,7 @@
     },
     {
       "id": "sound.level",
+      "steps": { "next": ["louder"], "prev": ["quieter", "softer"] },
       "group": "Sound",
       "module": "shell",
       "label": "Sound level",

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 const SETTINGS: &str = r#"{"settings":[
   {"id":"look.mode","group":"Look","label":"Mode","type":"choice","default":"auto","help":"Light or dark.","options":[{"value":"auto"},{"value":"light","alone":["light"]},{"value":"dark","words":["night"],"alone":["dark"]}]},
   {"id":"look.style","group":"Look","label":"Style","type":"choice","default":"zenith","optionsFrom":"looks"},
-  {"id":"sound.level","group":"Sound","label":"Sound","type":"choice","default":"off","options":[{"value":"off","alone":["mute"]},{"value":"touches"},{"value":"full"}]},
+  {"id":"sound.level","group":"Sound","label":"Sound","type":"choice","default":"off","steps":{"next":["louder"],"prev":["quieter"]},"options":[{"value":"off","alone":["mute"]},{"value":"touches"},{"value":"full"}]},
   {"id":"sound.player","group":"Sound","label":"Music player","type":"planned"}
 ]}"#;
 
@@ -71,6 +71,10 @@ impl Scratch {
         w(
             "crates/zenithd/registry/careful.json",
             include_str!("../registry/careful.json"),
+        );
+        w(
+            "crates/zenithd/registry/wishes.json",
+            include_str!("../registry/wishes.json"),
         );
         w("packages/zenith-ui/src/settings.json", SETTINGS);
         w(
@@ -526,6 +530,212 @@ fn ranges_with_several_parts_get_the_whole_file_or_416() {
     }
     let one = ask("bytes=2-4");
     assert_eq!((one.status, one.body.as_slice()), (206, &b"cde"[..]));
+}
+
+#[test]
+fn a_wish_changes_settings_in_one_undo_and_keeps_the_rest() {
+    let scratch = Scratch::new();
+    let c = scratch.start();
+    let wish =
+        r#"{"text":"Make it dark, louder and add a weather card","screen":"Home","place":"home"}"#;
+    let plan = c.post("/api/wishes/plan", wish).json();
+    let ready = plan.get("ready").unwrap().as_array().unwrap();
+    let said: Vec<(&str, &str, &str)> = ready
+        .iter()
+        .map(|r| {
+            (
+                r.str_of("id").unwrap(),
+                r.str_of("from").unwrap(),
+                r.str_of("to").unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        vec![
+            ("look.mode", "Auto", "Dark"),
+            ("sound.level", "Off", "Touches")
+        ]
+    );
+    assert_eq!(
+        plan.get("later").unwrap().to_json(),
+        r#"["add a weather card"]"#
+    );
+    assert_eq!(plan.get("canApply"), Some(&Value::Bool(true)));
+    // Planning writes nothing.
+    assert_eq!(
+        c.get("/api/settings")
+            .json()
+            .get("values")
+            .unwrap()
+            .str_of("look.mode"),
+        Some("auto")
+    );
+    // Two ways for one setting: a conflict, and Apply waits.
+    let clash = c
+        .post("/api/wishes/plan", r#"{"text":"dark and light"}"#)
+        .json();
+    assert_eq!(clash.get("conflicts").unwrap().as_array().unwrap().len(), 1);
+    assert_eq!(clash.get("canApply"), Some(&Value::Bool(false)));
+    assert_eq!(
+        c.post("/api/wishes/apply", r#"{"text":"dark and light"}"#)
+            .status,
+        409
+    );
+    // Apply: both settings in one change, and the rest saved as a wish.
+    let done = c.post("/api/wishes/apply", wish);
+    assert_eq!(done.status, 200);
+    let v = done.json();
+    let values = v.get("settings").unwrap().get("values").unwrap().clone();
+    assert_eq!(
+        (values.str_of("look.mode"), values.str_of("sound.level")),
+        (Some("dark"), Some("touches"))
+    );
+    assert_eq!(
+        v.get("wish").unwrap().str_of("text"),
+        Some("add a weather card")
+    );
+    let wishes = c.get("/api/wishes").json();
+    assert_eq!(wishes.get("items").unwrap().as_array().unwrap().len(), 1);
+    // Already so: said, and nothing written.
+    let again = c
+        .post("/api/wishes/plan", r#"{"text":"make it dark"}"#)
+        .json();
+    assert_eq!(again.get("ready").unwrap().as_array().unwrap().len(), 0);
+    assert_eq!(
+        again.get("already").unwrap().to_json(),
+        r#"["Mode is already Dark"]"#
+    );
+    // One undo takes the whole wish back.
+    assert_eq!(c.post("/api/settings/undo", "{}").status, 200);
+    let values = c.get("/api/settings").json().get("values").unwrap().clone();
+    assert_eq!(
+        (values.str_of("look.mode"), values.str_of("sound.level")),
+        (Some("auto"), Some("off"))
+    );
+    // A step past the end of the options is said, not wrapped round.
+    let quiet = c
+        .post("/api/wishes/plan", r#"{"text":"quieter please"}"#)
+        .json();
+    assert_eq!(quiet.get("ready").unwrap().as_array().unwrap().len(), 0);
+    assert!(quiet
+        .get("already")
+        .unwrap()
+        .to_json()
+        .contains("Sound is already Off"));
+    // Nothing that names a setting in whole words acts: a near miss is kept for later.
+    let typo = c.post("/api/wishes/plan", r#"{"text":"drak"}"#).json();
+    assert_eq!(typo.get("later").unwrap().to_json(), r#"["drak"]"#);
+    assert_eq!(c.post("/api/wishes/apply", r#"{"text":"  "}"#).status, 400);
+}
+
+#[test]
+fn a_wish_that_changes_a_careful_setting_is_careful() {
+    let scratch = Scratch::new();
+    let mut core = Core::open(scratch.config());
+    core.careful = json::parse(r#"{"routes":[],"settings":["look.mode"]}"#).unwrap();
+    let wish = |t: &str| json::obj([("text", Value::from(t))]);
+    let careful = |p: &str, t: &str| crate::server::is_careful(&core, p, &wish(t));
+    assert!(careful("/api/wishes/apply", "make it dark and louder"));
+    assert!(!careful("/api/wishes/apply", "louder"));
+    assert!(!careful("/api/wishes/apply", "a weather card"));
+    // Planning changes nothing, so it never asks.
+    assert!(!careful("/api/wishes/plan", "make it dark"));
+}
+
+#[test]
+fn a_wish_applies_only_the_plan_it_showed_and_reads_what_was_meant() {
+    let scratch = Scratch::new();
+    // The real registry: Text size, Rail and Fixed hue with their steps and labels.
+    fs::write(
+        scratch.repo().join("packages/zenith-ui/src/settings.json"),
+        include_str!("../../../packages/zenith-ui/src/settings.json"),
+    )
+    .unwrap();
+    let c = scratch.start();
+    let plan = |text: &str| {
+        let body = json::obj([("text", Value::from(text))]).to_json();
+        c.post("/api/wishes/plan", &body).json()
+    };
+    let ready = |v: &Value| -> Vec<String> {
+        v.get("ready")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| format!("{}:{}", r.str_of("id").unwrap(), r.str_of("to").unwrap()))
+            .collect()
+    };
+    let count = |v: &Value, key: &str| v.get(key).unwrap().as_array().unwrap().len();
+    // Opposite steps clash at the end of the order as in the middle (Text size starts at
+    // its least, Sound at Off).
+    for text in [
+        "bigger and smaller",
+        "text smaller, text bigger",
+        "louder, quieter",
+    ] {
+        let v = plan(text);
+        assert_eq!(count(&v, "conflicts"), 1, "{text}: {}", v.to_json());
+        assert_eq!(v.get("canApply"), Some(&Value::Bool(false)), "{text}");
+    }
+    // Twice past the end is still said once, with where it stops.
+    let v = plan("quieter and quieter");
+    assert_eq!(
+        v.get("already").unwrap().to_json(),
+        r#"["Sound level is already Off, the least it goes"]"#
+    );
+    // The value whose own label the wish names wins, and a label holding a join stays whole.
+    assert_eq!(
+        ready(&plan("rail icons and words")),
+        vec!["shell.rail:Icons and words"]
+    );
+    assert_eq!(count(&plan("rail words"), "conflicts"), 0);
+    // A join is a whole word between any spaces.
+    let v = plan("dark and\nlight");
+    assert_eq!(count(&v, "conflicts"), 1, "{}", v.to_json());
+    assert_eq!(count(&v, "later"), 0);
+    // Numbers as typed: a decimal is one number; two numbers name nothing.
+    assert_eq!(ready(&plan("hue 12.5")), vec!["look.hue:13°"]);
+    let v = plan("hue 12 200");
+    assert_eq!(count(&v, "ready"), 0);
+    assert_eq!(v.get("later").unwrap().to_json(), r#"["hue 12 200"]"#);
+    // Everyday phrasing.
+    assert_eq!(
+        ready(&plan("i'd like it dark please")),
+        vec!["look.mode:Dark"]
+    );
+    assert_eq!(ready(&plan("text even bigger")), vec!["look.text:112%"]);
+    // Apply sends what it showed: the same click twice is stale and writes nothing more.
+    let shown = plan("text bigger");
+    let seen = Value::Arr(
+        shown
+            .get("ready")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                Value::Arr(vec![
+                    Value::from(r.str_of("id").unwrap()),
+                    r.get("value").unwrap().clone(),
+                ])
+            })
+            .collect(),
+    );
+    let mut body = json::obj([("text", Value::from("text bigger"))]);
+    body.set("seen", seen);
+    let body = body.to_json();
+    assert_eq!(c.post("/api/wishes/apply", &body).status, 200);
+    let twice = c.post("/api/wishes/apply", &body);
+    assert_eq!(twice.status, 409, "{}", twice.text());
+    let v = twice.json();
+    assert_eq!(v.get("stale"), Some(&Value::Bool(true)));
+    assert_eq!(ready(v.get("plan").unwrap()), vec!["look.text:125%"]);
+    let text = c.get("/api/settings").json();
+    assert_eq!(text.get("values").unwrap().str_of("look.text"), Some("112"));
+    // Something that is not the list of changes shown is refused the same way.
+    let odd = r#"{"text":"text bigger","seen":"yes"}"#;
+    assert_eq!(c.post("/api/wishes/apply", odd).status, 409);
 }
 
 #[test]

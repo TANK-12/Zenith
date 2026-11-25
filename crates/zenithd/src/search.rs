@@ -534,15 +534,15 @@ fn file_items(core: &Core, source: &Value) -> Vec<Item> {
 }
 
 /// One option of a choice: its value, label and the other words for it.
-struct Opt {
-    value: Value,
-    label: String,
-    words: String,
+pub(crate) struct Opt {
+    pub value: Value,
+    pub label: String,
+    pub words: String,
     /// Words that name this value without the setting ("dark", "mute").
-    alone: String,
+    pub alone: String,
 }
 
-fn options(e: &Entry) -> Vec<Opt> {
+pub(crate) fn options(e: &Entry) -> Vec<Opt> {
     e.raw
         .get("options")
         .and_then(Value::as_array)
@@ -573,7 +573,7 @@ fn options(e: &Entry) -> Vec<Opt> {
 }
 
 /// A value as text: strings as they are, the rest as JSON.
-fn plain(v: &Value) -> String {
+pub(crate) fn plain(v: &Value) -> String {
     match v {
         Value::Str(s) => s.clone(),
         other => other.to_json(),
@@ -588,7 +588,7 @@ fn capitalised(s: &str) -> String {
 }
 
 /// A setting's value the way the Settings place labels it.
-fn value_label(e: &Entry, v: &Value) -> String {
+pub(crate) fn value_label(e: &Entry, v: &Value) -> String {
     match &e.kind {
         Kind::Toggle => String::from(if *v == Value::Bool(true) { "On" } else { "Off" }),
         Kind::Range { .. } => match v.as_f64() {

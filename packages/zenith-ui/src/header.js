@@ -25,7 +25,7 @@ const CRUMB_SHARE = 0.34;
 // The rem the quiet line keeps before the crumb grows into its column (a message and Undo),
 // the least it has before the crumb gives some back (Undo and a few words), and how far the
 // crumb gives way (room for a last segment such as …/components).
-const QUIET_KEEP = 10;
+const QUIET_KEEP = 14;
 const QUIET_FLOOR = 6;
 const CRUMB_GIVE = 9;
 const PHONE = `(max-width: ${PHONE_MAX}px)`;
@@ -402,7 +402,7 @@ export class ZHeader extends HTMLElement {
       this.style.setProperty("--z-crumb-w", `${result.crumb}px`);
     } else if (!isPhone()) {
       // The crumb takes free header space first: what the right cluster leaves (the
-      // quiet line's column) past the 10rem the quiet line keeps for a message and its
+      // quiet line's column) past the 14rem the quiet line keeps for a message and its
       // Undo, up to 34% of the header, 24rem at most; where the quiet line has under 6rem
       // (768 wide), the crumb gives it room for Undo, down to 9rem. It depends on the
       // header's size only, never on the address, so it never moves when focus does.
@@ -474,10 +474,11 @@ export class ZHeader extends HTMLElement {
 
   /**
    * The quiet line: one message at a time. It clears after 8s unless it is an error or
-   * Undo has the pointer or focus; with undo it carries an Undo button.
+   * Undo has the pointer or focus; with undo it carries an Undo button; detail is the
+   * tooltip when the line says it short.
    */
-  say(text, { undo = false, error = false } = {}) {
-    this.quiet?.say(text, { undo, error });
+  say(text, { undo = false, error = false, detail = "" } = {}) {
+    this.quiet?.say(text, { undo, error, detail });
   }
 
   /** What the quiet line says now (tests read it). */

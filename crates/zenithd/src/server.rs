@@ -34,6 +34,7 @@ use crate::recovery;
 use crate::search;
 use crate::signin::{self, Gate, SignIn};
 use crate::util::{random_token, same_secret};
+use crate::wish;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -1115,6 +1116,15 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
             Ok(()) => Response::json(200, &core.learned_json()),
             Err(e) => Response::error(500, &e),
         },
+        "/api/wishes/plan" | "/api/wishes/apply" => {
+            // The careful check once more, under the same hold of the lock as
+            // the write, as for undo: nothing changes between check and write.
+            if careful_now && is_careful(&core, p, &body) {
+                drop(core);
+                return careful_refused(shared);
+            }
+            wish_post(&mut core, p, &body, remote)
+        }
         "/api/wishes" | "/api/asks" => {
             let kind = &p["/api/".len()..];
             let s = |k: &str| body.str_of(k).unwrap_or("");
@@ -1137,7 +1147,7 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
 
 /// Whether a change is a careful action (registry/careful.json): a listed
 /// route, or a change, undo or redo that touches a listed setting.
-fn is_careful(core: &Core, p: &str, body: &Value) -> bool {
+pub(crate) fn is_careful(core: &Core, p: &str, body: &Value) -> bool {
     let listed = |key: &str, what: &str| {
         core.careful
             .get(key)
@@ -1152,6 +1162,11 @@ fn is_careful(core: &Core, p: &str, body: &Value) -> bool {
             .get("changes")
             .and_then(Value::as_object)
             .is_some_and(|c| c.iter().any(|(id, _)| listed("settings", id))),
+        // A wish's changes are careful as the same settings changed by hand.
+        "/api/wishes/apply" => wish::plan(core, body.str_of("text").unwrap_or(""), false)
+            .changes()
+            .iter()
+            .any(|(id, _)| listed("settings", id)),
         "/api/settings/undo" | "/api/settings/redo" => core
             .settings
             .as_ref()
@@ -1165,6 +1180,77 @@ fn is_careful(core: &Core, p: &str, body: &Value) -> bool {
             .is_some_and(|c| c.set.iter().any(|(id, _, _)| listed("settings", id))),
         _ => false,
     }
+}
+
+/// A wish planned (what it would change, nothing written) or applied: every
+/// ready change as one settings change (one undo), the rest saved as a wish.
+fn wish_post(core: &mut Core, p: &str, body: &Value, remote: bool) -> Response {
+    let text = body.str_of("text").unwrap_or("").trim();
+    if text.chars().count() > wish::LONGEST {
+        return Response::error(413, "That wish is too long to read at once");
+    }
+    let plan = wish::plan(core, text, remote);
+    if p.ends_with("plan") {
+        return Response::json(200, &plan.to_json());
+    }
+    if text.is_empty() {
+        return Response::error(400, "send {\"text\": \"...\"}");
+    }
+    if plan.conflicted() {
+        let mut v = json::obj([(
+            "error",
+            Value::from("Two parts of the wish set one setting two ways"),
+        )]);
+        v.set("plan", plan.to_json());
+        return Response::json(409, &v);
+    }
+    // Apply sends the changes it showed: a plan that reads otherwise now (a
+    // setting changed meanwhile, or the same click twice) writes nothing and
+    // is answered with the new plan to show.
+    if let Some(seen) = body.get("seen") {
+        let shown: Option<Vec<(String, Value)>> = seen.as_array().and_then(|list| {
+            list.iter()
+                .map(|x| match x.as_array() {
+                    Some([Value::Str(id), v]) => Some((id.clone(), v.clone())),
+                    _ => None,
+                })
+                .collect()
+        });
+        if shown.as_deref() != Some(plan.changes().as_slice()) {
+            let mut v = json::obj([
+                (
+                    "error",
+                    Value::from(
+                        "Settings changed since this plan was shown, so nothing was applied",
+                    ),
+                ),
+                ("stale", Value::Bool(true)),
+            ]);
+            v.set("plan", plan.to_json());
+            return Response::json(409, &v);
+        }
+    }
+    let mut out = json::obj([("plan", plan.to_json())]);
+    if !plan.ready.is_empty() {
+        match core.set_settings(&plan.changes()) {
+            Ok(v) => out.set("settings", v),
+            Err(e) => return Response::error(400, &e),
+        }
+    }
+    if !plan.later.is_empty() {
+        let s = |k: &str| body.str_of(k).unwrap_or("");
+        match core
+            .records
+            .add("wishes", &plan.later.join("; "), s("screen"), s("place"))
+        {
+            Ok(v) => out.set("wish", v),
+            Err(e) => out.set(
+                "warning",
+                Value::from(format!("The rest was not saved: {e}")),
+            ),
+        }
+    }
+    Response::json(200, &out)
 }
 
 /// A careful action while trust is low: the passcode first.

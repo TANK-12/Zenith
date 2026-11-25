@@ -2,6 +2,7 @@
 // go through the core, so the window holds nothing that a restart could lose.
 
 import {
+  appliedText,
   icon,
   openChangeThis,
   renderSettings,
@@ -349,6 +350,11 @@ function signinDialog(opts) {
   }, opts);
 }
 
+/** Home lists the recent wishes: drawn again once one is kept, while Home shows. */
+function homeAgain() {
+  if (current === "home" && !pane.dataset.app) show("home");
+}
+
 /** Behaviour sign-in's page (behaviour-page.js): see, pause, test or delete what it learnt. */
 function behaviourPage() {
   return openBehaviour({ core, say, signin: () => signinDialog() });
@@ -670,8 +676,36 @@ function wire() {
           await core.post("/api/wishes", { text, screen, place: current });
           return wishes();
         },
+        // What a wish would change (nothing written), and Apply: every ready change
+        // as one settings change in zenithd, the rest saved as a wish.
+        plan: (text) => core.post("/api/wishes/plan", { text }),
+        // seen: the changes the plan showed, so zenithd writes only those.
+        apply: (text, screen, seen) =>
+          core.post("/api/wishes/apply", {
+            text,
+            screen,
+            place: current,
+            seen,
+          }),
       },
-      onSaved: () => say("Wish saved in Zenith. It cannot build changes yet"),
+      onSaved: () => {
+        say("Wish saved in Zenith. It cannot build changes yet");
+        homeAgain();
+      },
+      onApplied: (answer) => {
+        if (answer.settings?.values) take(answer.settings.values);
+        const ready = answer.plan?.ready ?? [];
+        const full = [
+          ready.map((r) => `${r.label}: ${r.to}`).join(", "),
+          answer.wish ? "the rest is kept as a wish" : "",
+        ].filter(Boolean).join("; ");
+        say(appliedText(ready, Boolean(answer.wish)) || "Nothing to change", {
+          undo: ready.length > 0,
+          detail: full,
+        });
+        if (answer.warning) say(answer.warning, { error: true });
+        homeAgain();
+      },
     });
   });
 }

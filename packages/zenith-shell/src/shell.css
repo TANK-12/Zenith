@@ -1839,7 +1839,9 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
 
 .zs-bh-banner-text {
   margin: 0;
-  min-width: 0;
+  min-width: min(15rem, 100%);
+  /* Two even lines, never one word left alone on the second. */
+  text-wrap: balance;
 }
 
 .zs-bh-banner-score {
@@ -1873,6 +1875,8 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
   flex: none;
   width: 13rem;
   height: 32px;
+  min-height: 32px;
+  block-size: 32px;
   font-size: var(--z-text-s);
 }
 
@@ -1998,6 +2002,7 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
 
 .zs-bh-line {
   min-width: 0;
+  text-wrap: balance;
 }
 
 .zs-bh-line:empty {
@@ -2026,13 +2031,20 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
    the head reaches up over the dialog's top padding, so nothing scrolls by above it. */
 .zs-bh-dialog .zs-devices-head {
   position: sticky;
-  top: 0;
+  /* Chrome measures a sticky top inside the dialog's padding: this puts it at the
+     dialog's own top edge, so at rest it stays where it is. */
+  top: calc(-1 * var(--bh-pad-top));
   z-index: 1;
   margin-top: calc(-1 * var(--bh-pad-top));
   margin-bottom: var(--z-space-2);
   padding-top: calc(var(--bh-pad-top) - 4px);
   padding-bottom: var(--z-space-2);
   background: var(--z-surface);
+}
+
+/* Once the page scrolls, a hairline shows that the head floats over what passes under. */
+.zs-bh-dialog[data-scrolled] .zs-devices-head {
+  box-shadow: 0 1px 0 var(--z-border);
 }
 
 .zs-bh-pill {

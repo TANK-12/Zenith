@@ -170,8 +170,12 @@ test("the pill and the line say where it stands", () => {
     pillText({ enabled: false, damaged: ["/x"] }),
     "Off, file set aside",
   );
-  // Without a passcode the page's own box says to set one; the line says nothing twice.
-  assert.equal(summaryLine({ enabled: false, passcodeSet: false }), "");
+  // Without a passcode the line says only that nothing is learnt; the page's own box
+  // says to set one.
+  assert.equal(
+    summaryLine({ enabled: false, passcodeSet: false }),
+    "Nothing is learnt or kept.",
+  );
   assert.match(
     summaryLine({ enabled: false, passcodeSet: true }),
     /Nothing is learnt/,

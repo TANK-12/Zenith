@@ -53,8 +53,8 @@ export class QuietLine {
   }
 
   /** Say one message; "" clears the line. */
-  say(text, { undo = false, error = false } = {}) {
-    this.message = { text: String(text ?? ""), undo, error };
+  say(text, { undo = false, error = false, detail = "" } = {}) {
+    this.message = { text: String(text ?? ""), undo, error, detail };
     this.holds.clear();
     for (const view of this.views) this.#render(view);
     this.#arm(this.ms);
@@ -86,9 +86,10 @@ export class QuietLine {
   }
 
   #render(view) {
-    const { text, undo, error } = this.message;
+    const { text, undo, error, detail } = this.message;
     view.querySelector(".z-quiet-text").textContent = text;
-    view.querySelector(".z-quiet-text").title = text;
+    // The tooltip carries the whole story when the line says it short.
+    view.querySelector(".z-quiet-text").title = detail || text;
     view.querySelector(".z-quiet-undo").hidden = !undo;
     view.classList.toggle("z-quiet-error", error);
     view.dataset.shown = text ? "true" : "false";

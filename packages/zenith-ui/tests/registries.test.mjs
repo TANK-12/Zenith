@@ -17,7 +17,13 @@ import {
   valueLabel,
   whenMatches,
 } from "../src/settings.js";
-import { loadWishes, saveWish, wishesAsText } from "../src/change.js";
+import {
+  appliedText,
+  loadWishes,
+  planView,
+  saveWish,
+  wishesAsText,
+} from "../src/change.js";
 import { parseParams, settingsFromParams, WALLS } from "../showcase/params.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -232,4 +238,41 @@ test("README: the five headings in order, at most 60 lines, every backticked pat
   ) {
     assert.ok(existsSync(join(root, path)), `missing ${path}`);
   }
+});
+
+test("a wish's plan reads as Ready now, Kept as a wish and the Apply words", () => {
+  const plan = {
+    ready: [
+      { label: "Mode", from: "Auto", to: "Dark" },
+      { label: "Text size", from: "100%", to: "112%" },
+    ],
+    later: ["add a weather card"],
+    already: [],
+    conflicts: [],
+    canApply: true,
+  };
+  const v = planView(plan);
+  assert.deepEqual(v.ready, ["Mode: Auto → Dark", "Text size: 100% → 112%"]);
+  assert.deepEqual(v.later, ["add a weather card"]);
+  assert.equal(v.apply, "Apply and keep the rest");
+  assert.equal(v.canApply, true);
+  assert.equal(planView({ ...plan, later: [] }).apply, "Apply 2 changes");
+  assert.equal(
+    planView({ ...plan, ready: plan.ready.slice(0, 1), later: [] }).apply,
+    "Apply 1 change",
+  );
+  // A clash: Apply shows but cannot be pressed; nothing named: no Apply at all.
+  const clash = planView({ ...plan, conflicts: ["x"], canApply: false });
+  assert.equal(clash.canApply, false);
+  assert.equal(planView({ later: ["a weather card"] }).apply, "");
+  assert.deepEqual(planView(null).ready, []);
+  // The line after Apply stays short enough for the header; the tooltip has it all.
+  assert.equal(appliedText(plan.ready.slice(0, 1)), "Mode: Dark");
+  assert.equal(appliedText(plan.ready, true), "2 settings changed");
+  assert.equal(
+    appliedText([{ label: "Phone and browser reach", to: "On" }]),
+    "1 setting changed",
+  );
+  assert.equal(appliedText([], true), "Kept as a wish");
+  assert.equal(appliedText([]), "");
 });

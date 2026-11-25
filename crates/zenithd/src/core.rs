@@ -66,6 +66,8 @@ pub struct Core {
     /// `registry/careful.json`: what wants the passcode while behaviour
     /// sign-in's trust is low.
     pub careful: Value,
+    /// `registry/wishes.json`: how a wish is cut into parts and read (wish.rs).
+    pub wishes: Value,
     /// Which results were picked for which searches (`learned/search.json`).
     pub picks: Picks,
     /// `registry/music.json`.
@@ -97,6 +99,7 @@ impl Core {
             calc_units: calc::Units::default(),
             actions: Value::Null,
             careful: Value::Null,
+            wishes: Value::Null,
             music_rules: music::Rules::from(&Value::Null),
             music: music::Library::default(),
             forge_registry: Value::Null,
@@ -108,6 +111,7 @@ impl Core {
         core.calc_units = calc::Units::from(&core.own_registry("units.json"));
         core.actions = core.own_registry("actions.json");
         core.careful = core.own_registry("careful.json");
+        core.wishes = core.own_registry("wishes.json");
         core.music_rules = music::Rules::from(&core.own_registry("music.json"));
         core.forge_registry = core.own_registry("forge.json");
         core.start_store();

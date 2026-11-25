@@ -1,0 +1,6 @@
+{
+  "about": "Wishes that come true (crates/zenithd/src/wish.rs): a wish is cut into parts at punctuation and these joining words; in a part, these filler words name nothing and are passed over; settings whose module starts with one of hide_modules are never changed by a wish (the showcase's own). The words that step a setting through its options live in the setting's own registry entry (steps: next and prev). Whole words only. Adding a word is one entry here.",
+  "joins": ["and", "then", "also", "plus", "&"],
+  "filler": ["make", "it", "its", "the", "a", "an", "please", "set", "turn", "switch", "change", "to", "be", "i", "want", "would", "like", "id", "can", "you", "could", "me", "my", "bit", "little", "lot", "much", "way", "too", "so", "just", "now", "use", "mode", "even", "slightly", "very", "really", "quite", "rather", "somewhat", "d", "ll", "s", "m", "ve", "re"],
+  "hide_modules": ["showcase."]
+}

@@ -41,8 +41,8 @@ faces and keeps what must never break, plus paired Phone and browser reach
 - `src/http.rs`, `src/json.rs`, `src/core.rs` (store, registry, rollback).
 - `src/settings.rs`, `src/records.rs`, `src/search.rs`, `src/recovery.rs`,
   `src/music.rs`, `src/forge.rs`, `src/import.rs`, `src/devices.rs`.
-- Ask: `src/fuzzy.rs`, `src/calc.rs` (with `registry/units.json`), `src/picks.rs`
-  (learned picks under an HMAC), `src/crypto.rs`, `registry/actions.json`.
+- Ask: `src/fuzzy.rs`, `src/calc.rs` (`registry/units.json`), `src/picks.rs` (picks under
+  an HMAC), `src/crypto.rs`, `registry/actions.json`; wishes: `src/wish.rs`, `registry/wishes.json`.
 - Sign-in: `src/signin.rs` (passcode, waits, the 423 gate), `src/behaviour/`
   (opt-in: `features.rs` windows, `model.rs` models, `store.rs` its 0600 file,
   `mod.rs` trust and locks), `registry/careful.json` (passcode while trust is low).

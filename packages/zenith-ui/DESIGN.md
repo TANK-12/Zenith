@@ -62,8 +62,8 @@ come from arithmetic, not built code; the contrast sweep settles them. That swee
   `aria-disabled="true"`, drawn ink-3 on a solid header and ink-2 at 0.5 opacity on glass, and
   keeps its 32px hit box. Nothing moves when focus does: the crumb's width depends on the
   header only, never on the address. It starts at `clamp(120px, 24cqw, 24rem)` and takes free
-  header space first (what the right cluster leaves past the 10rem the quiet line keeps for a
-  message and its Undo), up to 34% of the header and 24rem (about 245px at 768); where the
+  header space first (what the right cluster leaves past the 14rem the quiet line keeps for a
+  message and its Undo; 10rem until task 1462, too little for "2 settings changed" at 112% text), up to 34% of the header and 24rem (about 245px at 768); where the
   quiet line has under 6rem it gives that back, down to 9rem (`crumbWidth`; 144px still holds
   a last segment such as `…/components` whole). When the address must cut, `zenith://` goes first,
   then whole leading segments give way to a leading ellipsis, so the last segment stays whole
@@ -680,7 +680,7 @@ section 10 differ, this wins.
   lines, no resize grip, on the edge and `surface-2`.
 - Widths: the page grows to 92rem, so 1536x864 has 24px either side of the page. Below a
   50rem page lists, grids and Quick places fill the pane (Settings fields stop at 32.5rem).
-- Header at 768: the crumb grows only past the 10rem the quiet line keeps, and where the
+- Header at 768: the crumb grows only past the 10rem (14rem since task 1462) the quiet line keeps, and where the
   quiet line has under 6rem the crumb gives way down to 9rem (section 2): measured headless,
   crumb 144px (`…/components` whole), quiet line 66px, Undo 52px inside it, the message an
   ellipsis (Ask stays a 160px field and Change this keeps its word, as selftest asks).
