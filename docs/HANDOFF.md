@@ -545,7 +545,7 @@ Item 3 of the ranked list. Change this reads a wish as it is typed and shows wha
   rest shown beside Already lines, a too-long wish said, a behaviour lock emptying Change
   this (lock screen drawn for a behaviour answer; a hand lock keeps it). Behaviour check
   after this session's shell changes: 67 of 67. Shots: `~/Forge/outputs/1462/shots/after-wish-*.png`.
-- Open question (not understood): in `check_behaviour.py`, opening Change this and closing
+- Open question (not understood): in `~/Forge/outputs/1462/check_behaviour.py`, opening Change this and closing
   it just before the stranger types made "Learn it" after the lock learn nothing, twice
   (without that step: 67 of 67). Worth a look: does something in that flow clear what
   led to the lock?
