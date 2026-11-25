@@ -149,9 +149,28 @@ export function valueLabel(entry, value) {
     String(value);
 }
 
+/** Whether `value` is the entry's default (folders compare as lists); planned: always. */
+export function isDefault(entry, value) {
+  if (entry.type === "planned") return true;
+  const d = coerce(entry, entry.default);
+  if (Array.isArray(d)) {
+    return Array.isArray(value) && value.length === d.length &&
+      d.every((x, i) => x === value[i]);
+  }
+  return Object.is(d, value);
+}
+
+/** What the changed dot says: "Changed from the default (Auto)". */
+export function changedText(entry) {
+  return `Changed from the default (${
+    valueLabel(entry, coerce(entry, entry.default))
+  })`;
+}
+
 /**
  * The settings store. set() changes a value quietly (undo uses it); commit() changes it
- * and fires "commit" with {id, before, after} so the shell can record it for undo.
+ * and fires "commit" with {id, before, after} so the shell can record it for undo; meta
+ * (such as {by: "ask"}: who asked for it) rides along in that detail.
  */
 export class Settings extends EventTarget {
   constructor(values = {}) {
@@ -182,12 +201,12 @@ export class Settings extends EventTarget {
     return true;
   }
 
-  commit(id, value) {
+  commit(id, value, meta = {}) {
     const before = this.values[id];
     if (!this.set(id, value)) return false;
     this.dispatchEvent(
       new CustomEvent("commit", {
-        detail: { id, before, after: this.values[id] },
+        detail: { ...meta, id, before, after: this.values[id] },
       }),
     );
     return true;
@@ -370,8 +389,50 @@ function control(entry, settings) {
 }
 
 /**
+ * The quiet dot after a setting's label while its value differs from the default (History
+ * lists them in words); named for screen readers and hover. None on planned entries.
+ */
+function changedDot(field, entry) {
+  const label = field.querySelector(".z-label");
+  if (!label || entry.type === "planned") return null;
+  const dot = changedMark(entry);
+  label.after(dot);
+  return dot;
+}
+
+/** The changed dot itself: hidden until a value away from the default is drawn. */
+export function changedMark(entry) {
+  const dot = document.createElement("span");
+  dot.className = "z-changed";
+  dot.setAttribute("role", "img");
+  dot.setAttribute("aria-label", changedText(entry));
+  dot.dataset.tip = changedText(entry);
+  dot.hidden = true;
+  return dot;
+}
+
+/**
+ * For a setting a face draws itself (a dialog's switch): the changed dot put after `label`,
+ * or null when this screen's registry does not offer `id`. showChanged keeps it in step.
+ */
+export function markChanged(label, id) {
+  const entry = byId.get(id);
+  if (!label || !entry || entry.type === "planned") return null;
+  const dot = changedMark(entry);
+  label.after(dot);
+  return dot;
+}
+
+/** Shows or hides a markChanged dot for the value now drawn. */
+export function showChanged(dot, id, value) {
+  const entry = byId.get(id);
+  if (dot && entry) dot.hidden = isDefault(entry, value);
+}
+
+/**
  * Draw the controls for `ids` (or every entry whose group or module matches `filter`)
- * into `container`, kept in step with the store. Returns the fields drawn.
+ * into `container`, kept in step with the store, each with its changed dot. Returns the
+ * fields drawn.
  */
 export function renderSettings(
   container,
@@ -384,12 +445,19 @@ export function renderSettings(
       : (!group || s.group === group) && (!module || s.module === module)
   );
   if (ids) entries.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-  const fields = entries.map((entry) => control(entry, settings));
+  const fields = entries.map((entry) => {
+    const f = control(entry, settings);
+    f.changed = changedDot(f, entry);
+    return f;
+  });
   const syncAll = () => {
     for (const f of fields) {
       const entry = settingEntry(f.dataset.setting);
       f.hidden = !whenMatches(entry.when, settings.values);
       f.sync?.();
+      if (f.changed) {
+        f.changed.hidden = isDefault(entry, settings.get(entry.id));
+      }
     }
   };
   container.append(...fields);

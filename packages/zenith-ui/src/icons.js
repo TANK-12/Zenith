@@ -87,6 +87,10 @@ export const ICONS = {
   "pane-one": '<rect x="3.75" y="5" width="16.5" height="14" rx="2.25"/>',
   undo:
     '<path d="M8.75 14.25 4.5 10l4.25-4.25"/><path d="M4.75 10h9.5a5.25 5.25 0 0 1 0 10.5H11.5"/>',
+  // History: a clock whose hand winds back.
+  history:
+    '<path d="M4.75 12a7.25 7.25 0 1 0 2.12-5.13"/><path d="M4.75 4.5v4.25H9"/>' +
+    '<path d="M12 8.5V12l2.5 1.5"/>',
   download:
     '<path d="M12 4.25v10.5"/><path d="m7.75 10.5 4.25 4.25 4.25-4.25"/><path d="M5 19.25h14"/>',
   retry:

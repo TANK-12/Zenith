@@ -20,6 +20,7 @@ framework, no build step for the shell. Brief: `DESIGN.md`.
 
 - `src/index.js`: defines the five elements; exports `Theme`, `Settings`, `renderSettings`, `useRegistry`,
   `icon`, `glyph`, `statusChip`, `openChangeThis`, `openMenu`, `roving`, `showTip`, `QuietLine`.
+  `renderSettings` dots a setting changed from its default; commit meta says who asked (DESIGN.md 13).
 - `src/tokens-core.js`: `resolveTheme` and `cssVariables` (what is tested is
   drawn); `src/wallpaper.js`: `analyseWallpaper(pixels, width, height, prev)`.
 - Shell events: `z-focuschange`, `z-drawerchange`, `z-layout`, `z-place`, `z-navigate`,

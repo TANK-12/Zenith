@@ -619,7 +619,15 @@ impl Core {
                     },
                 ),
             ),
-            None => (id.to_string(), crate::search::plain(v)),
+            // A setting the registry no longer has: its raw value, or "the default".
+            None => (
+                id.to_string(),
+                if matches!(v, Value::Null) {
+                    "the default".into()
+                } else {
+                    crate::search::plain(v)
+                },
+            ),
         };
         let (log, cursor) = s.log_view();
         let changes = log
@@ -675,17 +683,19 @@ impl Core {
 
     /// Restore to here (`Some(seq)`: settings back to how they stood right
     /// after that change) or Reset to defaults (`None`), as one new change
-    /// that Undo takes back. Returns it in words (`None`: already so) and
-    /// the settings.
+    /// that Undo takes back, made `by` (restore, reset, or phone from
+    /// another device). Returns it in words (`None`: already so) and the
+    /// settings.
     pub fn restore_settings(
         &mut self,
         seq: Option<u64>,
+        by: &'static str,
     ) -> Result<(Option<String>, Value), String> {
         let reg = &self.registry;
         let s = self.settings.as_mut().ok_or("settings are not available")?;
-        let (targets, by) = match seq {
-            Some(seq) => (s.values_after(seq)?, "restore"),
-            None => (s.reset_targets(reg), "reset"),
+        let targets = match seq {
+            Some(seq) => s.values_after(seq)?,
+            None => s.reset_targets(reg),
         };
         let what = s
             .apply_saved(reg, &targets, by)?
@@ -694,19 +704,20 @@ impl Core {
         Ok((what, self.settings_json()?))
     }
 
-    /// The settings `restore_settings(seq)` would touch, for the careful
-    /// and phone checks made before it.
+    /// The settings `restore_settings(seq)` would really change (the same
+    /// list it applies), for the careful and phone checks made before it.
     pub fn would_restore(&self, seq: Option<u64>) -> Vec<String> {
         let Some(s) = self.settings.as_ref() else {
             return Vec::new();
         };
-        match seq {
+        let targets = match seq {
             Some(seq) => s.values_after(seq).unwrap_or_default(),
             None => s.reset_targets(&self.registry),
-        }
-        .into_iter()
-        .map(|(id, _)| id)
-        .collect()
+        };
+        s.saved_steps(&self.registry, &targets)
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect()
     }
 
     /// Undoes (or with `redo`, redoes) one settings change.
@@ -868,8 +879,8 @@ fn count_files(dir: &Path) -> usize {
         .sum()
 }
 
-/// A value as History says it: "Dark", "112%", "~/Music, ~/Songs".
-fn shown(e: &settings::Entry, v: &Value) -> String {
+/// A value as History and the quiet line say it: "Dark", "112%", "~/Music, ~/Songs".
+pub(crate) fn shown(e: &settings::Entry, v: &Value) -> String {
     match (&e.kind, v) {
         (settings::Kind::Folders { .. }, Value::Arr(list)) if list.is_empty() => {
             "No folders".into()

@@ -913,23 +913,33 @@ html[data-z-mode="light"] .z-dialog.zs-dialog::backdrop {
   user-select: all;
 }
 
-/* The dialog's quiet buttons (Copy, New code, Remove): the field edge, ink-2 words. */
+/* The dialog's quiet buttons (Copy, New code, Remove): the field edge, ink-2 words at
+   14px (nothing interactive is smaller), 30px tall at 100% text and growing with it. */
 .z-btn.zs-quiet-btn {
   flex: none;
-  height: 30px;
-  padding: 0 var(--z-space-3);
+  height: auto;
+  min-height: 1.875rem;
+  padding: 2px var(--z-space-3);
   border-color: var(--z-edge);
   color: var(--z-ink-2);
-  font-size: var(--z-text-xs);
+  font-size: var(--z-text-s);
 }
 
-.z-btn.zs-quiet-btn:hover {
+/* Disabled looks it: a quieter edge and ink-3 words, no hover (the quiet rule above would
+   otherwise beat zenith-ui's .z-btn:disabled, both being two classes). */
+.z-btn.zs-quiet-btn:disabled {
+  border-color: var(--z-border);
+  background: transparent;
+  color: var(--z-ink-3);
+}
+
+.z-btn.zs-quiet-btn:hover:not(:disabled) {
   border-color: var(--z-border-strong);
   background: var(--z-surface-2);
   color: var(--z-ink);
 }
 
-.zs-reach-card .z-btn.zs-quiet-btn:hover {
+.zs-reach-card .z-btn.zs-quiet-btn:hover:not(:disabled) {
   background: var(--z-surface);
 }
 
@@ -1220,7 +1230,7 @@ html[data-z-mode="light"] .z-dialog.zs-dialog::backdrop {
   }
 
   .z-btn.zs-quiet-btn {
-    height: 36px;
+    min-height: max(36px, 1.875rem);
   }
 }
 
@@ -2359,4 +2369,214 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
 
 .zs-signin-bh {
   margin-top: var(--z-space-3);
+}
+
+/* The Settings drawer's foot: History, a quiet button with its clock. */
+.zs-right-foot .zs-history-open .z-icon {
+  margin-left: -2px;
+}
+
+/* History (src/history.js): every settings change by day, under the Ask box like Behaviour
+   sign-in's page. The head and the foot stay put; only what lies between them scrolls. */
+.z-dialog.zs-history-dialog {
+  --hist-x: var(--z-space-6);
+  width: min(560px, calc(100vw - 24px));
+  margin-top: 48px;
+  max-height: calc(100dvh - 96px);
+  overflow: hidden;
+  padding: 0;
+}
+
+.z-dialog.zs-history-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.zs-history-dialog .zs-devices-head {
+  flex: none;
+  margin: 0;
+  padding: calc(var(--z-space-5) - 4px) calc(var(--hist-x) - 8px) var(--z-space-3)
+    var(--hist-x);
+}
+
+/* Once the list scrolls, a hairline shows that the head floats over what passes under. */
+.zs-history-dialog[data-scrolled] .zs-devices-head {
+  box-shadow: 0 1px 0 var(--z-border);
+}
+
+.zs-history-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--hist-x) var(--z-space-4);
+  scrollbar-width: thin;
+  scrollbar-color: var(--z-border) transparent;
+}
+
+.zs-history-defaults {
+  margin-top: var(--z-space-4);
+}
+
+.zs-history-defaults .zs-reach-label {
+  margin: 0;
+}
+
+.zs-reset-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-3);
+  margin-top: var(--z-space-1);
+}
+
+.zs-reset-ask[hidden] {
+  display: none;
+}
+
+/* While Reset asks, its question names the settings: the line above would say it twice. */
+.zs-history-defaults:has(.zs-reset-ask:not([hidden])) .zs-reset-line {
+  display: none;
+}
+
+/* An empty History (or one zenithd could not read) sits where the first day would. */
+.zs-history-empty {
+  margin-top: var(--z-space-5);
+}
+
+.zs-reset-question {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+}
+
+.zs-reset-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--z-space-2);
+}
+
+.zs-history-day {
+  margin-top: var(--z-space-5);
+}
+
+.zs-history-list {
+  list-style: none;
+  margin: var(--z-space-1) 0 0;
+  padding: 0;
+}
+
+/* A row: the time, what changed and who, then Restore to here or Now, on one baseline. */
+.zs-history-row {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--z-space-3);
+  padding: var(--z-space-3) 0;
+}
+
+.zs-history-row + .zs-history-row {
+  border-top: 1px solid var(--z-border);
+}
+
+.zs-history-time {
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.zs-history-body {
+  min-width: 0;
+}
+
+.zs-history-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-help);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.zs-history-parts > li[hidden] {
+  display: none;
+}
+
+.zs-history-who {
+  margin: 2px 0 0;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-xs);
+}
+
+/* Undone, the change still shows (Redo brings it back), its words in ink-2. */
+.zs-history-row[data-state="undone"] .zs-history-parts {
+  color: var(--z-ink-2);
+}
+
+.zs-history-tag {
+  justify-self: end;
+  padding: 2px 9px;
+  border-radius: var(--z-pill);
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+  font-size: var(--z-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.z-btn.zs-history-restore {
+  justify-self: end;
+}
+
+/* The foot: what Restore, Reset or Undo just did, with Undo; it takes no room while empty,
+   and its line stays in the page for screen readers. */
+.zs-history-note {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+  padding: var(--z-space-3) var(--hist-x);
+  border-top: 1px solid var(--z-border);
+}
+
+.zs-history-note:has(.zs-history-note-text:empty) {
+  padding: 0;
+  border-top: 0;
+}
+
+.zs-history-note-text {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+}
+
+.zs-history-note[data-tone="error"] .zs-history-note-text {
+  color: var(--z-danger);
+}
+
+@media (max-width: 640px) {
+  /* Above the phone's bottom bar (56px and the safe area), never under it. */
+  .z-dialog.zs-history-dialog {
+    --hist-x: var(--z-space-4);
+    margin: 12px auto calc(68px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px));
+  }
+
+  .zs-history-dialog .zs-devices-head {
+    padding-top: 14px;
+    padding-right: 12px;
+  }
+
+  /* Restore to here and Now go under what changed, so the words keep the width. */
+  .zs-history-row {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+
+  .zs-history-row > :is(.zs-history-restore, .zs-history-tag) {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: var(--z-space-2);
+  }
 }

@@ -554,23 +554,64 @@ Item 3 of the ranked list. Change this reads a wish as it is typed and shows wha
   "drak" or "bigger bigger" wait as a wish; hue names ("teal") are not wish words yet; a
   wish changes settings only, never layout or new cards.
 
-## History you can restore (task 1462, in progress, 2026-11-25)
-Item 4 of the ranked list. The zenithd side is built and tested; the shell side is next.
-- `crates/zenithd/src/settings.rs`: each change keeps who made it (`by`: you, phone, ask,
-  wish, restore, reset; an older file without it reads as you); `values_after(seq)` (the
-  saved values right after a change), `reset_targets` (what differs from its default),
-  `apply_saved` (one change, `null` = follow the default again).
-- Routes (`crates/zenithd/src/server.rs`, `core.rs`): GET /api/settings/history (changes
-  newest first with who, when, each setting from and to in labels, undone and now; what
-  differs from the defaults; the 200 kept), POST /api/settings/restore {seq} and
-  /api/settings/reset (one new change each, so Undo takes it back; 409 for an undone or
-  forgotten change; careful when they touch a careful setting, phones refused local-only
-  settings, 423 while locked). POST /api/settings takes `"by": "ask"` from Ask's Do group;
-  a phone's are "phone", a wish's "wish".
-- Verified: `cargo test -p zenithd` 154 passed (new: the store's restore and reset, the
-  routes end to end with who, Undo, 409 and 400 cases and the lock, the careful check).
-- Next: the shell (a History dialog, drafts in `~/Forge/outputs/1462/history-draft/`), the
-  "Changed from default" mark in Settings, Ask's "by", a live check and critics.
+## History you can restore (task 1462, 2026-11-25)
+Item 4 of the ranked list: every settings change, who made it, and a way back.
+- **zenithd** (`crates/zenithd/src/settings.rs`, `core.rs`, `server.rs`): each change keeps
+  who made it (`by`: you, phone, ask, wish, restore, reset; an older file reads as you).
+  GET /api/settings/history (newest first: when, who, each setting from and to in the
+  registry's words, undone and now; what differs from the defaults; the 200 kept).
+  POST /api/settings/restore {seq} (settings back to how they stood right after that change)
+  and /api/settings/reset (every saved value that differs from its default cleared): one
+  new change each, so Undo takes it back; 409 for an undone or forgotten change, careful
+  when they touch a careful setting, phones refused local-only settings, 423 while locked.
+  POST /api/settings takes `"by": "ask"` from Ask's Do group. `settings::describe()` (the
+  quiet line's Undo and Redo, Ask's Last change, Recovery) now says values as History does,
+  "Mode: Auto to Dark", not "Mode: the default to dark".
+- **Shell** (`packages/zenith-shell/src/history.js`, words in
+  `packages/zenith-shell/src/logic/history.js`): a
+  History button at the foot of the right Settings drawer, Ask's "Settings history" and
+  `/?open=history` open one dialog: a Defaults card (what differs now; Reset to defaults asks
+  inline, Keep focused), changes by day (time, "Mode: Auto → Dark", who, Restore to here or
+  Now; undone rows quieter with "· Undone"; four parts or more fold behind "and N more"), and
+  a foot line saying what happened, with Undo (Ctrl+Z works inside too). Restore and reset
+  run in the shell's save queue (`post()` in `packages/zenith-shell/src/app.js`); a redraw
+  keeps the focus on the same row's control. The Settings page has a History link too.
+- **zenith-ui**: `renderSettings` draws a quiet 6px ink-2 dot after a setting's label while
+  its value differs from the default (drawer and Settings page; named "Changed from the
+  default (Auto)"); dialogs that draw a setting themselves (What Zenith learnt, Devices and
+  reach) use `markChanged` and `showChanged` for the same dot; `Settings.commit(id, value,
+  meta)` carries who asked; a `history` icon. Quiet buttons (shell-wide) are 14px, grow with
+  Text size and look disabled when they are.
+- **Who**: anything from another device is saved as made by another device (`made_by` in
+  `crates/zenithd/src/server.rs`), a wish, restore or reset from a phone too. A restore or
+  reset skips a step that leaves a value as it is in effect (a saved "off" against an "off"
+  default), so nothing is recorded that changes nothing, and the phone and passcode checks
+  judge only what would really change (`saved_steps`).
+- Verified (2026-11-25, session 10): `cargo test -p zenithd` 152 + 4 passed; node
+  zenith-shell 67, zenith-ui 106; `~/Forge/outputs/1462/check_history.py` (a real zenithd
+  and the real shell in headless Chrome): 51 of 51 (empty History and a disabled-looking
+  Reset, the dot and its name in the drawer, on the Settings page and in What Zenith learnt,
+  rows by who and day, Restore to here then the foot's Undo, Reset's ask following an undo,
+  Keep, Reset, Ctrl+Z and Ctrl+Shift+Z said in the rows' words, Esc leaving the drawer open,
+  Ask's Do group saved as Ask, Ask, the Settings link and `/?open=history` opening it, a
+  restore that would change nothing recording nothing, light, a 390px phone, no script
+  errors). Regressions: `~/Forge/outputs/1462/check_wish.py` 23 of 23;
+  `~/Forge/outputs/1462/check_behaviour.py` 67 of 67 in 2 of 4 runs of the final faces, the
+  other 2 failing the learn-after-lock step of the open question above (the last commit's
+  faces: 1 run, 67 of 67). Shots: `~/Forge/outputs/1462/shots/after-history-*.png`; before
+  and after: `~/Forge/outputs/1462/shots/before-after-history.jpg`.
+- Reviews: code critic (`~/Forge/outputs/1462/code-critic-history.md`: 0 high, 4 medium, 10
+  low; fixed: a stale Reset question, Off-to-Off restores, a phone's wish or restore saved
+  without the device, no dot for dialog-drawn settings, phone and passcode checks judging
+  untouched settings, a forgotten setting's raw "null", a Reset press lost while busy, the
+  help line's count, "A phone" for any device; kept: the focus goes to the dialog after the
+  foot's Undo, an ignored saved value stays after Reset, a huge seq answers 409, a restore
+  drops the Redo tail as any new change does, a long Undo line is cut with a tooltip).
+  Visual critic round 6 (mean 8.49 over 11 screens; disabled buttons looking live, the who
+  line reading as a button, quiet buttons not growing with Text size; all fixed with 5 of
+  its 6 lows) and round 7: passes, mean 8.69, no screen under 8.4 (the phone). Its lows
+  left: the phone's outlined Restore to here, a thin scrollbar for 6px at one size, the
+  quiet line's "Undone: Mode: Dark to Auto" beside the foot's "Undid Mode: Dark → Auto".
 
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
@@ -578,8 +619,9 @@ His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired net
 aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
-0. Task 1462 carries on: History you can restore (ranked list item 4; the plan is in the
-   task's State), then its critics, the WhatsApp summary and the open question above.
+0. Task 1462: items 1 to 4 of the ranked list are built (Ask that acts, behaviour sign-in,
+   wishes that come true, History). The open question above is still open; the ranked
+   list's later items wait for a new task.
 1. Native window-close (`CloseRequested`) unsaved-work prompt in `crates/zenith-host` and
    network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
 2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked

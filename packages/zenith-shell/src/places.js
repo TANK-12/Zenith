@@ -108,8 +108,13 @@ export function settings(page, ctx) {
   devices.type = "button";
   devices.setAttribute("aria-haspopup", "dialog");
   devices.addEventListener("click", () => ctx.openDevices());
-  if (ctx.remote) links.append(devices);
-  else links.append(recovery, devices);
+  // History: every settings change, with Restore to here and Reset to defaults.
+  const history = el("button", "zs-link", "History");
+  history.type = "button";
+  history.setAttribute("aria-haspopup", "dialog");
+  history.addEventListener("click", () => ctx.openHistory());
+  if (ctx.remote) links.append(devices, history);
+  else links.append(recovery, devices, history);
   bar.append(box, links);
   const none = el("p", "z-help zs-none");
   none.hidden = true;

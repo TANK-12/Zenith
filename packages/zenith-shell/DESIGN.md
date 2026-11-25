@@ -119,6 +119,8 @@ Every screen lives inside `<z-pane>` (`36px` strip, `24px` reading axis, `480px`
 - **Keyboard**: `/` focuses Filter when outside inputs; `Esc` clears filter; arrows adjust segmented controls and sliders; `Ctrl+Z` undoes one store version.
 - **Empty and error states**: Filter empty: `"No settings match “<query>”."` + quiet `"Clear filter"`. Save error: quiet line `"Could not save <Label>. Previous value kept."` (`danger`) and control reverts to the confirmed value.
 - **Must not be there**: Save/Apply buttons, disabled controls posing as planned features, duplicate settings outside `settings.json`, or unguarded "Reset all" buttons.
+- **History** (2026-11-25, task 1462): a quiet `History` button (16px clock and the word) at the foot of the right Settings drawer, Ask's `Settings history` and `/?open=history` open one 560px modal under the Ask box. Head (`History`, ×) and foot stay put; between them: the help line, a Defaults card (what differs from the defaults now; `Reset to defaults` asks inline, `Keep` focused, `Reset` one undoable change), then changes by day (`Today`, `Yesterday`, `Mon 23 Nov`): a 3rem time column (14px ink-2, tabular), `Label: before → after` (15px ink), who (13px ink-2: You, Ask, A wish, A phone, Restore to here, Reset to defaults), and at the end `Restore to here` (quiet button) or a `Now` pill; undone rows keep their words in ink-2 with `· Undone`. Four parts or more show three and `and N more`. The foot says what just happened, with `Undo`; Ctrl+Z works inside. Phone: the button or pill goes under the words.
+- **Changed from the default**: a 6px ink-2 dot after the label while a value differs from its default (zenith-ui DESIGN.md 13), drawer and Settings page alike.
 
 ---
 

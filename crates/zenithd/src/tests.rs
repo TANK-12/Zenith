@@ -342,14 +342,14 @@ fn settings_change_undo_and_redo_survive_a_restart() {
     let undo = c.post("/api/settings/undo", "{}").json();
     assert_eq!(
         undo.str_of("what"),
-        Some("Mode: dark to light"),
+        Some("Mode: Dark to Light"),
         "undo names the change it undid"
     );
     assert_eq!(c.mode(), "dark");
     let c2 = scratch.start();
     assert_eq!(c2.mode(), "dark");
     let redo = c2.post("/api/settings/redo", "{}").json();
-    assert_eq!(redo.str_of("what"), Some("Mode: dark to light"));
+    assert_eq!(redo.str_of("what"), Some("Mode: Dark to Light"));
     assert_eq!(c2.mode(), "light");
     assert_eq!(
         c2.post("/api/settings/redo", "{}").json().get("what"),
@@ -742,6 +742,15 @@ fn history_says_who_changed_what_and_restores_or_resets_in_one_undo() {
 }
 
 #[test]
+fn another_devices_changes_are_saved_as_made_by_another_device() {
+    use crate::server::made_by;
+    for here in ["you", "ask", "wish", "restore", "reset"] {
+        assert_eq!(made_by(false, here), here);
+        assert_eq!(made_by(true, here), "phone", "{here} from another device");
+    }
+}
+
+#[test]
 fn restore_and_reset_are_careful_when_they_touch_a_careful_setting() {
     let scratch = Scratch::new();
     let mut core = Core::open(scratch.config());
@@ -1067,7 +1076,7 @@ fn search_sets_a_value_only_when_the_query_names_it() {
     assert_eq!(undo.str_of("title"), Some("Undo"));
     assert_eq!(
         undo.str_of("detail"),
-        Some("Last change: Mode: the default to dark")
+        Some("Last change: Mode: Auto to Dark")
     );
     assert_eq!(undo.get("open").unwrap().str_of("action"), Some("undo"));
     assert!(

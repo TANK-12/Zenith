@@ -4,6 +4,7 @@
 // on reach.lan. The switch saves reach.lan as one settings change, so Undo works as for any.
 
 import { icon } from "../../zenith-ui/src/index.js";
+import { markChanged, showChanged } from "../../zenith-ui/src/settings.js";
 import { qrSvg } from "./logic/qr.js";
 import { deviceMeta, expiryText, groupCode, pairUrl } from "./logic/reach.js";
 
@@ -68,6 +69,8 @@ function build() {
     dialog: d,
     close: q(".zs-devices-close"),
     toggle: q(".zs-reach-switch"),
+    // The changed dot by the switch's label, as in Settings.
+    changed: markChanged(q("#zs-reach-label"), REACH),
     status: q(".zs-reach-status"),
     managed: q(".zs-reach-managed"),
     urls: q(".zs-reach-urls"),
@@ -136,6 +139,7 @@ function drawReach(s) {
   const on = Boolean(s.reach);
   const wanted = s.reachWanted ?? on;
   view.toggle.setAttribute("aria-checked", String(wanted));
+  showChanged(view.changed, REACH, Boolean(wanted));
   view.toggle.disabled = Boolean(s.remote) || view.busy || !view.loaded;
   view.managed.hidden = !s.remote;
   view.status.textContent = reachStatus(s, on, wanted);

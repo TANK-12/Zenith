@@ -734,3 +734,18 @@ the sections above differ, this wins.
 - Verified: measured headless at 360x780 on a scratch zenithd (rail word 12.48px, chip
   34x34, links 36px, five-choice rows 107/107/107/161/161, Player to Folders 24px, QR column
   128px, × 36x36, focus on the dialog after a tap) and the shots looked at.
+
+## 13. Changed from the default (2026-11-25, task 1462)
+- `renderSettings` draws, after each offered setting's label, a quiet dot while its value
+  differs from the default: 6px, ink-2, no colour and no count (section 1's calm), on a 14px
+  box so its tip can be found; an auto end margin keeps the head's control at the end
+  (`.z-changed`). It is named for screen readers and hover: `Changed from the default (Auto)`
+  (`role="img"`, `aria-label`, `data-tip`). The shell's History dialog lists the same
+  settings in words and resets them as one undoable change.
+- `Settings.commit(id, value, meta)`: meta (such as `{by: "ask"}`) rides in the commit's
+  detail, so the shell can tell zenithd who asked for a change; it never overrides the id,
+  before or after.
+- Icon `history`: a clock whose hand winds back (24-unit grid, 1.75 stroke).
+- Type: quiet buttons are 14px (nothing interactive is smaller) and grow with Text size
+  (`min-height: 1.875rem`); History's who line stays 13px ink-2, as it is not interactive,
+  beside the key chips and addresses that keep 13px.

@@ -31,17 +31,17 @@ everything kept by zenithd. Served by zenithd at /ui/zenith-shell/. Phase 1
 ## Public entry points
 - `src/app.js`: the page's module; `?place=music` opens a place first,
   `?app=calendar` opens a running Forge app, `?ask=` types into Ask, `?open=`
-  opens `learned`, `signin` or `behaviour`.
+  opens `learned`, `signin`, `behaviour` or `history`.
 - `src/api.js`: `Core` (session token and `remote`, refetched on a restart or a
   refused change; get, post, plain errors; a 423 tells the page Zenith locked; a
   428 asks `onCareful` for the passcode and tries once more).
-- `src/logic/` (sync, frame, music, reach, qr, signin, behaviour): pure helpers
-  tested in node.
+- `src/logic/` (sync, frame, music, reach, qr, signin, behaviour, history): pure
+  helpers tested in node.
 
 ## Key files
-- `src/places.js` (Home, Settings), `src/apps.js`, `src/music.js`,
-  `src/devices.js` (the Devices and reach dialog), `src/learned.js` (What
-  Zenith learnt from Ask).
+- `src/places.js` (Home, Settings), `src/apps.js`, `src/music.js`, `src/devices.js`
+  (Devices and reach), `src/learned.js` (What Zenith learnt), `src/history.js`
+  (History: every settings change, Restore to here, Reset to defaults).
 - `src/lock.js` (lock screen), `src/signin.js` (Sign-in dialog), `src/behaviour.js`
   (behaviour sign-in: zone-and-time capture, header dot, banner, passcode check),
   `src/behaviour-page.js` (its see-and-delete page).
@@ -50,7 +50,7 @@ everything kept by zenithd. Served by zenithd at /ui/zenith-shell/. Phase 1
 ## Tests & checks
 - `node --test` here: search, greetings, wishes, the settings filter, value
   sync, the API client (a token that changes mid-request), the frame contract,
-  apps, track titles, the Settings stacks, the QR encoder and the dialog's words.
+  apps, track titles, the Settings stacks, the QR encoder, the dialogs' words.
 - Screens: headless Chrome shots of /ui/zenith-shell/?place= or ?app= with
   zenithd up; `?app=NAME --dom` reads data-frame (painted: the theme took).
 

@@ -39,6 +39,7 @@ import { isLocked, recheckLock, showLock } from "./lock.js";
 import { openSignin } from "./signin.js";
 import { refreshBehaviour, startBehaviour } from "./behaviour.js";
 import { openBehaviour } from "./behaviour-page.js";
+import { openHistory } from "./history.js";
 
 // A stand-in wallpaper for tint mode until the desktop hands Zenith the real one.
 const WALLPAPER = "../zenith-ui/showcase/walls/day.jpg";
@@ -78,11 +79,13 @@ function take(values) {
   }
 }
 
-function save({ id, before, after }) {
+/** Save one committed change; by "ask" tells zenithd's History that Ask made it. */
+function save({ id, before, after, by }) {
   saving = saving.then(async () => {
     try {
       const answer = await core.post("/api/settings", {
         changes: { [id]: after },
+        ...(by ? { by } : {}),
       });
       take(answer.values);
     } catch (err) {
@@ -115,6 +118,21 @@ function step(redo) {
     }
   });
   return saving;
+}
+
+/**
+ * A settings step a dialog asks for (History's Restore to here and Reset to defaults), in
+ * the save queue after the saves before it; zenithd's new values are taken. Rejects with
+ * zenithd's error for the dialog to say, while the queue itself goes on.
+ */
+function post(path, body) {
+  const run = saving.then(async () => {
+    const answer = await core.post(path, body);
+    if (answer.settings?.values) take(answer.settings.values);
+    return answer;
+  });
+  saving = run.catch(() => {});
+  return run;
 }
 
 /** Draw the look; `get` reads a look setting (the lock screen's come from GET /api/signin). */
@@ -158,6 +176,7 @@ function context() {
     openApp,
     showSetting,
     openDevices: devices,
+    openHistory: () => historyDialog(),
     // On another device (the reach port) Forge's apps and Recovery stay on the main machine.
     remote: core.remote,
     syncSections: sections,
@@ -313,7 +332,7 @@ async function setFromAsk(r) {
     return;
   }
   try {
-    settings.commit(r.id, r.value);
+    settings.commit(r.id, r.value, { by: "ask" });
   } catch (err) {
     say(`${entry.label} was not changed: ${err.message}`, { error: true });
     return;
@@ -337,6 +356,7 @@ const ACTIONS = {
   lock: () => lockNow(),
   signin: () => signinDialog(),
   behaviour: () => behaviourPage(),
+  history: () => historyDialog(),
 };
 
 /** Sign-in (signin.js): set, change or remove the passcode, and lock now. */
@@ -466,6 +486,20 @@ function devices(opts) {
   );
 }
 
+/** History (history.js): every settings change, Restore to here and Reset to defaults. */
+function historyDialog() {
+  return openHistory({
+    core,
+    settings,
+    say,
+    saved: () => saving,
+    undo: () => step(false),
+    redo: () => step(true),
+    quiet: () => header.quietText,
+    post,
+  });
+}
+
 /**
  * Settings, scrolled to one setting with its control focused; a setting a dialog draws
  * (drawnIn "devices": reach.lan, "learned": search.learn) opens that dialog at its switch.
@@ -509,6 +543,13 @@ function wire() {
     }
   });
   appsPlace.listen(context());
+  // The Settings drawer's foot: History, with its clock.
+  const historyButton = document.querySelector(".zs-history-open");
+  historyButton?.insertAdjacentHTML(
+    "afterbegin",
+    icon("history", { size: 16 }),
+  );
+  historyButton?.addEventListener("click", () => historyDialog());
   // zenith-host started zenithd again: its token is new, so fetch it before the next change.
   globalThis.addEventListener("zenith:core-restarted", () => {
     core.start().catch(() => {});
@@ -816,6 +857,10 @@ async function start() {
   // /?open=behaviour opens behaviour sign-in's page.
   if (new URLSearchParams(location.search).get("open") === "behaviour") {
     await behaviourPage();
+  }
+  // /?open=history opens History.
+  if (new URLSearchParams(location.search).get("open") === "history") {
+    await historyDialog();
   }
   // A lock from elsewhere (another window, zenithd itself) shows here as soon as it is
   // heard of: a 423 on any call, a word from another window, or this window coming back.

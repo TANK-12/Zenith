@@ -5,6 +5,7 @@
 // as one settings change, so Undo works as for any; forgetting asks for its own button.
 
 import { icon } from "../../zenith-ui/src/index.js";
+import { markChanged, showChanged } from "../../zenith-ui/src/settings.js";
 import { picksText } from "./logic/sync.js";
 
 const LEARN = "search.learn";
@@ -46,6 +47,8 @@ function build() {
     dialog: d,
     close: q(".zs-devices-close"),
     toggle: q(".zs-learn-switch"),
+    // The changed dot by the switch's label, as in Settings.
+    changed: markChanged(q("#zs-learn-label"), LEARN),
     status: q("#zs-learn-status"),
     count: q(".zs-picks-count"),
     forget: q(".zs-forget"),
@@ -66,6 +69,7 @@ function tell(text, opts) {
 function draw(summary) {
   const on = view.ctx.settings.get(LEARN) !== false;
   view.toggle.setAttribute("aria-checked", String(on));
+  showChanged(view.changed, LEARN, on);
   view.toggle.disabled = view.busy;
   view.status.textContent = on
     ? "Results you pick come first the next time you type the same words."

@@ -811,6 +811,17 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
     }
 }
 
+/// Who made a settings change, for History: anything from another device
+/// (the reach port) is "phone", whatever the page says; here, the step's own
+/// name (you, ask, wish, restore, reset).
+pub(crate) fn made_by(remote: bool, here: &'static str) -> &'static str {
+    if remote {
+        "phone"
+    } else {
+        here
+    }
+}
+
 /// Percent-encodes everything but letters, digits and `-._~`.
 fn encode(text: &str) -> String {
     let mut out = String::new();
@@ -1059,12 +1070,14 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
             if remote && touches_local_only(changes.iter().map(|(k, _)| k.as_str())) {
                 return local_only();
             }
-            // Who made it, for History: a phone, Ask's Do group (the shell says so), or you.
-            let by = match (remote, body.str_of("by")) {
-                (true, _) => "phone",
-                (false, Some("ask")) => "ask",
-                _ => "you",
+            // Who made it, for History: another device, Ask's Do group (the shell says
+            // so), or you.
+            let here = if body.str_of("by") == Some("ask") {
+                "ask"
+            } else {
+                "you"
             };
+            let by = made_by(remote, here);
             match core.set_settings_by(changes, by) {
                 Ok(v) => Response::json(200, &v),
                 Err(e) => Response::error(400, &e),
@@ -1087,7 +1100,8 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
                 drop(core);
                 return careful_refused(shared);
             }
-            match core.restore_settings(seq) {
+            let by = made_by(remote, if seq.is_some() { "restore" } else { "reset" });
+            match core.restore_settings(seq, by) {
                 Ok((what, v)) => Response::json(
                     200,
                     &json::obj([
@@ -1281,7 +1295,7 @@ fn wish_post(core: &mut Core, p: &str, body: &Value, remote: bool) -> Response {
     }
     let mut out = json::obj([("plan", plan.to_json())]);
     if !plan.ready.is_empty() {
-        match core.set_settings_by(&plan.changes(), "wish") {
+        match core.set_settings_by(&plan.changes(), made_by(remote, "wish")) {
             Ok(v) => out.set("settings", v),
             Err(e) => return Response::error(400, &e),
         }

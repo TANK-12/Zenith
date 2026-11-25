@@ -115,6 +115,21 @@
       ],
       "verb": "Open",
       "local_only": true
+    },
+    {
+      "id": "history",
+      "title": "Settings history",
+      "detail": "Every settings change: restore one, or reset to defaults",
+      "words": [
+        "history",
+        "changes",
+        "changed",
+        "restore",
+        "reset",
+        "defaults",
+        "default"
+      ],
+      "verb": "Open"
     }
   ]
 }

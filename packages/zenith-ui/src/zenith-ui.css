@@ -1226,6 +1226,32 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   align-items: center;
 }
 
+/* Changed from the default: a quiet 6px ink-2 dot just after the label (no colour, no
+   count: calm), on a 14px box so its tip can be found; the auto end margin keeps the
+   head's control at the end. */
+.z-changed {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  margin-inline: -4px auto;
+  color: var(--z-ink-2);
+}
+
+.z-changed::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.z-changed[hidden] {
+  display: none;
+}
+
 .z-field-value {
   display: inline-flex;
   align-items: center;

@@ -30,7 +30,7 @@ faces and keeps what must never break, plus paired Phone and browser reach
   `roll-forward UNIT` (refused while it runs), `import --dry-run`. `src/lib.rs`:
   `Server::bind(Config)`, `run`, `reach_port`, `core::Core`.
 - HTTP, every route in `route()` (`src/server.rs`): GET /api/ health, session,
-  settings, units, notices, search, wishes, asks, music, forge/apps, devices,
+  settings (and settings/history), units, notices, search, wishes, asks, music, forge/apps, devices,
   signin, behaviour, plus /recovery and /pair; POSTs beside them (`api_post`).
   `zenithd signin-reset` resets a forgotten passcode from the terminal.
 - Environment: ZENITH_HOME, ZENITH_REPO, ZENITH_PORT (47860), ZENITH_REACH_PORT

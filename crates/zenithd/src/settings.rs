@@ -517,6 +517,21 @@ impl Settings {
         targets: &[(String, Value)],
         by: &'static str,
     ) -> Result<Option<u64>, String> {
+        let set = self.saved_steps(reg, targets);
+        self.record(set, by)
+    }
+
+    /// What `apply_saved(targets)` would change, as (id, saved before, saved
+    /// after). Skipped: a setting the registry no longer has, a value it no
+    /// longer accepts, and a step that leaves the value in effect as it is
+    /// (a saved "off" against following an "off" default), so nothing is
+    /// recorded that changes nothing. The phone and careful checks use the
+    /// same list, so they judge what would really change.
+    pub fn saved_steps(
+        &self,
+        reg: &Registry,
+        targets: &[(String, Value)],
+    ) -> Vec<(String, Value, Value)> {
         let mut set: Vec<(String, Value, Value)> = Vec::new();
         for (id, v) in targets {
             let Some(e) = reg.entry(id) else {
@@ -530,11 +545,22 @@ impl Settings {
                 },
             };
             let before = self.stored(id).cloned().unwrap_or(Value::Null);
-            if before != after && !set.iter().any(|(k, _, _)| k == id) {
+            let in_effect = |v: &Value| {
+                let v = if matches!(v, Value::Null) {
+                    &e.default
+                } else {
+                    v
+                };
+                e.check(v).unwrap_or_else(|_| e.default.clone())
+            };
+            if before != after
+                && in_effect(&before) != in_effect(&after)
+                && !set.iter().any(|(k, _, _)| k == id)
+            {
                 set.push((id.clone(), before, after));
             }
         }
-        self.record(set, by)
+        set
     }
 
     /// The saved values as they stood right after change `seq`: every
@@ -779,14 +805,28 @@ pub fn when_holds(rule: &str, values: &[(String, Value)]) -> bool {
     rule.split('|').any(|alt| alt.split('&').all(term))
 }
 
-/// Describes a change in plain words, such as "Mode: Auto to Dark".
+/// Describes a change in plain words, such as "Mode: Auto to Dark": values as the
+/// registry shows them (a value cleared to its default shows the default), raw for a
+/// setting the registry no longer knows.
 pub fn describe(change: &Change, reg: &Registry) -> String {
     change
         .set
         .iter()
-        .map(|(id, b, a)| {
-            let label = reg.entry(id).map(|e| e.label.as_str()).unwrap_or(id);
-            format!("{label}: {} to {}", show(b), show(a))
+        .map(|(id, b, a)| match reg.entry(id) {
+            Some(e) => {
+                let say = |v: &Value| {
+                    crate::core::shown(
+                        e,
+                        if matches!(v, Value::Null) {
+                            &e.default
+                        } else {
+                            v
+                        },
+                    )
+                };
+                format!("{}: {} to {}", e.label, say(b), say(a))
+            }
+            None => format!("{id}: {} to {}", show(b), show(a)),
         })
         .collect::<Vec<_>>()
         .join("; ")
@@ -1086,6 +1126,39 @@ mod tests {
     }
 
     #[test]
+    fn a_restore_skips_what_would_not_change_in_effect() {
+        let reg = registry();
+        let dir = temp();
+        let (mut s, _) = Settings::load(&dir);
+        let one = |id: &str, v: Value| [(id.to_string(), v)];
+        // Mode set to Dark, then back to Auto by hand: "auto" is now saved, the same
+        // in effect as following its "auto" default.
+        s.apply(&reg, &[("look.mode".into(), Value::from("dark"))])
+            .unwrap();
+        s.apply(&reg, &[("look.mode".into(), Value::from("auto"))])
+            .unwrap();
+        assert_eq!(s.stored("look.mode"), Some(&Value::from("auto")));
+        assert!(s
+            .saved_steps(&reg, &one("look.mode", Value::Null))
+            .is_empty());
+        assert_eq!(
+            s.apply_saved(&reg, &one("look.mode", Value::Null), "restore")
+                .unwrap(),
+            None,
+            "no change is recorded that changes nothing"
+        );
+        // A real difference still goes through, and only it.
+        let both = [
+            ("look.mode".to_string(), Value::Null),
+            ("look.hue".to_string(), Value::Num(40.0)),
+        ];
+        assert_eq!(
+            s.saved_steps(&reg, &both),
+            vec![("look.hue".to_string(), Value::Null, Value::Num(40.0))]
+        );
+    }
+
+    #[test]
     fn undo_returns_to_following_the_default() {
         let reg = registry();
         let dir = temp();
@@ -1093,7 +1166,8 @@ mod tests {
         s.apply(&reg, &[("look.hue".into(), Value::Num(10.0))])
             .unwrap();
         let undone = s.undo().unwrap().unwrap();
-        assert_eq!(describe(&undone, &reg), "look.hue: the default to 10");
+        // A value cleared to its default is said as the default's value.
+        assert_eq!(describe(&undone, &reg), "look.hue: 250 to 10");
         assert!(
             s.stored("look.hue").is_none(),
             "undo leaves the default in charge"
