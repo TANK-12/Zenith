@@ -1,9 +1,9 @@
 {
-  "about": "Settings the shell face owns, beside zenith-ui's src/settings.json. zenithd reads both (crates/zenithd/registry/settings-sources.json) and serves the registry of its current version to the faces. Same entry format; type folders is a list of folder paths, each absolute or under ~/, at most max. Adding a setting is one entry here.",
+  "about": "Settings the shell face owns, beside zenith-ui's src/settings.json. zenithd reads both (crates/zenithd/registry/settings-sources.json) and serves the registry of its current version to the faces. Same entry format; type folders is a list of folder paths, each absolute or under ~/, at most max. drawnIn names the dialog that draws an entry in place of the Settings columns and the quick drawer (devices: Devices and reach); search, undo and zenithd still know it. Adding a setting is one entry here.",
   "settings": [
     {
       "id": "music.folders",
-      "group": "Music",
+      "group": "Sound",
       "module": "shell.music",
       "label": "Music folders",
       "type": "folders",
@@ -12,6 +12,16 @@
       ],
       "max": 8,
       "help": "Sound files in these folders, one folder per line. Zenith only reads them."
+    },
+    {
+      "id": "reach.lan",
+      "group": "Shell",
+      "module": "shell.reach",
+      "label": "Phone and browser reach",
+      "type": "toggle",
+      "default": false,
+      "drawnIn": "devices",
+      "help": "Open a paired network port so your phone or another browser on your network can use Zenith."
     }
   ]
 }

@@ -4,7 +4,6 @@
 import registry from "./settings.json" with { type: "json" };
 import looksData from "../tokens/looks.json" with { type: "json" };
 import layoutsData from "../tokens/layouts.json" with { type: "json" };
-import { glyph } from "./icons.js";
 import { oklchToSrgb, toHex } from "./oklch.js";
 import { guardHue, HUE_BANDS } from "./tokens-core.js";
 
@@ -225,6 +224,13 @@ export function hueReadout(value) {
 
 let uid = 0;
 
+// Planned in a settings field: a static 14px dotted ring (never animated, so it reads as a
+// status, not a spinner) beside the word, per DESIGN section 5's glyph + word + colour.
+const PLANNED_RING =
+  '<svg class="z-glyph z-glyph-planned" width="14" height="14" viewBox="0 0 14 14" fill="none" ' +
+  'stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2.5" aria-hidden="true" ' +
+  'focusable="false"><circle cx="7" cy="7" r="5.5"/></svg>';
+
 function control(entry, settings) {
   const field = document.createElement("div");
   field.className = "z-field";
@@ -234,9 +240,7 @@ function control(entry, settings) {
   if (entry.type === "planned") {
     field.innerHTML =
       `<div class="z-field-head z-field-head-center"><span class="z-label">${entry.label}</span>` +
-      `<span class="z-chip" data-status="planned">${
-        glyph("planned")
-      }<span>Planned</span></span></div>${help}`;
+      `<span class="z-chip" data-status="planned">${PLANNED_RING}<span>Planned</span></span></div>${help}`;
     return field;
   }
   if (entry.type === "toggle") {
@@ -265,11 +269,19 @@ function control(entry, settings) {
         area.reportValidity();
       }
     });
-    area.addEventListener("input", () => area.setCustomValidity(""));
+    // The box grows with its folders, two to eight lines, so it never needs a grip.
+    const fit = () => {
+      area.rows = Math.min(8, Math.max(2, area.value.split("\n").length));
+    };
+    area.addEventListener("input", () => {
+      area.setCustomValidity("");
+      fit();
+    });
     field.sync = () => {
       if (document.activeElement !== area) {
         area.value = (settings.get(entry.id) ?? []).join("\n");
       }
+      fit();
     };
     return field;
   }

@@ -2,8 +2,11 @@
 <html lang="en-GB">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0e131b">
     <title>Zenith</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials">
     <link rel="stylesheet" href="../zenith-ui/dist/tokens.css">
     <link rel="stylesheet" href="../zenith-ui/src/zenith-ui.css">
     <link rel="stylesheet" href="src/shell.css">
@@ -15,8 +18,15 @@
       <z-header address="zenith://home"></z-header>
       <z-drawer side="left" label="Sections">
         <nav class="zs-sections" aria-label="Sections of this place"></nav>
-        <p data-drawer-foot><span>Show or hide</span><kbd
-            class="z-kbd">Ctrl Alt B</kbd></p>
+        <div data-drawer-foot class="zs-left-foot">
+          <span class="zs-foot-hint">Show or hide</span><kbd
+            class="z-kbd zs-foot-hint">Ctrl Alt B</kbd>
+          <div class="zs-phone-actions" role="group" aria-label="This device">
+            <button type="button" class="zs-phone-action" data-action="sound"></button>
+            <button type="button" class="zs-phone-action" data-action="devices"
+              aria-haspopup="dialog"></button>
+          </div>
+        </div>
       </z-drawer>
       <div class="z-panes">
         <z-pane

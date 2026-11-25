@@ -4,22 +4,121 @@
 //! says why. ZENITH_HOST_EXIT_AFTER_MS closes the window that long after the first page has
 //! loaded, for headless checks under GTK's Broadway backend. It exits 1 after showing the
 //! trouble page, so a script can tell.
+//!
+//! While the window is open a watcher asks zenithd's port every second; when nothing
+//! listens there any more (zenithd stopped), it starts zenithd again, at most five times in
+//! 30 seconds, and tells the page (`zenith:core-restarted`) so the shell fetches its new
+//! token. `zenith-host --install-desktop` installs the desktop entry and icon and exits
+//! without opening a window.
 
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::WindowBuilder;
 use wry::{NewWindowResponse, PageLoadEvent, WebViewBuilder};
 use zenith_host::{
-    ensure, home_url, log_path, may_open_outside, port_from, trouble_page, zenithd_path, Ready,
+    data_home, ensure, home_url, install_desktop, log_path, may_open_outside, port_from, probe,
+    trouble_page, zenithd_path, Answer, Ready, Supervisor, APP_ID,
 };
 
 enum UserEvent {
     Quit,
+    /// zenithd answers again on this port after it stopped.
+    Restarted(u16),
+    /// zenithd stopped and could not be started again: why.
+    Trouble(String),
+}
+
+/// `--install-desktop`: the desktop entry and icon under $XDG_DATA_HOME (or
+/// ~/.local/share), starting ZENITH_EXEC when set (bin/zenith sets itself), else this
+/// program. Opens no window.
+fn install() -> ExitCode {
+    let exec = std::env::var("ZENITH_EXEC")
+        .ok()
+        .filter(|v| v.starts_with('/'))
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok());
+    let Some(exec) = exec else {
+        eprintln!("zenith-host: could not tell which program the desktop entry should start");
+        return ExitCode::FAILURE;
+    };
+    let Some(data) = data_home(
+        std::env::var("XDG_DATA_HOME").ok(),
+        std::env::var("HOME").ok(),
+    ) else {
+        eprintln!(
+            "zenith-host: neither XDG_DATA_HOME nor HOME is set, so there is nowhere to install"
+        );
+        return ExitCode::FAILURE;
+    };
+    match install_desktop(&data, &exec) {
+        Ok((icon, entry)) => {
+            println!("installed {}", entry.display());
+            println!("installed {}", icon.display());
+            println!("it starts {}", exec.display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("zenith-host: the desktop entry was not installed: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Says a line on standard output at once (checks read it while the window is open).
+fn say(line: &str) {
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{line}");
+    let _ = out.flush();
+}
+
+/// Watches zenithd's port while the window is open and starts zenithd again when nothing
+/// listens there. Only a refused connection counts: a zenithd too busy to answer in time is
+/// left alone. Ends when `closing` is set, or after telling the window it gave up.
+fn watch(
+    port: u16,
+    zenithd: &Path,
+    log: Option<&Path>,
+    closing: &AtomicBool,
+    proxy: &EventLoopProxy<UserEvent>,
+) {
+    let mut supervisor = Supervisor::default();
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+        if closing.load(Ordering::SeqCst) {
+            return;
+        }
+        if probe(port, Duration::from_secs(2)) != Answer::Nothing || closing.load(Ordering::SeqCst)
+        {
+            continue;
+        }
+        if let Err(reason) = supervisor.record_attempt(Instant::now()) {
+            eprintln!("zenith-host: zenithd stopped too many times: {reason}");
+            let _ = proxy.send_event(UserEvent::Trouble(reason));
+            return;
+        }
+        match ensure(port, zenithd, log, Duration::from_secs(10)) {
+            Ok(Ready::Started(pid)) => {
+                say(&format!("zenithd: restarted, process {pid}, port {port}"));
+                let _ = proxy.send_event(UserEvent::Restarted(port));
+            }
+            Ok(Ready::Running) => {
+                say(&format!("zenithd: running again on port {port}"));
+                let _ = proxy.send_event(UserEvent::Restarted(port));
+            }
+            Err(reason) => {
+                say(&format!("zenithd: could not restart: {reason}"));
+                let _ = proxy.send_event(UserEvent::Trouble(reason));
+                return;
+            }
+        }
+    }
 }
 
 /// Broadway has no real monitor: GDK's screen resolution and gtk-xft-dpi read -1, which
@@ -77,6 +176,9 @@ fn open_outside(url: &str) {
 }
 
 fn main() -> ExitCode {
+    if std::env::args().skip(1).any(|a| a == "--install-desktop") {
+        return install();
+    }
     let port = port_from(std::env::var("ZENITH_PORT").ok());
     let exit_after = std::env::var("ZENITH_HOST_EXIT_AFTER_MS")
         .ok()
@@ -96,9 +198,16 @@ fn main() -> ExitCode {
         }
         Err(e) => println!("zenithd: not reachable: {e}"),
     }
-    let code = if ready.is_ok() { 0 } else { 1 };
+    let mut code = if ready.is_ok() { 0 } else { 1 };
 
+    // The window's app id (Wayland) and class (X11) match zenith.desktop, so docks group
+    // the window under its entry and icon. The program name must be set before GTK starts;
+    // the class only once GDK is up (the event loop starts it), or GDK panics (Broadway).
+    #[cfg(target_os = "linux")]
+    gtk::glib::set_prgname(Some(APP_ID));
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    #[cfg(target_os = "linux")]
+    gtk::gdk::set_program_class(APP_ID);
     let proxy = event_loop.create_proxy();
     let window = match WindowBuilder::new()
         .with_title("Zenith")
@@ -152,7 +261,7 @@ fn main() -> ExitCode {
     };
     #[cfg(not(target_os = "linux"))]
     let webview = builder.build(&window);
-    let _webview = match webview {
+    let webview = match webview {
         Ok(v) => v,
         Err(e) => {
             eprintln!("zenith-host: the page view could not open: {e}");
@@ -160,14 +269,34 @@ fn main() -> ExitCode {
         }
     };
 
+    let closing = Arc::new(AtomicBool::new(false));
+    if let Ok((port, _)) = &ready {
+        let (port, closing, proxy) = (*port, Arc::clone(&closing), event_loop.create_proxy());
+        let log = log.clone();
+        std::thread::spawn(move || watch(port, &zenithd, log.as_deref(), &closing, &proxy));
+    }
+
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
+            Event::UserEvent(UserEvent::Restarted(port)) => {
+                let _ = webview.evaluate_script(&format!(
+                    "window.dispatchEvent(new CustomEvent('zenith:core-restarted', \
+                     {{ detail: {{ port: {port} }} }}));"
+                ));
+            }
+            Event::UserEvent(UserEvent::Trouble(reason)) => {
+                code = 1;
+                let _ = webview.load_html(&trouble_page(&reason));
+            }
             Event::UserEvent(UserEvent::Quit)
             | Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } => *control_flow = ControlFlow::ExitWithCode(code),
+            } => {
+                closing.store(true, Ordering::SeqCst);
+                *control_flow = ControlFlow::ExitWithCode(code);
+            }
             _ => {}
         }
     })

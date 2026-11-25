@@ -50,6 +50,7 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 | [ADR-007](docs/DECISIONS/ADR-007-dev-tools-stdlib-python.md) | ADR-007: Dev tools stay stdlib Python, outside the product | accepted (2026-11-24, Phase 0). |
 | [ADR-008](docs/DECISIONS/ADR-008-fresh-copies-from-forge.md) | ADR-008: Fresh copies, check and redo | proposed: waiting for Emerson to confirm this reading of his words. |
 | [ADR-009](docs/DECISIONS/ADR-009-local-core-service.md) | ADR-009: One local core service with strict change rules | accepted (task 1394, Phase 1; designed in and checked after the plan critic) |
+| [ADR-010](docs/DECISIONS/ADR-010-paired-device-reach.md) | ADR-010: Paired device reach on a second, opt-in port | proposed (Slice 4A built and tested it; off by default until Emerson confirms) |
 
 ### Docs
 
@@ -76,6 +77,8 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Shell face: scored design panel, round 2 (slice 6, the last round allowed)](docs/reviews/2026-11-25-shell-panel-round-2.md)
 - [Shell face: second scored design panel, round 1 (design pass on task 1435's open items)](docs/reviews/2026-11-25-shell-panel-round-3.md)
 - [Shell face: second scored design panel, round 2 (the last round allowed)](docs/reviews/2026-11-25-shell-panel-round-4.md)
+- [Shell face: third scored design panel, round 1 (after round 4's open items)](docs/reviews/2026-11-25-shell-panel-round-5.md)
+- [Shell face: third scored design panel, round 2 (passed at 8.61)](docs/reviews/2026-11-25-shell-panel-round-6.md)
 
 ### Plans
 

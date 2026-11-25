@@ -38,9 +38,9 @@ every model and every session, helper or controller.
 - **Forge is read-only.** Zenith takes Forge's lessons, not its code. Anything
   brought over is a fresh copy, checked and redone on the way in, never
   linked or imported in place (ADR-008, proposed until Emerson confirms).
-- **Who writes what.** Opus 5.5 writes all code and also critiques. Sonnet,
-  Haiku, Gemini (on visual design) and Codex later only critique; critics
-  never write code.
+- **Who writes what.** Opus 5.5 and Gemini 4 Neon both write code and both
+  critique and give feedback on the look. Sonnet, Haiku, Gemini Carbon and
+  Codex later critique; dedicated critics in a round do not edit files.
 - **Design panel.** A screen counts as done only after the critic panel
   passes it: mean score 8.5 or more, no critic under 7.5, no open
   high-severity issue (rules in `packages/zenith-ui/DESIGN.md`, section 6).

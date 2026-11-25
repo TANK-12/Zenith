@@ -9,7 +9,7 @@ import {
   balanceGroups,
   greeting,
   matchesFilter,
-  shellSettings,
+  pageSettings,
   wishesFor,
 } from "./logic/sync.js";
 
@@ -38,9 +38,15 @@ export async function home(page, ctx) {
 
   const quick = section("Quick places", "home-places");
   const grid = el("div", "zs-cards");
+  // Recovery is only served to the main machine, so another device is not offered it.
   const targets = [
     ...ctx.places.filter((p) => ctx.built.includes(p.id) && p.id !== "home"),
-    { id: "recovery", label: "Recovery", icon: "undo", href: "/recovery" },
+    ...(ctx.remote ? [] : [{
+      id: "recovery",
+      label: "Recovery",
+      icon: "undo",
+      href: "/recovery",
+    }]),
   ];
   for (const p of targets) {
     const card = el(p.href ? "a" : "button", "zs-card");
@@ -74,7 +80,7 @@ export async function home(page, ctx) {
         el(
           "p",
           "z-help",
-          'No wishes yet. Use "Change this" (top right) on any screen to say what you want reshaped.',
+          "No wishes yet. Use “Change this” (top right) on any screen to say what you want reshaped.",
         ),
       );
     }
@@ -97,11 +103,18 @@ export function settings(page, ctx) {
   const { box, input: filter } = filterBox("Filter settings", () => apply());
   const recovery = el("a", "zs-link", "Open Recovery");
   recovery.href = "/recovery";
-  bar.append(box, recovery);
+  const links = el("div", "zs-toolbar-links");
+  const devices = el("button", "zs-link", "Devices and reach");
+  devices.type = "button";
+  devices.setAttribute("aria-haspopup", "dialog");
+  devices.addEventListener("click", () => ctx.openDevices());
+  if (ctx.remote) links.append(devices);
+  else links.append(recovery, devices);
+  bar.append(box, links);
   const none = el("p", "z-help zs-none");
   none.hidden = true;
   page.replaceChildren(bar, none);
-  const entries = shellSettings(SETTINGS);
+  const entries = pageSettings(SETTINGS);
   const groups = [...new Set(entries.map((s) => s.group))].map((name) => ({
     name,
     entries: entries.filter((s) => s.group === name),

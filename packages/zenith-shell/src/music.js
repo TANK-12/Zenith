@@ -98,7 +98,9 @@ export async function music(page, ctx) {
 
   const now = el("section", "zs-section zs-now");
   now.id = "music-now";
-  now.append(el("h2", "zs-heading", "Now playing"));
+  // Player while nothing plays; Now playing while a track does (draw keeps it current).
+  const heading = el("h2", "zs-heading", "Player");
+  now.append(heading);
   const line = el("p", "zs-now-line");
   const controls = el("div", "zs-now-controls");
   const playBtn = el("button", "z-btn z-btn-primary");
@@ -120,7 +122,7 @@ export async function music(page, ctx) {
         "z-help",
         `Sound is ${
           LEVEL_WORDS[answer.level] ?? answer.level
-        }, so music does not play. Only Full plays music.`,
+        }. Music plays only at Full.`,
       ),
     );
     const full = el("button", "z-btn z-btn-secondary", "Set Sound to Full");
@@ -135,6 +137,7 @@ export async function music(page, ctx) {
 
   const draw = () => {
     const t = player.current;
+    heading.textContent = t && player.playing ? "Now playing" : "Player";
     line.textContent = t
       ? `${trackTitle(t.title)} · ${trackWhere(t)}`
       : answer.plays
@@ -147,7 +150,9 @@ export async function music(page, ctx) {
     playBtn.disabled = off;
     nextBtn.disabled = off;
     for (const b of page.querySelectorAll(".zs-track")) {
-      b.setAttribute("aria-current", String(t?.id === b.dataset.track));
+      const mine = t?.id === b.dataset.track;
+      b.setAttribute("aria-current", String(mine));
+      b.dataset.playing = String(mine && player.playing);
     }
   };
   playBtn.addEventListener("click", () => player.toggle());
@@ -190,6 +195,7 @@ export async function music(page, ctx) {
       }
       missing.hidden = shown > 0;
       missing.textContent = `No tracks match "${input.value.trim()}".`;
+      flow();
     });
     box.classList.add("zs-track-filter");
     tracks.append(box, missing);
@@ -207,7 +213,17 @@ export async function music(page, ctx) {
     b.type = "button";
     b.dataset.track = t.id;
     b.disabled = !answer.plays;
+    if (!answer.plays) {
+      b.title = `Sound is ${
+        LEVEL_WORDS[answer.level] ?? answer.level
+      } — set Sound level to Full to play`;
+    }
+    // A quiet play glyph at rest; the playing track shows pause instead (CSS swaps them).
+    const glyph = el("span", "zs-track-glyph");
+    glyph.setAttribute("aria-hidden", "true");
+    glyph.innerHTML = icon("play", { size: 16 }) + icon("pause", { size: 16 });
     b.append(
+      glyph,
       el("span", "zs-row-text", trackTitle(t.title)),
       el("span", "z-meta", trackWhere(t)),
     );
@@ -216,6 +232,22 @@ export async function music(page, ctx) {
     tl.append(li);
   }
   tracks.append(tl);
+  // Two or three columns read down each column first: the rows are the shown tracks over
+  // the columns the grid draws now, so a filter or a new width flows them again. The
+  // columns are counted as auto-fill counts them (the computed track list would also
+  // count the extra columns a column flow makes before its rows are set).
+  const flow = () => {
+    const css = getComputedStyle(tl);
+    const gap = parseFloat(css.columnGap) || 0;
+    const min = parseFloat(css.getPropertyValue("--zs-col-min")) || 1;
+    const cols = Math.floor((tl.clientWidth + gap) / (min + gap));
+    const shown = [...tl.children].filter((li) => !li.hidden).length;
+    tl.style.setProperty(
+      "--zs-track-rows",
+      String(Math.max(1, Math.ceil(shown / Math.max(1, cols)))),
+    );
+  };
+  new ResizeObserver(flow).observe(tl);
   if (answer.truncated) {
     tracks.append(
       el("p", "z-help", "There are more files than Zenith lists at once."),
@@ -224,5 +256,6 @@ export async function music(page, ctx) {
   const columns = el("div", "zs-columns zs-pair");
   columns.append(now, folders);
   page.replaceChildren(columns, tracks);
+  flow();
   draw();
 }

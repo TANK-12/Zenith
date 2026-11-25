@@ -1,4 +1,4 @@
-// The one filter field of the shell: an 18px search icon inside a labelled search box.
+// The one filter field of the shell: a 14px search icon inside a labelled search box.
 // Escape empties a filled box (and goes no further); `onInput` runs on every change.
 
 import { icon } from "../../zenith-ui/src/index.js";
@@ -7,7 +7,7 @@ import { icon } from "../../zenith-ui/src/index.js";
 export function filterBox(label, onInput) {
   const box = document.createElement("label");
   box.className = "zs-filter";
-  box.innerHTML = icon("search", { size: 18 });
+  box.innerHTML = icon("search", { size: 14 });
   const input = document.createElement("input");
   input.className = "z-input";
   input.type = "search";

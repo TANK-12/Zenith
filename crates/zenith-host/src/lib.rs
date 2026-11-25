@@ -1,8 +1,9 @@
 //! zenith-host's logic, apart from the window so it is tested without a display: which port
 //! zenithd answers on, whether what answers there is zenithd, starting zenithd when nothing
-//! does, which links may leave for the system's browser, and the page shown when zenithd
-//! cannot be reached.
+//! does, which links may leave for the system's browser, the page shown when zenithd
+//! cannot be reached, how often a stopped zenithd is started again, and the desktop entry.
 
+use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -353,4 +354,146 @@ pub fn trouble_page(reason: &str) -> String {
          sorted.</p></html>",
         escape_html(reason)
     )
+}
+
+/// How many times the window starts a stopped zenithd again within [`RESTART_WITHIN`].
+pub const RESTART_LIMIT: usize = 5;
+/// The stretch of time [`RESTART_LIMIT`] counts over.
+pub const RESTART_WITHIN: Duration = Duration::from_secs(30);
+
+/// When to start a stopped zenithd again: at most `limit` times within `within`, so a
+/// zenithd that stops as soon as it starts is not started in a tight loop; once it has run
+/// quietly that long, it may be started again.
+#[derive(Debug)]
+pub struct Supervisor {
+    limit: usize,
+    within: Duration,
+    starts: VecDeque<Instant>,
+}
+
+impl Default for Supervisor {
+    fn default() -> Self {
+        Supervisor::new(RESTART_LIMIT, RESTART_WITHIN)
+    }
+}
+
+impl Supervisor {
+    /// A supervisor that allows `limit` starts within `within`.
+    pub fn new(limit: usize, within: Duration) -> Supervisor {
+        Supervisor {
+            limit,
+            within,
+            starts: VecDeque::new(),
+        }
+    }
+
+    /// Notes a start about to happen at `now`; `Err` with the reason, in plain words, when
+    /// it would be one too many.
+    pub fn record_attempt(&mut self, now: Instant) -> Result<(), String> {
+        while self
+            .starts
+            .front()
+            .is_some_and(|t| now.saturating_duration_since(*t) >= self.within)
+        {
+            self.starts.pop_front();
+        }
+        if self.starts.len() >= self.limit {
+            return Err(format!(
+                "zenithd stopped again after {} restarts within {} seconds, so the window \
+                 does not start it again. Its words are in its log.",
+                self.limit,
+                self.within.as_secs()
+            ));
+        }
+        self.starts.push_back(now);
+        Ok(())
+    }
+}
+
+/// Zenith's icon, a 64x64 SVG (the sky, the zenith point and the horizon).
+pub const ICON_SVG: &str = include_str!("../assets/zenith.svg");
+
+/// The name the desktop entry, the icon and the window's app id share, so docks match them.
+pub const APP_ID: &str = "zenith";
+
+/// Where desktop entries and icons go: $XDG_DATA_HOME, or ~/.local/share; None with
+/// neither set (a relative value counts as not set, as the XDG rules say).
+pub fn data_home(data: Option<String>, home: Option<String>) -> Option<PathBuf> {
+    match (data.filter(|s| s.starts_with('/')), home) {
+        (Some(d), _) => Some(PathBuf::from(d)),
+        (None, Some(h)) if h.starts_with('/') => Some(Path::new(&h).join(".local/share")),
+        _ => None,
+    }
+}
+
+/// A program path as a desktop entry's Exec value: as it is when it holds only plain
+/// characters, else in double quotes with the characters the entry rules reserve escaped.
+fn exec_field(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let plain = text
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "/._-+,:@".contains(c));
+    if plain {
+        return text.into_owned();
+    }
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            // Inside quotes these take a backslash, and the entry's string rules then
+            // double every backslash.
+            '"' | '`' | '$' => out.push_str(&format!("\\\\{c}")),
+            '\\' => out.push_str("\\\\\\\\"),
+            '%' => out.push_str("%%"),
+            '\n' | '\r' | '\t' => out.push(' '),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Zenith's desktop entry, starting `exec_path`.
+pub fn desktop_entry(exec_path: &Path) -> String {
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=Zenith\n\
+         Comment=Personal workspace and living core\n\
+         Exec={}\n\
+         Icon={APP_ID}\n\
+         Terminal=false\n\
+         Categories=Utility;\n\
+         StartupWMClass={APP_ID}\n",
+        exec_field(exec_path)
+    )
+}
+
+/// Writes a file whole or not at all: a temporary file beside it, then a rename.
+fn write_whole(path: &Path, text: &str) -> Result<(), String> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| format!("{} has no folder", path.display()))?;
+    fs::create_dir_all(dir).map_err(|e| format!("{} could not be made: {e}", dir.display()))?;
+    let tmp = path.with_extension("tmp-zenith");
+    fs::write(&tmp, text)
+        .and_then(|()| fs::rename(&tmp, path))
+        .map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("{} could not be written: {e}", path.display())
+        })
+}
+
+/// Installs Zenith's icon and desktop entry under `data_home` (usually ~/.local/share):
+/// icons/hicolor/scalable/apps/zenith.svg, then applications/zenith.desktop starting
+/// `exec_path`. Returns where both went, the icon first. Running it again replaces both.
+pub fn install_desktop(data_home: &Path, exec_path: &Path) -> Result<(PathBuf, PathBuf), String> {
+    let icon = data_home
+        .join("icons/hicolor/scalable/apps")
+        .join(format!("{APP_ID}.svg"));
+    let entry = data_home
+        .join("applications")
+        .join(format!("{APP_ID}.desktop"));
+    write_whole(&icon, ICON_SVG)?;
+    write_whole(&entry, &desktop_entry(exec_path))?;
+    Ok((icon, entry))
 }

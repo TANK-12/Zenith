@@ -37,6 +37,34 @@ impl Request {
             .map(|(_, v)| v.as_str())
     }
 
+    /// The first value of the cookie `name` in the `Cookie` headers, if sent.
+    pub fn cookie(&self, name: &str) -> Option<&str> {
+        self.cookies(name).next()
+    }
+
+    /// Every value of the cookie `name`, in the order sent. A browser sends
+    /// several when cookies of one name come from different paths or ports
+    /// of the same address, so a check must look at all of them.
+    pub fn cookies<'a, 'n>(&'a self, name: &'n str) -> impl Iterator<Item = &'a str> + use<'a, 'n> {
+        self.headers
+            .iter()
+            .filter(|(k, _)| k == "cookie")
+            .flat_map(|(_, v)| v.split(';'))
+            .filter_map(|pair| pair.trim().split_once('='))
+            .filter(move |(k, _)| k.trim() == name)
+            .map(|(_, v)| v.trim().trim_matches('"'))
+    }
+
+    /// The body's fields when it is a form (`application/x-www-form-urlencoded`);
+    /// `None` for another content type or a bad encoding.
+    pub fn form(&self) -> Option<Vec<(String, String)>> {
+        let ct = self.header("content-type").unwrap_or("");
+        if !ct.starts_with("application/x-www-form-urlencoded") {
+            return None;
+        }
+        std::str::from_utf8(&self.body).ok().and_then(parse_pairs)
+    }
+
     /// The first query value with this name.
     pub fn query_value(&self, name: &str) -> Option<&str> {
         self.query
@@ -278,6 +306,7 @@ pub fn reason(status: u16) -> &'static str {
         303 => "See Other",
         304 => "Not Modified",
         400 => "Bad Request",
+        401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
@@ -287,6 +316,7 @@ pub fn reason(status: u16) -> &'static str {
         415 => "Unsupported Media Type",
         416 => "Range Not Satisfiable",
         421 => "Misdirected Request",
+        429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
         501 => "Not Implemented",
@@ -332,37 +362,68 @@ pub fn write_response(out: &mut impl Write, resp: Response, head_only: bool) -> 
     out.flush()
 }
 
-/// Parses a single `Range: bytes=a-b` against a file size. `Ok(None)` means
-/// no range (send it all); `Err(())` means 416.
+/// Parses a `Range: bytes=...` header against a file size. `Ok(None)` means
+/// send it all; `Ok(Some((start, len)))` one part; `Err(())` means 416.
+///
+/// zenithd does not write `multipart/byteranges`, so a header with several
+/// parts gets the whole file when every part is well formed and at least one
+/// overlaps the file (RFC 9110, section 14.2, lets a server ignore such a
+/// header); a malformed part, or none that overlaps, is still 416.
 #[allow(clippy::result_unit_err)]
 pub fn byte_range(header: Option<&str>, size: u64) -> Result<Option<(u64, u64)>, ()> {
     let Some(h) = header else { return Ok(None) };
     let spec = h.strip_prefix("bytes=").ok_or(())?.trim();
     if spec.contains(',') {
-        return Err(());
+        let mut satisfiable = 0;
+        for part in spec.split(',') {
+            match single_byte_range(part.trim(), size) {
+                Ok(_) => satisfiable += 1,
+                Err(true) => return Err(()),
+                Err(false) => {}
+            }
+        }
+        return if satisfiable > 0 { Ok(None) } else { Err(()) };
     }
-    let (a, b) = spec.split_once('-').ok_or(())?;
+    single_byte_range(spec, size).map(Some).map_err(|_| ())
+}
+
+/// One range part (`a-b`, `a-` or `-n`) as `(start, len)` within `0..size`.
+/// `Err(true)` means the part is malformed; `Err(false)` that it is well
+/// formed but does not overlap the file.
+fn single_byte_range(part: &str, size: u64) -> Result<(u64, u64), bool> {
+    let (a, b) = part.split_once('-').ok_or(true)?;
+    let num = |t: &str| -> Result<u64, bool> {
+        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) {
+            return Err(true);
+        }
+        t.parse().map_err(|_| true)
+    };
     let (start, end) = if a.is_empty() {
-        let n: u64 = b.parse().map_err(|_| ())?;
-        if n == 0 || size == 0 {
-            return Err(());
+        let n = num(b)?;
+        if n == 0 {
+            return Err(true);
+        }
+        if size == 0 {
+            return Err(false);
         }
         (size.saturating_sub(n), size - 1)
     } else {
-        let start: u64 = a.parse().map_err(|_| ())?;
+        let start = num(a)?;
         let end = if b.is_empty() {
-            size.saturating_sub(1)
+            None
         } else {
-            b.parse::<u64>()
-                .map_err(|_| ())?
-                .min(size.saturating_sub(1))
+            let end = num(b)?;
+            if end < start {
+                return Err(true);
+            }
+            Some(end)
         };
-        (start, end)
+        if start >= size {
+            return Err(false);
+        }
+        (start, end.unwrap_or(u64::MAX).min(size - 1))
     };
-    if start >= size || end < start {
-        return Err(());
-    }
-    Ok(Some((start, end - start + 1)))
+    Ok((start, end - start + 1))
 }
 
 /// The content type for a file name, by extension.
@@ -373,6 +434,7 @@ pub fn content_type(name: &str) -> &'static str {
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" => "application/json; charset=utf-8",
+        "webmanifest" => "application/manifest+json; charset=utf-8",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -447,6 +509,33 @@ mod tests {
     }
 
     #[test]
+    fn reads_cookies_and_forms() {
+        let r = read(
+            b"POST /pair HTTP/1.1\r\nCookie: a=1; Zenith-Device=abc ; b=2\r\n\
+Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 26\r\n\r\n\
+code=123+456&device_name=P",
+        )
+        .unwrap();
+        assert_eq!(r.cookie("Zenith-Device"), Some("abc"));
+        assert_eq!(r.cookie("b"), Some("2"));
+        assert_eq!(r.cookie("c"), None);
+        let two =
+            read(b"GET / HTTP/1.1\r\nCookie: Zenith-Device=old; a=1; Zenith-Device=new\r\n\r\n")
+                .unwrap();
+        assert_eq!(two.cookie("Zenith-Device"), Some("old"));
+        assert_eq!(
+            two.cookies("Zenith-Device").collect::<Vec<_>>(),
+            ["old", "new"]
+        );
+        let form = r.form().unwrap();
+        assert_eq!(form[0], ("code".into(), "123 456".into()));
+        assert_eq!(
+            content_type("app.webmanifest"),
+            "application/manifest+json; charset=utf-8"
+        );
+    }
+
+    #[test]
     fn short_body_is_a_closed_connection() {
         assert!(matches!(
             read(b"POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\nab"),
@@ -462,7 +551,21 @@ mod tests {
         assert_eq!(byte_range(Some("bytes=-3"), 10), Ok(Some((7, 3))));
         assert_eq!(byte_range(Some("bytes=8-100"), 10), Ok(Some((8, 2))));
         assert_eq!(byte_range(Some("bytes=10-"), 10), Err(()));
-        assert_eq!(byte_range(Some("bytes=0-1,3-4"), 10), Err(()));
+        assert_eq!(byte_range(Some("bytes=3-1"), 10), Err(()));
+        assert_eq!(byte_range(Some("bytes=-0"), 10), Err(()));
+        assert_eq!(byte_range(Some("bytes=+1-2"), 10), Err(()));
+        assert_eq!(byte_range(Some("bytes=-"), 10), Err(()));
+        assert_eq!(byte_range(Some("bytes=0-0"), 0), Err(()));
+        // Several parts: the whole file when one fits and all are well formed.
+        assert_eq!(byte_range(Some("bytes=0-1,3-4"), 10), Ok(None));
+        assert_eq!(byte_range(Some("bytes=0-3, 999-1000"), 10), Ok(None));
+        assert_eq!(byte_range(Some("bytes=-2, 50-"), 10), Ok(None));
+        assert_eq!(byte_range(Some("bytes=500-600, 700-800"), 50), Err(()));
+        assert_eq!(byte_range(Some("bytes=0-3, bad"), 10), Err(()));
+        assert_eq!(byte_range(Some("bytes=0-3, "), 10), Err(()));
+        assert_eq!(byte_range(Some("bytes=0-3, 5-2"), 10), Err(()));
+        assert_eq!(byte_range(Some("bytes=0-3, -0"), 10), Err(()));
+        assert_eq!(byte_range(Some("bytes=-1, -1"), 0), Err(()));
         assert_eq!(byte_range(Some("items=0-1"), 10), Err(()));
     }
 

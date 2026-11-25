@@ -9,25 +9,43 @@
 //! Forge apps shown in panes included, live on other ports: browsers treat
 //! those as the same site but a different origin, so they can neither read
 //! the token nor pass these checks.
+//!
+//! Phone and browser reach (ADR-010) is a second listener, on every address,
+//! open only while the `reach.lan` setting is on. Requests there must name a
+//! home-network, Tailscale or loopback address in Host, and every one but
+//! the pair page and health needs a paired device's cookie. Recovery,
+//! pairing, revoking, starting Forge apps and the local-only settings stay
+//! on this machine.
 
 use crate::config::Config;
 use crate::core::Core;
+use crate::devices::{self, DeviceStore};
 use crate::forge::{self, Asked};
 use crate::http::{self, Body, ReadError, Request, Response};
 use crate::json::{self, Value};
+use crate::music;
 use crate::recovery;
 use crate::search;
 use crate::util::{random_token, same_secret};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// The most connections served at once; more get a 503 straight away.
 pub const MAX_CONNECTIONS: usize = 64;
+/// The most connections served at once from the reach port, counted apart
+/// so other devices can never take every slot from this machine's window.
+pub const MAX_REMOTE_CONNECTIONS: usize = 16;
+
+/// Settings only this machine may change: which folders are read, and
+/// whether the reach port is open. Kept here rather than in the settings
+/// registry, so rolling the registry back can never loosen it.
+const LOCAL_ONLY_SETTINGS: [&str; 2] = ["reach.lan", "music.folders"];
 
 const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; \
 style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; \
@@ -35,6 +53,7 @@ frame-src http://127.0.0.1:* http://localhost:*; frame-ancestors 'self'; object-
 base-uri 'none'; form-action 'self'";
 
 struct Shared {
+    me: Weak<Shared>,
     core: Mutex<Core>,
     token: String,
     port: u16,
@@ -42,6 +61,23 @@ struct Shared {
     home_path: String,
     flash: Mutex<Option<String>>,
     active: AtomicUsize,
+    remote_active: AtomicUsize,
+    devices: Mutex<DeviceStore>,
+    /// The reach port asked for (0: any free port).
+    reach_cfg: u16,
+    reach: Mutex<Option<ReachHandle>>,
+    /// This machine's addresses, found when reach opens or is asked about.
+    reach_ips: Mutex<Vec<Ipv4Addr>>,
+    /// Why the reach port could not open, while `reach.lan` is on.
+    reach_error: Mutex<Option<String>>,
+}
+
+/// The reach listener while it is open: its accept thread stops when
+/// `active` is cleared and one connection wakes it.
+struct ReachHandle {
+    active: Arc<AtomicBool>,
+    reach_port: u16,
+    thread: Option<JoinHandle<()>>,
 }
 
 /// A bound zenithd, ready to run.
@@ -57,20 +93,36 @@ impl Server {
         let port = listener.local_addr()?.port();
         let mut config = config;
         config.port = port;
+        let reach_cfg = config.reach_port;
         let mut core = Core::open(config);
         let (faces, home_path) = read_faces(&mut core);
-        Ok(Server {
-            listener,
-            shared: Arc::new(Shared {
-                core: Mutex::new(core),
-                token: random_token(),
-                port,
-                faces,
-                home_path,
-                flash: Mutex::new(None),
-                active: AtomicUsize::new(0),
-            }),
-        })
+        let (devices, note) = DeviceStore::load(&core.config.home);
+        if let Some(note) = note {
+            core.notice(note);
+        }
+        let shared = Arc::new_cyclic(|me| Shared {
+            me: me.clone(),
+            core: Mutex::new(core),
+            token: random_token(),
+            port,
+            faces,
+            home_path,
+            flash: Mutex::new(None),
+            active: AtomicUsize::new(0),
+            remote_active: AtomicUsize::new(0),
+            devices: Mutex::new(devices),
+            reach_cfg,
+            reach: Mutex::new(None),
+            reach_ips: Mutex::new(Vec::new()),
+            reach_error: Mutex::new(None),
+        });
+        sync_reach(&shared);
+        Ok(Server { listener, shared })
+    }
+
+    /// The reach port while Phone and browser reach is open, else `None`.
+    pub fn reach_port(&self) -> Option<u16> {
+        reach_port(&self.shared)
     }
 
     /// The port it listens on.
@@ -94,35 +146,154 @@ impl Server {
     }
 
     /// Serves until the process ends: one thread per connection.
-    pub fn run(self) {
-        for conn in self.listener.incoming() {
-            let Ok(stream) = conn else { continue };
-            let shared = Arc::clone(&self.shared);
-            if shared.active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
-                shared.active.fetch_sub(1, Ordering::SeqCst);
-                let mut s = stream;
-                let _ = http::write_response(
-                    &mut s,
-                    secure(Response::text(503, "zenithd is busy")),
-                    false,
-                );
-                continue;
-            }
-            let spawned = std::thread::Builder::new()
-                .name("zenithd-conn".into())
-                .spawn(move || {
-                    serve(&shared, stream);
-                    shared.active.fetch_sub(1, Ordering::SeqCst);
-                });
-            if spawned.is_err() {
-                self.shared.active.fetch_sub(1, Ordering::SeqCst);
-            }
+    pub fn run(&self) {
+        accept(&self.shared, &self.listener, false, None);
+    }
+}
+
+fn counter(shared: &Shared, remote: bool) -> &AtomicUsize {
+    if remote {
+        &shared.remote_active
+    } else {
+        &shared.active
+    }
+}
+
+/// Accepts connections, one thread each, until `active` (when given) is
+/// cleared.
+fn accept(shared: &Arc<Shared>, listener: &TcpListener, remote: bool, active: Option<&AtomicBool>) {
+    let max = if remote {
+        MAX_REMOTE_CONNECTIONS
+    } else {
+        MAX_CONNECTIONS
+    };
+    for conn in listener.incoming() {
+        if active.is_some_and(|a| !a.load(Ordering::SeqCst)) {
+            return;
+        }
+        let Ok(stream) = conn else { continue };
+        // Another device must be on a home network or Tailscale; any other
+        // peer is closed unanswered.
+        if remote
+            && !stream
+                .peer_addr()
+                .is_ok_and(|a| devices::is_allowed_peer(a.ip()))
+        {
+            continue;
+        }
+        if counter(shared, remote).fetch_add(1, Ordering::SeqCst) >= max {
+            counter(shared, remote).fetch_sub(1, Ordering::SeqCst);
+            let mut s = stream;
+            let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
+            let _ = http::write_response(
+                &mut s,
+                secure(Response::text(503, "zenithd is busy")),
+                false,
+            );
+            continue;
+        }
+        let mine = Arc::clone(shared);
+        let spawned = std::thread::Builder::new()
+            .name("zenithd-conn".into())
+            .spawn(move || {
+                serve(&mine, stream, remote);
+                counter(&mine, remote).fetch_sub(1, Ordering::SeqCst);
+            });
+        if spawned.is_err() {
+            counter(shared, remote).fetch_sub(1, Ordering::SeqCst);
         }
     }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn reach_port(shared: &Shared) -> Option<u16> {
+    lock(&shared.reach).as_ref().map(|h| h.reach_port)
+}
+
+fn reach_wanted(shared: &Shared) -> bool {
+    matches!(
+        lock(&shared.core).value_of("reach.lan"),
+        Some(Value::Bool(true))
+    )
+}
+
+/// Records why reach could not open; a notice only when the reason is new,
+/// so retrying on every change does not fill the notices.
+fn reach_failed(shared: &Shared, why: String) {
+    let fresh = lock(&shared.reach_error).replace(why.clone()) != Some(why.clone());
+    if fresh {
+        lock(&shared.core).notice(why);
+    }
+}
+
+/// Opens or closes the reach listener to match the `reach.lan` setting.
+/// Closing waits until the listener is gone, so its port refuses at once.
+fn sync_reach(shared: &Shared) {
+    let want = reach_wanted(shared);
+    let mut reach = lock(&shared.reach);
+    if want && reach.is_none() {
+        let Some(me) = shared.me.upgrade() else {
+            return;
+        };
+        let listener = match TcpListener::bind(("0.0.0.0", shared.reach_cfg)) {
+            Ok(l) => l,
+            Err(e) => {
+                drop(reach);
+                reach_failed(
+                    shared,
+                    format!(
+                        "Phone and browser reach could not open port {}: {e}.",
+                        shared.reach_cfg
+                    ),
+                );
+                return;
+            }
+        };
+        let port = listener
+            .local_addr()
+            .map(|a| a.port())
+            .unwrap_or(shared.reach_cfg);
+        *lock(&shared.reach_ips) = devices::discover_ips();
+        let active = Arc::new(AtomicBool::new(true));
+        let flag = Arc::clone(&active);
+        let thread = std::thread::Builder::new()
+            .name("zenithd-reach".into())
+            .spawn(move || accept(&me, &listener, true, Some(&flag)));
+        match thread {
+            Ok(thread) => {
+                *reach = Some(ReachHandle {
+                    active,
+                    reach_port: port,
+                    thread: Some(thread),
+                });
+                *lock(&shared.reach_error) = None;
+            }
+            Err(e) => {
+                drop(reach);
+                reach_failed(
+                    shared,
+                    format!("Phone and browser reach could not start: {e}."),
+                );
+            }
+        }
+    } else if !want {
+        *lock(&shared.reach_error) = None;
+        if let Some(h) = reach.as_mut() {
+            // Cleared first, so the woken accept loop returns instead of serving.
+            h.active.store(false, Ordering::SeqCst);
+            let wake = SocketAddr::from(([127, 0, 0, 1], h.reach_port));
+            // When the wake cannot connect, the thread ends on its next connection.
+            if TcpStream::connect_timeout(&wake, Duration::from_secs(1)).is_ok() {
+                if let Some(t) = h.thread.take() {
+                    let _ = t.join();
+                }
+            }
+        }
+        *reach = None;
+    }
 }
 
 fn read_faces(core: &mut Core) -> (Vec<(String, PathBuf)>, String) {
@@ -176,7 +347,7 @@ impl Read for Deadline<'_> {
     }
 }
 
-fn serve(shared: &Shared, mut stream: TcpStream) {
+fn serve(shared: &Shared, mut stream: TcpStream, remote: bool) {
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
     let mut reader = Deadline {
         stream: &stream,
@@ -185,7 +356,12 @@ fn serve(shared: &Shared, mut stream: TcpStream) {
     let (resp, head_only) = match http::read_request(&mut reader) {
         Ok(req) => {
             let head_only = req.method == "HEAD";
-            (route(shared, &req), head_only)
+            let resp = route(shared, &req, remote);
+            // A change may turn reach on or off; it is settled before the answer goes.
+            if req.method == "POST" {
+                sync_reach(shared);
+            }
+            (resp, head_only)
         }
         Err(ReadError::Closed) => return,
         Err(ReadError::Bad(status, why)) => (Response::text(status, why), false),
@@ -212,16 +388,110 @@ fn own_origins(port: u16) -> [String; 2] {
     ]
 }
 
-fn route(shared: &Shared, req: &Request) -> Response {
-    let host_ok = req
-        .header("host")
-        .map(|h| {
-            h == format!("127.0.0.1:{}", shared.port) || h == format!("localhost:{}", shared.port)
-        })
-        .unwrap_or(false);
-    if !host_ok {
-        return Response::text(421, "this is zenithd; ask for it by 127.0.0.1 and its port");
+/// The Host a reach request names, when it is this machine at the reach
+/// port: a loopback name, a home-network or Tailscale address, or an
+/// address this machine has. Any other name (DNS rebinding) is refused.
+fn reach_host<'a>(shared: &Shared, req: &'a Request) -> Option<&'a str> {
+    let port = reach_port(shared)?;
+    let host = req.header("host")?;
+    let (name, p) = host.rsplit_once(':')?;
+    if p != port.to_string() {
+        return None;
     }
+    let ok = match name {
+        "127.0.0.1" | "localhost" | "[::1]" => true,
+        _ => name.parse::<Ipv4Addr>().is_ok_and(|ip| {
+            devices::is_reachable_private(ip) || lock(&shared.reach_ips).contains(&ip)
+        }),
+    };
+    ok.then_some(host)
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
+    matches!(name, "localhost" | "[::1]") || name.starts_with("127.")
+}
+
+/// Whether the browser, when it says, sends this from one of `origins`.
+fn same_page(req: &Request, origins: &[String]) -> bool {
+    req.header("origin")
+        .is_none_or(|o| origins.iter().any(|x| x == o))
+        && req
+            .header("sec-fetch-site")
+            .is_none_or(|s| s == "same-origin")
+}
+
+/// What another device may not do, and the pairing everything else needs.
+fn remote_gate(shared: &Shared, req: &Request, m: &str, p: &str) -> Option<Response> {
+    if p == "/recovery" || p.starts_with("/recovery/") {
+        return Some(Response::text(
+            403,
+            "Recovery is only available on the main machine",
+        ));
+    }
+    if m == "POST" && req.header("origin").is_none() {
+        return Some(Response::error(
+            403,
+            "changes come only from Zenith's own pages",
+        ));
+    }
+    if matches!((m, p), ("GET", "/api/health" | "/pair") | ("POST", "/pair")) {
+        return None;
+    }
+    // Any matching cookie will do: another Zenith (or an old pairing) on the
+    // same address can leave a stale one in front of the good one.
+    let paired = {
+        let mut store = lock(&shared.devices);
+        req.cookies(devices::COOKIE)
+            .any(|t| store.verify(t).is_some())
+    };
+    if !paired {
+        if m == "GET" && !p.starts_with("/api/") {
+            return Some(Response::see_other("/pair").with("Cache-Control", "no-store"));
+        }
+        return Some(Response::error(
+            401,
+            "This device is not paired with Zenith",
+        ));
+    }
+    if m == "POST"
+        && matches!(
+            p,
+            "/api/devices/code" | "/api/devices/revoke" | "/api/forge/start"
+        )
+    {
+        return Some(Response::error(
+            403,
+            "That can only be done on the main machine",
+        ));
+    }
+    None
+}
+
+fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
+    let origins: Vec<String> = if remote {
+        match reach_host(shared, req) {
+            Some(host) => vec![format!("http://{host}")],
+            None => {
+                return Response::text(
+                    400,
+                    "this is Zenith's reach port; ask for it by this machine's network address",
+                )
+            }
+        }
+    } else {
+        let host_ok = req
+            .header("host")
+            .map(|h| {
+                h == format!("127.0.0.1:{}", shared.port)
+                    || h == format!("localhost:{}", shared.port)
+            })
+            .unwrap_or(false);
+        if !host_ok {
+            return Response::text(421, "this is zenithd; ask for it by 127.0.0.1 and its port");
+        }
+        own_origins(shared.port).to_vec()
+    };
     // HEAD is answered as GET; the writer leaves the body out.
     let m = if req.method == "HEAD" {
         "GET"
@@ -230,6 +500,11 @@ fn route(shared: &Shared, req: &Request) -> Response {
     };
     let p = req.path.as_str();
     let get = m == "GET";
+    if remote {
+        if let Some(r) = remote_gate(shared, req, m, p) {
+            return r;
+        }
+    }
     // Other local pages (Forge apps included) are the same site on another
     // port: they may not read the API, even where a browser would let them
     // embed what it returns.
@@ -263,6 +538,24 @@ fn route(shared: &Shared, req: &Request) -> Response {
         }
     }
     match (m, p) {
+        ("GET", "/api/health") if remote => {
+            let core = lock(&shared.core);
+            Response::json(
+                200,
+                &json::obj([
+                    ("name", Value::from(crate::NAME)),
+                    ("version", Value::from(env!("CARGO_PKG_VERSION"))),
+                    (
+                        "settings",
+                        Value::from(if core.settings.is_some() {
+                            "available"
+                        } else {
+                            "not available"
+                        }),
+                    ),
+                ]),
+            )
+        }
         ("GET", "/api/health") => {
             let core = lock(&shared.core);
             Response::json(
@@ -294,7 +587,10 @@ fn route(shared: &Shared, req: &Request) -> Response {
         }
         ("GET", "/api/session") => Response::json(
             200,
-            &json::obj([("token", Value::from(shared.token.as_str()))]),
+            &json::obj([
+                ("token", Value::from(shared.token.as_str())),
+                ("remote", Value::from(remote)),
+            ]),
         ),
         ("GET", "/api/settings") => match lock(&shared.core).settings_json() {
             Ok(v) => Response::json(200, &v),
@@ -308,14 +604,13 @@ fn route(shared: &Shared, req: &Request) -> Response {
         ("GET", "/api/notices") => Response::json(200, &lock(&shared.core).notices_json()),
         ("GET", "/api/search") => {
             let q = req.query_value("q").unwrap_or("");
-            let mut core = lock(&shared.core);
-            core.forge_apps(false);
-            core.music_fresh();
-            Response::json(200, &search::search(&core, q))
+            refresh_forge(shared, false);
+            refresh_music(shared, false);
+            Response::json(200, &search::search(&lock(&shared.core), q))
         }
         ("GET", "/api/music") => {
-            let mut core = lock(&shared.core);
-            core.list_music();
+            refresh_music(shared, true);
+            let core = lock(&shared.core);
             let level = core.sound_level();
             let plays = core.music_rules.plays_at(&level);
             Response::json(200, &core.music.to_json(&level, plays))
@@ -344,8 +639,14 @@ fn route(shared: &Shared, req: &Request) -> Response {
             )
             .with("Cache-Control", "no-store")
         }
-        ("POST", _) if p.starts_with("/recovery/") => recovery_action(shared, req),
-        ("POST", _) => api_post(shared, req),
+        ("GET", "/pair") => html_page(
+            200,
+            devices::pair_page(req.query_value("code").unwrap_or(""), None),
+        ),
+        ("GET", "/api/devices") => Response::json(200, &devices_json(shared, remote)),
+        ("POST", "/pair") => pair_post(shared, req, remote, &origins),
+        ("POST", _) if p.starts_with("/recovery/") => recovery_action(shared, req, &origins),
+        ("POST", _) => api_post(shared, req, remote, &origins),
         (
             _,
             "/api/health"
@@ -356,9 +657,10 @@ fn route(shared: &Shared, req: &Request) -> Response {
             | "/api/notices"
             | "/api/search"
             | "/api/music"
-            | "/api/forge/apps",
+            | "/api/forge/apps"
+            | "/api/devices",
         )
-        | (_, "/api/wishes" | "/api/asks" | "/recovery") => {
+        | (_, "/api/wishes" | "/api/asks" | "/recovery" | "/pair") => {
             Response::text(405, "method not allowed")
         }
         _ => Response::text(404, "not found"),
@@ -378,8 +680,120 @@ fn encode(text: &str) -> String {
     out
 }
 
+fn html_page(status: u16, page: String) -> Response {
+    Response::new(status, "text/html; charset=utf-8", page).with("Cache-Control", "no-store")
+}
+
+/// Pairs the device sending the /pair form: on the reach port only, from
+/// the pair page itself, and never by a loopback name (cookies ignore
+/// ports, so one set for 127.0.0.1 would go to every local app).
+fn pair_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) -> Response {
+    if !remote || is_loopback_host(req.header("host").unwrap_or("")) {
+        return Response::text(
+            403,
+            "Pairing is for other devices: open Zenith there at this machine's network address",
+        );
+    }
+    if !same_page(req, origins) {
+        return Response::text(403, "pairing comes only from Zenith's own pair page");
+    }
+    let Some(form) = req.form() else {
+        return Response::text(415, "send the pair form");
+    };
+    let field = |k: &str| {
+        form.iter()
+            .find(|(n, _)| n == k)
+            .map_or("", |(_, v)| v.as_str())
+    };
+    let code = field("code");
+    match lock(&shared.devices).pair(code, field("device_name")) {
+        Ok((token, _)) => Response::see_other("/")
+            .with(
+                "Set-Cookie",
+                &format!(
+                    "{}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}",
+                    devices::COOKIE,
+                    devices::COOKIE_MAX_AGE
+                ),
+            )
+            .with("Cache-Control", "no-store"),
+        Err(e) => {
+            let keep = if e == devices::PairError::NoName {
+                code
+            } else {
+                ""
+            };
+            html_page(e.status(), devices::pair_page(keep, Some(e)))
+        }
+    }
+}
+
+/// Reach, its addresses, the pairing code (never to another device) and
+/// the paired devices.
+fn devices_json(shared: &Shared, remote: bool) -> Value {
+    let wanted = reach_wanted(shared);
+    let port = reach_port(shared);
+    let error = lock(&shared.reach_error).clone().filter(|_| wanted);
+    let urls = match port {
+        Some(p) => {
+            let ips = devices::discover_ips();
+            let urls = devices::urls_for(&ips, p);
+            *lock(&shared.reach_ips) = ips;
+            urls
+        }
+        None => Vec::new(),
+    };
+    let store = lock(&shared.devices);
+    let pairing = if remote { None } else { store.pairing() };
+    json::obj([
+        // On only while the port is really open (Creed 5: never claim it works).
+        ("reach", Value::from(port.is_some())),
+        ("reachWanted", Value::from(wanted)),
+        ("reachError", error.map_or(Value::Null, Value::from)),
+        (
+            "reachPort",
+            port.map_or(Value::Null, |p| Value::from(u64::from(p))),
+        ),
+        (
+            "urls",
+            Value::Arr(urls.into_iter().map(Value::from).collect()),
+        ),
+        (
+            "pairing",
+            pairing.map_or(Value::Null, |(code, left)| {
+                json::obj([
+                    ("code", Value::from(code)),
+                    ("expiresIn", Value::from(left)),
+                ])
+            }),
+        ),
+        (
+            "devices",
+            Value::Arr(
+                store
+                    .devices()
+                    .iter()
+                    .map(devices::Device::to_json)
+                    .collect(),
+            ),
+        ),
+        ("remote", Value::from(remote)),
+    ])
+}
+
+/// Whether a settings change, or the undo or redo step next in line,
+/// touches a setting only this machine may change.
+fn touches_local_only<'a>(mut ids: impl Iterator<Item = &'a str>) -> bool {
+    ids.any(|id| LOCAL_ONLY_SETTINGS.contains(&id))
+}
+
 /// The checks every change must pass.
-fn guard(shared: &Shared, req: &Request, form_token: Option<&str>) -> Result<(), Response> {
+fn guard(
+    shared: &Shared,
+    req: &Request,
+    form_token: Option<&str>,
+    origins: &[String],
+) -> Result<(), Response> {
     let given = req.header("x-zenith-token").or(form_token);
     if !given
         .map(|t| same_secret(t, &shared.token))
@@ -388,7 +802,7 @@ fn guard(shared: &Shared, req: &Request, form_token: Option<&str>) -> Result<(),
         return Err(Response::error(403, "this change needs zenithd's token"));
     }
     if let Some(origin) = req.header("origin") {
-        if !own_origins(shared.port).iter().any(|o| o == origin) {
+        if !origins.iter().any(|o| o == origin) {
             return Err(Response::error(
                 403,
                 "changes come only from zenithd's own pages",
@@ -416,8 +830,8 @@ fn json_body(req: &Request) -> Result<Value, Response> {
     json::parse(text).map_err(|e| Response::error(400, &format!("the body is not JSON: {e}")))
 }
 
-fn api_post(shared: &Shared, req: &Request) -> Response {
-    if let Err(r) = guard(shared, req, None) {
+fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) -> Response {
+    if let Err(r) = guard(shared, req, None, origins) {
         return r;
     }
     let body = match json_body(req) {
@@ -428,19 +842,64 @@ fn api_post(shared: &Shared, req: &Request) -> Response {
     if p == "/api/forge/start" {
         return forge_start(shared, &body);
     }
+    if p == "/api/devices/code" || p == "/api/devices/revoke" {
+        // Another device never gets here (remote_gate); checked again all the same.
+        if remote {
+            return Response::error(403, "That can only be done on the main machine");
+        }
+        if p.ends_with("code") {
+            if let Err(e) = lock(&shared.devices).new_code() {
+                return Response::error(
+                    500,
+                    &format!("Could not make a code: the random source failed ({e})"),
+                );
+            }
+        } else {
+            let id = body.str_of("id").unwrap_or("");
+            match lock(&shared.devices).revoke(id) {
+                Ok(true) => {}
+                Ok(false) => return Response::error(404, "There is no paired device with that id"),
+                Err(e) => {
+                    return Response::error(500, &format!("Could not save the devices file: {e}"))
+                }
+            }
+        }
+        return Response::json(200, &devices_json(shared, false));
+    }
+    let local_only =
+        || Response::error(403, "That setting can only be changed on the main machine");
     let mut core = lock(&shared.core);
     match p {
         "/api/settings" => {
             let Some(changes) = body.get("changes").and_then(Value::as_object) else {
                 return Response::error(400, "send {\"changes\": {\"id\": value}}");
             };
+            if remote && touches_local_only(changes.iter().map(|(k, _)| k.as_str())) {
+                return local_only();
+            }
             match core.set_settings(changes) {
                 Ok(v) => Response::json(200, &v),
                 Err(e) => Response::error(400, &e),
             }
         }
         "/api/settings/undo" | "/api/settings/redo" => {
-            match core.step_settings(p.ends_with("redo")) {
+            let redo = p.ends_with("redo");
+            if remote {
+                // Checked under the same lock as the step, so nothing slips in between.
+                let next = core.settings.as_ref().and_then(|s| {
+                    if redo {
+                        s.redo_next()
+                    } else {
+                        s.undo_next()
+                    }
+                });
+                if next
+                    .is_some_and(|c| touches_local_only(c.set.iter().map(|(id, _, _)| id.as_str())))
+                {
+                    return local_only();
+                }
+            }
+            match core.step_settings(redo) {
                 Ok((what, v)) => Response::json(
                     200,
                     &json::obj([
@@ -471,7 +930,7 @@ fn api_post(shared: &Shared, req: &Request) -> Response {
     }
 }
 
-fn recovery_action(shared: &Shared, req: &Request) -> Response {
+fn recovery_action(shared: &Shared, req: &Request, origins: &[String]) -> Response {
     let ct = req.header("content-type").unwrap_or("");
     if !ct.starts_with("application/x-www-form-urlencoded") {
         return Response::text(415, "send a form");
@@ -481,7 +940,7 @@ fn recovery_action(shared: &Shared, req: &Request) -> Response {
         .and_then(http::parse_pairs)
         .unwrap_or_default();
     let field = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
-    if let Err(r) = guard(shared, req, field("token")) {
+    if let Err(r) = guard(shared, req, field("token"), origins) {
         return r;
     }
     let unit = field("unit").unwrap_or("");
@@ -509,17 +968,54 @@ fn recovery_action(shared: &Shared, req: &Request) -> Response {
     Response::see_other("/recovery")
 }
 
+/// Lists the music folders again (always, or only when the last listing
+/// is not of the folders named now), reading the disk without holding the
+/// core's lock. When the folders setting changes during a listing, that
+/// listing is dropped and the new folders are listed, at most three times.
+fn refresh_music(shared: &Shared, always: bool) {
+    let mut job = {
+        let core = lock(&shared.core);
+        if always {
+            Some(core.music_job())
+        } else {
+            core.music_job_if_stale()
+        }
+    };
+    for _ in 0..3 {
+        let Some(j) = job else { return };
+        let listing = j.run();
+        let mut core = lock(&shared.core);
+        if core.store_music(&j.folders, listing) {
+            return;
+        }
+        job = Some(core.music_job());
+    }
+}
+
+/// Reads Forge's manifests again when the last reading is stale (or
+/// `fresh` asks), without holding the core's lock.
+fn refresh_forge(shared: &Shared, fresh: bool) {
+    let Some(job) = lock(&shared.core).forge_job(fresh) else {
+        return;
+    };
+    let listing = job.run();
+    lock(&shared.core).store_forge(&job, listing);
+}
+
 /// Forge's apps with their state: running when the port answers.
 fn forge_apps(shared: &Shared) -> Response {
+    // Forge's manifests and status file are read outside the core's lock.
+    let job = lock(&shared.core).forge_job_now();
+    let listing = job.run();
     let (listing, socket, wait) = {
         let mut core = lock(&shared.core);
+        core.store_forge(&job, listing);
         let wait = core
             .forge_registry
             .get("probeMs")
             .and_then(Value::as_f64)
             .map_or(150, |n| n.clamp(10.0, 2000.0) as u64);
-        let listing = core.forge_apps(true).clone();
-        (listing, core.config.forge_socket.clone(), wait)
+        (core.forge.clone(), core.config.forge_socket.clone(), wait)
     };
     let wait = Duration::from_millis(wait);
     // While Forge is open its own status says which apps run and which
@@ -528,8 +1024,7 @@ fn forge_apps(shared: &Shared) -> Response {
     let asked = forge::ask_forge_within(&socket, "", Duration::from_secs(2));
     let forge_open = asked != Asked::NotOpen;
     let status = if forge_open {
-        let core = lock(&shared.core);
-        forge::forge_status(&core.config, &core.forge_registry).unwrap_or_default()
+        job.status().unwrap_or_default()
     } else {
         Vec::new()
     };
@@ -573,14 +1068,10 @@ fn forge_apps(shared: &Shared) -> Response {
 /// Asks Forge to open an app; never starts anything itself.
 fn forge_start(shared: &Shared, body: &Value) -> Response {
     let name = body.str_of("name").unwrap_or("");
+    refresh_forge(shared, true);
     let (app, socket) = {
-        let mut core = lock(&shared.core);
-        let app = core
-            .forge_apps(true)
-            .apps
-            .iter()
-            .find(|a| a.name == name)
-            .cloned();
+        let core = lock(&shared.core);
+        let app = core.forge.apps.iter().find(|a| a.name == name).cloned();
         (app, core.config.forge_socket.clone())
     };
     let Some(app) = app else {
@@ -627,20 +1118,33 @@ fn forge_start(shared: &Shared, body: &Value) -> Response {
 /// Plays a track: only at a sound level that lets music play, and only a
 /// file still inside its folder.
 fn music_play(shared: &Shared, id: &str, req: &Request) -> Response {
-    let track = {
-        let mut core = lock(&shared.core);
+    // The sound level is asked before and after listing, both under the
+    // lock; the listing itself reads the disk outside it.
+    let find = || -> Result<Option<music::Track>, Response> {
+        let core = lock(&shared.core);
         let level = core.sound_level();
         if !core.music_rules.plays_at(&level) {
-            return Response::error(
+            return Err(Response::error(
                 403,
                 "Sound is set so music does not play. Set Sound to Full to play it",
-            );
+            ));
         }
-        core.music_fresh();
-        if core.music.find(id).is_none() {
-            core.list_music();
+        Ok(core.music.find(id).cloned())
+    };
+    if let Err(resp) = find() {
+        return resp;
+    }
+    refresh_music(shared, false);
+    let track = match find() {
+        Ok(Some(t)) => Some(t),
+        Ok(None) => {
+            refresh_music(shared, true);
+            match find() {
+                Ok(t) => t,
+                Err(resp) => return resp,
+            }
         }
-        core.music.find(id).cloned()
+        Err(resp) => return resp,
     };
     let Some(track) = track else {
         return Response::error(404, "That track is not in the music folders");

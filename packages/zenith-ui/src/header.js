@@ -11,11 +11,26 @@ import { openMenu } from "./menu.js";
 import { roving } from "./roving.js";
 import { QUIET_MARKUP, QuietLine } from "./quiet.js";
 import { searchRegistries } from "./logic/ask.js";
-import { crumbText, fitHeader, SCHEME } from "./logic/header-fit.js";
+import {
+  crumbText,
+  crumbWidth,
+  fitHeader,
+  PHONE_MAX,
+  SCHEME,
+} from "./logic/header-fit.js";
 
 const CHANGE_TIP = "Say how this screen should change";
 // The crumb grows into free header space up to this share of the header (24rem at most).
 const CRUMB_SHARE = 0.34;
+// The rem the quiet line keeps before the crumb grows into its column (a message and Undo),
+// the least it has before the crumb gives some back (Undo and a few words), and how far the
+// crumb gives way (room for a last segment such as …/components).
+const QUIET_KEEP = 10;
+const QUIET_FLOOR = 6;
+const CRUMB_GIVE = 9;
+const PHONE = `(max-width: ${PHONE_MAX}px)`;
+/** True in the phone layout (zenith-ui.css keeps its phone rules to the same width). */
+const isPhone = () => globalThis.matchMedia?.(PHONE).matches ?? false;
 
 export class ZHeader extends HTMLElement {
   static observedAttributes = ["address"];
@@ -118,7 +133,8 @@ export class ZHeader extends HTMLElement {
     const shown = room > 0
       ? crumbText(address, room, width)
       : { scheme: true, path: address.replace(SCHEME, ""), cut: false };
-    scheme.hidden = !shown.scheme;
+    // A phone shows the place, not the scheme: "home", "apps/calendar".
+    scheme.hidden = isPhone() || !shown.scheme;
     pathEl.textContent = shown.path;
     if (shown.cut) crumb.dataset.cut = "";
     else delete crumb.dataset.cut;
@@ -229,6 +245,8 @@ export class ZHeader extends HTMLElement {
       if (!r) return;
       input.value = "";
       close();
+      // A phone's forced-open Ask bar closes once a result is chosen.
+      this.classList.remove("z-ask-forced");
       this.#emit("z-ask", { result: r });
     };
     // A shell may set `header.search = async (text) => results` to search elsewhere (a
@@ -318,21 +336,29 @@ export class ZHeader extends HTMLElement {
       gap: parseFloat(getComputedStyle(end).columnGap) || 0,
       quiet: 10 * rootPx,
       crumb: { width: crumb, min: 120 },
+      phone: isPhone(),
     });
     this.dataset.fit = result.fit;
     if (result.ask) this.style.setProperty("--z-ask-w", `${result.ask}px`);
     if (result.crumb) {
       this.style.setProperty("--z-crumb-w", `${result.crumb}px`);
-    } else {
+    } else if (!isPhone()) {
       // The crumb takes free header space first: what the right cluster leaves (the
-      // quiet line's column) up to 34% of the header, 24rem at most. It depends on the
+      // quiet line's column) past the 10rem the quiet line keeps for a message and its
+      // Undo, up to 34% of the header, 24rem at most; where the quiet line has under 6rem
+      // (768 wide), the crumb gives it room for Undo, down to 9rem. It depends on the
       // header's size only, never on the address, so it never moves when focus does.
-      const spare = bar.querySelector(".z-quiet").getBoundingClientRect().width;
-      const cap = Math.min(24 * rootPx, CRUMB_SHARE * this.clientWidth);
-      const grown = Math.floor(Math.min(cap, crumb + spare));
-      if (grown > crumb) {
-        this.style.setProperty("--z-crumb-w", `${grown}px`);
-        result.crumb = grown;
+      const width = crumbWidth({
+        width: crumb,
+        spare: bar.querySelector(".z-quiet").getBoundingClientRect().width,
+        keep: QUIET_KEEP * rootPx,
+        floor: QUIET_FLOOR * rootPx,
+        cap: Math.min(24 * rootPx, CRUMB_SHARE * this.clientWidth),
+        min: CRUMB_GIVE * rootPx,
+      });
+      if (width) {
+        this.style.setProperty("--z-crumb-w", `${width}px`);
+        result.crumb = width;
       }
     }
     change.dataset.tip = result.fit === "icons" ? "Change this" : CHANGE_TIP;

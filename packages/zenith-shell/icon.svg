@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Zenith">
+  <defs>
+    <linearGradient id="z-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1a2436"/>
+      <stop offset="100%" stop-color="#0d131e"/>
+    </linearGradient>
+    <radialGradient id="z-glow" cx="32" cy="17" r="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5b9cf6" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#5b9cf6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#z-sky)" stroke="#2e405e" stroke-opacity="0.75" stroke-width="1"/>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#z-glow)"/>
+  <circle cx="32" cy="17" r="3.2" fill="#7db5ff"/>
+  <path d="M18.5 39.5C18.5 28.5 24 23.5 32 23.5C40 23.5 45.5 28.5 45.5 39.5" fill="none" stroke="#eef3fb" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M13 39.5H51" fill="none" stroke="#eef3fb" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M21 47.5H43" fill="none" stroke="#7db5ff" stroke-opacity="0.88" stroke-width="3" stroke-linecap="round"/>
+</svg>

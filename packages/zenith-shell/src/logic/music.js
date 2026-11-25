@@ -11,29 +11,55 @@ const NUMBER = /^(?:0\d\s+|\d-\d{2}\s+|\d{1,2}\s*[-._)]\s+)(?=\S)/;
 // _ or -). "[live]" is too short to be one.
 const ID = /\s+\[(?=[A-Za-z0-9_-]*(?:\d|[a-z][A-Z]))[A-Za-z0-9_-]{8,15}\]$/;
 
+// A downloader's full-width stand-ins for characters a file name cannot hold: "？" reads
+// "?" (no space before it), "：" reads ": " and "｜" reads " | ", runs of spaces collapsed.
+function plainPunctuation(title) {
+  return title
+    .replace(/\s*？/g, "?")
+    .replace(/\s*：\s*/g, ": ")
+    .replace(/\s*｜\s*/g, " | ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 /**
  * A track's title without its leading track number or a downloader's trailing id (each
- * kept when nothing else is left).
+ * kept when nothing else is left), its full-width stand-ins read as plain punctuation.
  */
 export function trackTitle(title) {
-  const t = String(title ?? "").trim();
+  const t = plainPunctuation(String(title ?? "").trim());
   const keep = (bare, whole) => (/[\p{L}\p{N}]/u.test(bare) ? bare : whole);
   const numbered = keep(t.replace(NUMBER, ""), t);
   return keep(numbered.replace(ID, ""), numbered);
 }
 
-/** Where a track sits: its folder inside the music folder, or the music folder itself. */
+/** A folder's own name, its last part ("~/Music" is Music); the whole path if it has none. */
+export function folderName(folder) {
+  const path = String(folder ?? "");
+  const parts = path.split(/[\\/]+/).filter((p) => p && p !== "~");
+  return parts.at(-1) ?? path;
+}
+
+/**
+ * Where a track sits: its folder inside the music folder, or the music folder's own name
+ * for a file at its top (Music, not ~/Music), so every second line reads as a plain name.
+ */
 export function trackWhere(track) {
   const rel = String(track?.rel ?? "");
   const cut = Math.max(rel.lastIndexOf("/"), rel.lastIndexOf("\\"));
-  return cut > 0 ? rel.slice(0, cut) : String(track?.folder ?? "");
+  return cut > 0 ? rel.slice(0, cut) : folderName(track?.folder);
 }
 
-/** Whether a track matches a filter: every word in its title or where it sits. */
+/**
+ * Whether a track matches a filter: every word in its title (as stored or as shown) or
+ * where it sits.
+ */
 export function trackMatches(track, query) {
   const q = String(query ?? "").trim().toLowerCase();
   if (!q) return true;
-  const text = `${track?.title ?? ""} ${track?.rel ?? ""} ${trackWhere(track)}`
+  const raw = track?.title ?? "";
+  const text = [raw, trackTitle(raw), track?.rel ?? "", trackWhere(track)]
+    .join(" ")
     .toLowerCase();
   return q.split(/\s+/).every((w) => text.includes(w));
 }

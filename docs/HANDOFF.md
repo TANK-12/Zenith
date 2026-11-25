@@ -283,25 +283,77 @@ completed in full; `data-frame="painted"` verified in light and dark).
 - Reasoned only: open-drawer visual alignment in screenshots (tested by CSS and selftest, not
   in the 12 static panel shots); `Open in browser` reaching `xdg-open`.
 
+## Shell panel pass, critics' items, host supervisor and Plan C reach (task 1456, 2026-11-25)
+Emerson settled the direction (Wed 09:38–09:40): Rust core with web faces, combining B Living
+Core and C Everywhere while looking good, and both Opus 5.5 and Gemini 4 Neon write code and
+review the look (`AGENTS.md`, `docs/CREED.md`). Built in four slices and checked by three
+fresh critics (Gemini 4 Neon on mobile/reach shots, Opus 5.5 code/security breaker, and a
+fresh diff/security subagent):
+- **Slice 1 (shell face passed at 8.61):** built all seven open items from
+  `docs/reviews/2026-11-25-shell-panel-round-4.md` (`packages/zenith-ui/DESIGN.md` section 11:
+  `--z-edge` resting outlines on `Open`, `Start`, `Quick places` and `Set Sound to Full`;
+  column-first Music tracks from a 50rem page with `ink-2` play glyphs flush on the 24px axis,
+  `Player` heading, one-line Sound-off copy, `Music` root subline and normalised downloader
+  punctuation; top-aligned app rows; capital two-character monograms; Settings 15/500 labels
+  over 14/400 help, `Sound level`, static dotted-ring `Planned` glyphs and `music.folders` in
+  `Sound`; 768px quiet-line room, full-width single-column lists and a 92rem wide page;
+  `--z-border-strong` text inputs and auto-sized mono `Music folders`). Fresh four-critic
+  panel: round 1 mean 8.36 (`docs/reviews/2026-11-25-shell-panel-round-5.md`), round 2 mean
+  **8.61 — passed** (`docs/reviews/2026-11-25-shell-panel-round-6.md`: Neon 8.86, Opus 8.60,
+  Haiku 8.50, Sonnet 8.47; 0 high issues, lowest critic 8.47).
+- **Slice 2 (critics' three open items):** `packages/zenith-shell/src/apps.js` and
+  `packages/zenith-shell/src/app.js` ask framed Forge apps `{forge: "unsaved?"}` (180 ms
+  timeout) before leaving, closing, reloading or stepping Back/Forward, showing a modal
+  Stay/Discard dialog (`Stay` preserves history and cancels `Start` on another app);
+  `crates/zenithd/src/http.rs` returns `200 OK` (whole file) on valid overlapping multi-part
+  `Range` headers and `416` when malformed or wholly outside the file; Music scanning and
+  Forge manifest/socket reads run outside `shared.core`'s mutex (`crates/zenithd/src/core.rs`,
+  `crates/zenithd/src/server.rs`).
+- **Slice 3 (`zenith-host` supervisor, desktop entry and icon):** background health watcher in
+  `crates/zenith-host/src/main.rs` and `Supervisor` in `crates/zenith-host/src/lib.rs` restart
+  a stopped `zenithd` (capped at 5 in 30 s, then the trouble page), notify the webview via
+  `zenith:core-restarted` (`packages/zenith-shell/src/api.js` refetches `/api/session` and
+  retries a stale-token `403` once), set GTK's program class after GTK starts, and install
+  `~/.local/share/applications/zenith.desktop` plus `crates/zenith-host/assets/zenith.svg` via
+  `bin/zenith --install-desktop`.
+- **Slice 4 (Plan C paired device reach and phone shell):** `docs/DECISIONS/ADR-010-paired-device-reach.md`
+  (proposed), `crates/zenithd/src/devices.rs` (stdlib SHA-256, `0600` hash-only device store,
+  6-digit single-use pairing code with 5-try/60 s rate limit, default-route-first LAN/Tailscale
+  URL discovery, peer-IP gate, `/pair` HTML page with 3:1 input borders and `3+3` code format),
+  `packages/zenith-shell/src/logic/qr.js` (ISO/IEC 18004 QR SVG encoder, 56/56 symbols decoded
+  by `zbarimg`), `packages/zenith-shell/src/devices.js` (`Devices and reach` modal with live QR,
+  `Ctrl+Z` support, honest bind-error state), `packages/zenith-shell/manifest.webmanifest`
+  (`crossorigin="use-credentials"`), `packages/zenith-shell/icon.svg`, remote-honest app/recovery
+  states (`On main machine`), and the `<= 640px` phone shell (`packages/zenith-ui/DESIGN.md`
+  section 12).
+- **Verified:** `bin/zenith-dev check --tests` printed `"check: 0 problems (24 fine, 0 skipped)"`
+  (zenith-core 37, zenith-host 13, zenithd 65, zenith-shell 39, zenith-ui 100, zenith-dev 67);
+  `packages/zenith-ui/showcase/selftest.html` `"selftest: 58 passed, 0 failed"`;
+  `packages/zenith-ui/showcase/layoutcheck.html` `"layoutcheck: 52 passed, 0 failed"`;
+  `crates/zenith-host/check-broadway.sh` `"check-broadway: 5 runs fine"` (run 5 killed `zenithd`
+  and verified automatic restart); `bin/zenith --install-desktop` installed both desktop files;
+  headless Chrome shots at `1536x864`, `768x864`, `390x844` and `360x800` checked.
+- **Reasoned only:** pairing from a physical phone over Wi-Fi or Tailscale (tested over real
+  LAN TCP + curl + headless Chrome on the laptop); home-screen PWA install on iOS/Android;
+  `unsaved?` against a live Forge app with unsaved edits; asking unsaved state on native OS
+  window close (`CloseRequested`).
+
 ## Waiting on Emerson
-His reading of "fresh copies, check and redo" (ADR-008, proposed); the seed direction in
-`docs/CREED.md` (candidate); the business picks in `docs/STATUS.json` waiting_on; whether to
-accept the shell face at 8.47 (`docs/reviews/2026-11-25-shell-panel-round-4.md`) or run a
-small pass on its open items.
+His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
+(ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and
+aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
-1. Either accept the shell panel at 8.47 or build `docs/reviews/2026-11-25-shell-panel-round-4.md`'s
-   open items (`--z-edge` on dark-mode resting pills and cards, Music track list affordance/flow,
-   `align-items: start` on app rows); run a fresh drift critic on the docs.
-2. Open from the critics: Forge's "unsaved?" ask before a pane closes an app; ranges with
-   several parts get 416; music and Forge reading run under zenithd's one lock.
-3. zenith-host next: restart zenithd if it stops while the window is open, a desktop
-   entry and icon, Windows and macOS later.
-4. Phase 0 leftovers below still stand.
+1. Native window-close (`CloseRequested`) unsaved-work prompt in `crates/zenith-host` and
+   network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
+2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked
+   changes with slow rollout, health checks with automatic rollback, and headless core sync
+   with the Halo.
+3. Phase 0 leftovers below still stand.
 
 ### Phase 0 leftovers
-1. One scored panel round on the current screens, then accept or fix once more.
+1. Showcase look/tint panel pass (`packages/zenith-ui/DESIGN.md` section 7) if Emerson wants a
+   third round beyond 8.07.
 2. Phase 0 exit items still open: a fresh session from another provider adds a toy unit
    using only `AGENTS.md`; a measured cheap-laptop profile.
-3. Phase 1 (core and shell) once Emerson says go; Rust builds on the Halo's Zenith drive
-   (path comes from Relay task 1402).
+3. Rust builds on the Halo's Zenith drive (Phase 2).

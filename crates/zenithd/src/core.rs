@@ -2,7 +2,8 @@
 //! records, and the notices that say what Zenith did by itself.
 //!
 //! Everything here runs under one lock in the server, so a settings save and
-//! a store change never overlap. When the store will not open, the core
+//! a store change never overlap. Reading the disk for music and Forge's apps
+//! goes through [`MusicJob`] and [`ForgeJob`], which run outside that lock. When the store will not open, the core
 //! still comes up without it, so the recovery page can say why and try again.
 
 use crate::config::Config;
@@ -404,16 +405,46 @@ impl Core {
 
     /// Lists the music folders again.
     pub fn list_music(&mut self) {
-        let folders = self.music_folders();
-        self.music = music::scan(&folders, &self.config.user_home, &self.music_rules);
+        let job = self.music_job();
+        let listing = job.run();
+        self.store_music(&job.folders, listing);
     }
 
     /// Lists the music folders unless the last listing is of these very
     /// folders (search and play use it; a changed setting lists again).
     pub fn music_fresh(&mut self) {
-        if !self.music.listed || self.music.from != self.music_folders() {
-            self.list_music();
+        if let Some(job) = self.music_job_if_stale() {
+            let listing = job.run();
+            self.store_music(&job.folders, listing);
         }
+    }
+
+    /// What listing the music folders needs, copied out so the server can
+    /// read the disk without holding the core's lock.
+    pub fn music_job(&self) -> MusicJob {
+        MusicJob {
+            folders: self.music_folders(),
+            user_home: self.config.user_home.clone(),
+            rules: self.music_rules.clone(),
+        }
+    }
+
+    /// [`Core::music_job`], or `None` when the last listing is of the
+    /// folders the setting names now.
+    pub fn music_job_if_stale(&self) -> Option<MusicJob> {
+        let job = self.music_job();
+        (!self.music.listed || self.music.from != job.folders).then_some(job)
+    }
+
+    /// Keeps a listing of `folders`, unless the setting changed while it
+    /// was being made: an older listing never replaces the folders named
+    /// now. Says whether it was kept.
+    pub fn store_music(&mut self, folders: &[String], listing: music::Library) -> bool {
+        if self.music_folders() != folders {
+            return false;
+        }
+        self.music = listing;
+        true
     }
 
     /// The folders the `music.folders` setting names now.
@@ -432,12 +463,39 @@ impl Core {
     /// Forge's apps, read again when the last reading is older than
     /// [`FORGE_FRESH`] (or `fresh` asks for it).
     pub fn forge_apps(&mut self, fresh: bool) -> &forge::Listing {
-        let stale = self.forge_at.is_none_or(|t| t.elapsed() > FORGE_FRESH);
-        if fresh || stale {
-            self.forge = forge::list(&self.config, &self.forge_registry, self.config.port);
-            self.forge_at = Some(Instant::now());
+        if let Some(job) = self.forge_job(fresh) {
+            let listing = job.run();
+            self.store_forge(&job, listing);
         }
         &self.forge
+    }
+
+    /// What reading Forge's manifests needs, copied out so the server can
+    /// read them without holding the core's lock; `None` while the last
+    /// reading is still fresh and `fresh` does not ask for a new one.
+    pub fn forge_job(&self, fresh: bool) -> Option<ForgeJob> {
+        let stale = self.forge_at.is_none_or(|t| t.elapsed() > FORGE_FRESH);
+        (fresh || stale).then(|| self.forge_job_now())
+    }
+
+    /// A new reading of Forge's manifests, fresh or not.
+    pub fn forge_job_now(&self) -> ForgeJob {
+        ForgeJob {
+            config: self.config.clone(),
+            registry: self.forge_registry.clone(),
+            began: Instant::now(),
+        }
+    }
+
+    /// Keeps a reading of Forge's apps unless a reading that began later
+    /// was kept first. Says whether it was kept.
+    pub fn store_forge(&mut self, job: &ForgeJob, listing: forge::Listing) -> bool {
+        if self.forge_at.is_some_and(|t| t > job.began) {
+            return false;
+        }
+        self.forge = listing;
+        self.forge_at = Some(job.began);
+        true
     }
 
     /// The settings unit's current version.
@@ -549,6 +607,42 @@ impl Core {
     /// The store's folder.
     pub fn store_root(&self) -> PathBuf {
         self.config.home.join("store")
+    }
+}
+
+/// A music listing to make outside the core's lock.
+pub struct MusicJob {
+    /// The folders the setting named when the job was made.
+    pub folders: Vec<String>,
+    user_home: PathBuf,
+    rules: music::Rules,
+}
+
+impl MusicJob {
+    /// Lists the folders (reads the disk).
+    pub fn run(&self) -> music::Library {
+        music::scan(&self.folders, &self.user_home, &self.rules)
+    }
+}
+
+/// A reading of Forge's manifests to make outside the core's lock.
+pub struct ForgeJob {
+    /// Where Forge and zenithd live.
+    pub config: Config,
+    /// `registry/forge.json`.
+    pub registry: Value,
+    began: Instant,
+}
+
+impl ForgeJob {
+    /// Reads Forge's manifests (reads the disk).
+    pub fn run(&self) -> forge::Listing {
+        forge::list(&self.config, &self.registry, self.config.port)
+    }
+
+    /// Forge's own status file, when Forge is open (reads the disk).
+    pub fn status(&self) -> Option<Vec<(String, bool, bool)>> {
+        forge::forge_status(&self.config, &self.registry)
     }
 }
 

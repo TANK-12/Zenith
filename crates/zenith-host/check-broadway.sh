@@ -1,11 +1,12 @@
 #!/bin/bash
 # Checks Zenith's window headless under GTK's Broadway backend, never on the screen: a private
-# broadwayd, a scratch zenithd home and port, and three runs of the window: (1) nothing
+# broadwayd, a scratch zenithd home and port, and five runs of the window: (1) nothing
 # answers, so it starts zenithd and shows the shell; (2) zenithd answers, so it starts
 # nothing; (3) another program holds the port, so it shows the trouble page and exits 1;
-# (4) ZENITH_PORT is not a port, so the same. Run 1 is photographed through Broadway's own
-# web view. Everything it started is stopped at the end, also when a run fails.
-# Usage: crates/zenith-host/check-broadway.sh [SHOT.png]   (default: a temp file)
+# (4) ZENITH_PORT is not a port, so the same; (5) zenithd is killed while the window is
+# open, so the window starts it again. Run 1 is photographed through Broadway's own web
+# view. Everything it started is stopped at the end, also when a run fails.
+# Usage: crates/zenith-host/check-broadway.sh [SHOT.png]   (default: a scratch shot, removed)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 DISPLAY_NO=${ZENITH_BROADWAY_DISPLAY:-9}
@@ -15,7 +16,8 @@ SHOT=${1:-$WORK/zenith-host-broadway.png}
 ZD="" BW="" OTHER="" H=""
 finish() {
   for p in $H $ZD $OTHER $BW; do kill "$p" 2>/dev/null || true; done
-  case $SHOT in "$WORK"/*) ;; *) rm -rf "$WORK" ;; esac
+  # A shot asked for lives outside the scratch folder, so the folder always goes.
+  rm -rf "$WORK"
 }
 trap finish EXIT
 fail() { echo "fail: $*"; for f in "$WORK"/*.out; do echo "--- $f"; cat "$f"; done; exit 1; }
@@ -53,7 +55,8 @@ node packages/zenith-ui/build/shot.mjs "http://127.0.0.1:$WEB/" "$SHOT" --size 1
   >/dev/null 2>&1 || fail "Broadway's view could not be photographed"
 wait "$H" || fail "run 1 ended with an error"
 H=""
-echo "ok 1: started zenithd (process $ZD) and loaded the shell; shot $SHOT"
+case $SHOT in "$WORK"/*) KEPT="photographed (scratch, removed at the end)" ;; *) KEPT="shot $SHOT" ;; esac
+echo "ok 1: started zenithd (process $ZD) and loaded the shell; $KEPT"
 
 # 2: zenithd answers: the window uses it and starts nothing.
 host again 1500 || fail "run 2 ended with an error"
@@ -89,4 +92,26 @@ grep -q 'zenithd: not reachable: ZENITH_PORT is "70000", not a port' "$WORK/badp
   fail "run 4 did not say what was wrong"
 grep -q "^loaded about:blank" "$WORK/badport.out" || fail "run 4 did not show the trouble page"
 echo "ok 4: a bad ZENITH_PORT showed the trouble page, exit 1"
-echo "check-broadway: 4 runs fine"
+
+# 5: zenithd stops while the window is open: the window starts it again on the same port.
+PORT5=$(free_port)
+host restart 20000 "$PORT5" &
+H=$!
+wait_for "$WORK/restart.out" "zenithd: started" 15 || fail "run 5 did not start zenithd"
+ZD=$(sed -n 's/^zenithd: started, process \([0-9]*\),.*/\1/p' "$WORK/restart.out")
+wait_for "$WORK/restart.out" "^loaded http://127.0.0.1:$PORT5/ui/zenith-shell/" 20 ||
+  fail "run 5 did not load the shell"
+FIRST=$ZD
+kill "$ZD"
+wait_for "$WORK/restart.out" "zenithd: restarted, process " 15 || fail "run 5 did not restart zenithd"
+# The trap stops the restarted zenithd too.
+ZD=$(sed -n 's/^zenithd: restarted, process \([0-9]*\),.*/\1/p' "$WORK/restart.out")
+[ -n "$ZD" ] && [ "$ZD" != "$FIRST" ] || fail "run 5 did not name a new zenithd"
+health=$(curl -s -m 3 -o "$WORK/health.json" -w '%{http_code}' "http://127.0.0.1:$PORT5/api/health") ||
+  true
+[ "$health" = 200 ] || fail "run 5: /api/health said $health after the restart"
+grep -q "\"pid\":$ZD\b" "$WORK/health.json" || fail "run 5: health did not come from process $ZD"
+wait "$H" || fail "run 5 ended with an error"
+H=""
+echo "ok 5: zenithd (process $FIRST) was killed and the window started it again (process $ZD)"
+echo "check-broadway: 5 runs fine"

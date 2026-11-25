@@ -62,8 +62,10 @@ come from arithmetic, not built code; the contrast sweep settles them. That swee
   `aria-disabled="true"`, drawn ink-3 on a solid header and ink-2 at 0.5 opacity on glass, and
   keeps its 32px hit box. Nothing moves when focus does: the crumb's width depends on the
   header only, never on the address. It starts at `clamp(120px, 24cqw, 24rem)` and takes free
-  header space first (what the right cluster leaves, before the quiet line), up to 34% of the
-  header and 24rem (about 245px at 768). When the address must cut, `zenith://` goes first,
+  header space first (what the right cluster leaves past the 10rem the quiet line keeps for a
+  message and its Undo), up to 34% of the header and 24rem (about 245px at 768); where the
+  quiet line has under 6rem it gives that back, down to 9rem (`crumbWidth`; 144px still holds
+  a last segment such as `…/components` whole). When the address must cut, `zenith://` goes first,
   then whole leading segments give way to a leading ellipsis, so the last segment stays whole
   (`…/zenith-ui/tokens`); CSS cuts the end of that last segment only below that. Minimum
   120px; the full address is always the tooltip and the accessible name.
@@ -71,9 +73,10 @@ come from arithmetic, not built code; the contrast sweep settles them. That swee
   not the window width: the Ctrl+K hint goes first, then Ask narrows from 280px to 160px (a
   field with its placeholder), then Ask becomes a search icon opening the Ask popover, then
   "Change this" becomes its pencil (name and tooltip "Change this"), and only then does the
-  crumb narrow (min 120px). Verified at 768: Ask is a 160px field, the word shows, and the
-  crumb is 210px showing `library/zenith-ui/tokens`; the quiet line has no room left there
-  (open, section 7).
+  crumb narrow (min 120px). Verified at 768 (2026-11-25, section 11): Ask is a 160px field,
+  the word shows, the crumb is 144px showing `…/components` uncut, and the quiet line has
+  66px with its 52px Undo whole inside; the message itself has only room for an ellipsis
+  there (open).
 - Ask (Phase 0, real): filters the places, settings and keymap registries locally; the AI joins
   later as a fallback. The mic stays hidden until speech works.
 - Change this (creed 6, plan A) opens "Say how this screen should change". The wish is real:
@@ -475,7 +478,9 @@ Design panel round 2 (`../../docs/reviews/2026-11-24-design-round-2.md`) scored 
 - F18 the Toggle sample says it is live. F19 the glass tile shows a crop of the wall from
   under the right drawer. F20 rail foot names, 300ms rail tooltips. F21 every shot retaken.
 Open after round 2: at 768 the crumb takes the last free space, so the quiet line has no room
-in the header there (it still shows in an overlaying drawer's head; Ctrl+Z still undoes). The
+in the header there (it still shows in an overlaying drawer's head; Ctrl+Z still undoes).
+Since 2026-11-25 (section 11) the quiet line keeps room for its Undo at 768; its words still
+have no room there. The
 Ask field's edge is tested on glass, not on the wash it now sits on; on the wash its fill or
 edge reaches 1.3:1 for the night, grey and red walls, but day's `lo` gives 1.29. At night the
 wall itself changes 9 RGB steps between the rail (x 30) and the gutter (x 52) at y 400, so the
@@ -644,3 +649,85 @@ one pane, drawers closed) on the shell with zenithd running.
   `showcase/layoutcheck.html` prove the registry moves, the weights, the 4.5rem rule and the
   one-pane bar rule. The Home and Settings column placements are reasoned from the grid rule
   at widths not photographed this round.
+
+## 11. Shell round 4 open items (2026-11-25, slice 1 of task 1456)
+Built by Opus 5.5 from `docs/reviews/2026-11-25-shell-panel-round-4.md`'s open list; scored
+by the third panel: round 1 mean 8.36 (`docs/reviews/2026-11-25-shell-panel-round-5.md`),
+round 2 mean 8.61, passed (`docs/reviews/2026-11-25-shell-panel-round-6.md`). Where this and
+section 10 differ, this wins.
+- Dark-mode outlines: resting `Open` and `Start`, Quick places cards, `Set Sound to Full` and
+  the filter fields rest on `--z-edge` (1.8:1 on `surface`), not `--z-border`; hover takes
+  `--z-border-strong` and `surface-2`. `Open` (an app that runs or sleeps) is `ink`, `Start`
+  `ink-2`, both on a clear fill. Planned in Settings is a flat status: `surface-2`, no edge,
+  `ink-2`, no ring glyph (the word says it; zenith-ui's status chip elsewhere is unchanged).
+- Music tracks: from a 50rem page (two or three columns) the list reads down each column
+  first; music.js sets `--zs-track-rows` to the shown tracks over the columns, counted as
+  auto-fill counts them, on a filter or a resize. Each row leads with a 16px play glyph
+  (`ink-3`, `ink` on hover and focus); the current track has `accent-soft`, the 3px accent bar
+  and an accent glyph (pause while it plays), its title `ink` at 500, never accent on
+  accent-soft. A file at the top of a music folder names the folder (`Music`, not `~/Music`).
+- App rows sit at the top (`align-items: start`; tile and button 2px down), so wrapped and
+  one-line rows keep titles and buttons on one line. Monograms are always capitals (`PA`,
+  `CA`; an app's own `monogram` wins), 32px tiles at 12/600 with 0.04em spacing.
+- Settings: a field's label is 15/500 `ink` and its help 14/400 `ink-2`, scoped to the shell's
+  Settings and drawer fields (zenith-ui's own `.z-help` stays 15px). `sound.level` reads
+  `Sound level`; `music.folders` sits in the `Sound` group (module still `shell.music`, so
+  Music's drawer still shows it first), so `Look`, `Shell` and `Sound` each hold four
+  controls under one heading line. The folders box is mono 14px, two to eight rows by its
+  lines, no resize grip, on the edge and `surface-2`.
+- Widths: the page grows to 92rem, so 1536x864 has 24px either side of the page. Below a
+  50rem page lists, grids and Quick places fill the pane (Settings fields stop at 32.5rem).
+- Header at 768: the crumb grows only past the 10rem the quiet line keeps, and where the
+  quiet line has under 6rem the crumb gives way down to 9rem (section 2): measured headless,
+  crumb 144px (`…/components` whole), quiet line 66px, Undo 52px inside it, the message an
+  ellipsis (Ask stays a 160px field and Change this keeps its word, as selftest asks).
+- Strips: worded actions rest in `ink-2` like the icon buttons (`ink` on `surface-2` on hover
+  and focus); a 1px plain rule separates them from the `tune` button. Filter fields are 32px
+  like Ask (edge, `surface-2`, 14px words, 14px search icon); the count beside one sits on
+  its centre line.
+- Verified versus reasoned: unit tests, `showcase/selftest.html`, `showcase/layoutcheck.html`
+  and headless shots of Apps, Music, Settings and Home (1536x864 light and dark, Music at 1280
+  and 768, Apps at 768, a framed Calendar strip) on a scratch zenithd; the 768 header numbers
+  were measured headless. The playing-track look and Planned in the right drawer are reasoned
+  from the CSS, not photographed.
+
+### Round 5 polish (2026-11-25, from `docs/reviews/2026-11-25-shell-panel-round-5.md`)
+Scored in round 6 (mean 8.61, passed); where this and the list above differ, this wins.
+- Planned in a settings field keeps the flat chip (`surface-2`, no edge, `ink-2`) and now
+  carries a static 14x14 dotted ring (`stroke-dasharray="2 2.5"`, `aria-hidden`, never
+  animated) beside the word, so it meets section 5's glyph + word + colour and still reads
+  as a status, not a button or a spinner.
+- Text fields (the filter fields, the `Music folders` box) rest on `--z-border-strong`
+  (3:1); resting buttons and cards (`Open`, `Start`, Quick places, `Set Sound to Full`) stay
+  on `--z-edge` (1.8:1).
+- Layout notes (section 2): below a 50rem page, single-column lists fill the pane width, so
+  row actions line up on the right edge with no blank strip beside them. From 50rem, Music's
+  tracks read top to bottom in each column (`grid-auto-flow: column`), so column 2 starts on
+  the line under `Folders`. A framed Forge app (ADR-008) runs in an iframe with its own DOM
+  and controls; Zenith hands it the theme tokens and nothing else (read-only to Zenith).
+- Verified versus reasoned: unit tests only; no headless shots were taken in this pass (the
+  controller runs them separately).
+
+## 12. Phone fixes after the round 6 critics (2026-11-25, task 1456)
+From the Gemini 4 Neon visual critic and two code critics, after round 6 passed. Where this and
+the sections above differ, this wins.
+- Header at 640px and under: Change this is a 34x34 square chip centred in the 44px header
+  (also over the icons fit, which would size it to the pill). Rail words are 0.78rem (about
+  12.5px), so they grow with Text size.
+- Segmented controls with four choices or more wrap onto full rows: four as 2 + 2, five as
+  3 + 2 with the last row's halves growing to the edge; no blank cell.
+- Links (`Open Recovery`, `Devices and reach`, `Change folders`) are 36px rows on a phone.
+- Music: the Player card and Folders keep the shared grid's 24px row gap on a phone (the
+  devices dialog's `.zs-pair` rule had leaked onto Music's `.zs-columns.zs-pair`; it is
+  scoped to the dialog now).
+- Devices and reach: the QR code (128px) stays beside the digits down to 340px; the address
+  breaks only after the scheme or before the port; `No other devices paired yet.` sits 6px
+  under its heading; × is 36x36 on a phone. Opened by a click or tap, the dialog itself takes
+  the focus (no ring on ×); opened by keys, × or the switch does, with the 3px focus ring.
+  The switch waits for zenithd's first answer and says why when reach is on but its port
+  could not open.
+- The /pair page: fields on a 3:1 strong border (`#6e7b8f` light, `#5d6d85` dark),
+  placeholders in ink-2 at full opacity, the code prefilled as `123 456`.
+- Verified: measured headless at 360x780 on a scratch zenithd (rail word 12.48px, chip
+  34x34, links 36px, five-choice rows 107/107/107/161/161, Player to Folders 24px, QR column
+  128px, × 36x36, focus on the dialog after a tap) and the shots looked at.

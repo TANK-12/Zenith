@@ -1221,16 +1221,40 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   height: 28px;
 }
 
-/* A labelled action in a pane strip: a quiet 28px pill (surface-2 on hover), its icon
-   beside the words, then any detail (what it acts on) in ink-2 at 400. */
+/* A labelled action in a pane strip: a quiet 28px pill in ink-2 like the strip's icon
+   buttons (ink on surface-2 on hover and focus), its icon beside the words, then any
+   detail (what it acts on) in ink-2 at 400. */
 .z-strip-text {
   margin-inline: 0;
   height: 28px;
   gap: var(--z-space-1);
   padding: 0 10px;
   border-radius: var(--z-radius-s);
+  color: var(--z-ink-2);
   font-size: var(--z-text-s);
   font-weight: 500;
+}
+
+.z-strip-text:is(:hover, :focus-visible) {
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+}
+
+/* Worded actions and the settings button are two kinds: a 1px plain rule, 16px tall,
+   sits between them, centred in the 12px between the last word and the tune icon. */
+.z-strip-text ~ .z-strip-gear {
+  position: relative;
+  margin-inline-start: var(--z-space-2);
+}
+
+.z-strip-text ~ .z-strip-gear::before {
+  content: "";
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: calc(-0.5 * (var(--z-space-1) + var(--z-space-2)) - 0.5px);
+  width: 1px;
+  background: var(--z-border);
+  pointer-events: none;
 }
 
 .z-strip-detail {
@@ -1324,11 +1348,22 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   opacity: 1;
 }
 
+/* A text box of paths: mono 14px, sized to its lines by settings.js (no resize grip),
+   on surface-2 with the 3:1 strong border DESIGN gives text fields (buttons and cards rest
+   on the 1.8:1 edge). */
 .z-textarea {
   height: auto;
   padding: var(--z-space-2) var(--z-space-3);
-  line-height: var(--z-leading-body);
-  resize: vertical;
+  border-color: var(--z-border-strong);
+  background: var(--z-surface-2);
+  font-family: var(--z-font-mono);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+  resize: none;
+}
+
+.z-textarea:is(:hover, :focus) {
+  border-color: var(--z-border-strong);
 }
 
 .z-range {
@@ -1477,6 +1512,20 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
 .z-chip[data-status="reasoned"] .z-glyph,
 .z-chip[data-status="planned"] .z-glyph {
   color: var(--z-ink-2);
+}
+
+/* Planned in a settings field is a flat status, never a button: surface-2, no edge, ink-2,
+   its static 14px dotted ring beside the word (settings.js draws it; nothing animates). */
+.z-field .z-chip[data-status="planned"] {
+  padding-inline: var(--z-space-2) var(--z-space-3);
+  border-color: transparent;
+  background: var(--z-surface-2);
+  color: var(--z-ink-2);
+  font-weight: 400;
+}
+
+.z-field .z-chip[data-status="planned"] .z-glyph {
+  animation: none;
 }
 
 .z-list {
@@ -1717,4 +1766,304 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
 .z-wishes p {
   margin: 0 0 2px;
   font-size: var(--z-text-s);
+}
+
+/* Phone (DESIGN.md: 640px wide and under, built for 360x800 and 390x844) -------------- */
+
+/* One pane from edge to edge, a 48px header, the places as a bottom bar of four, drawers
+   over a scrim, the quiet line floating above the bar. Every phone rule sits in this one
+   block, so the 768px and wider layouts (and their selftest and layoutcheck) never see it;
+   header.js and theme.js switch at the same width (PHONE_MAX in logic/header-fit.js). */
+@media (max-width: 640px) {
+  html,
+  body.z-app,
+  z-shell {
+    overflow-x: clip;
+  }
+
+  z-shell,
+  z-shell[data-rail="words"] {
+    --z-rail-w: 0px;
+    --z-header: 48px;
+    /* The rail lies along the bottom, so the layout plan starts the panes at x 0. */
+    --z-lo-rail-x: 0px;
+    --z-phone-bar: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* The bottom bar: the built places in equal columns, each icon over its word. The mark
+     and the rail's foot (Sound, Machines) move to the left drawer's foot. */
+  z-rail {
+    position: fixed;
+    z-index: 30;
+    inset: auto 0 0 0;
+    width: auto;
+    height: var(--z-phone-bar);
+    padding: 0 6px env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--z-border);
+    background: var(--z-surface);
+  }
+
+  .z-rail-nav {
+    height: 56px;
+    flex-direction: row;
+    padding: 0;
+  }
+
+  .z-rail-mark,
+  .z-rail-foot {
+    display: none;
+  }
+
+  .z-rail-list {
+    flex: 1;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .z-rail-list > li {
+    display: flex;
+    min-width: 0;
+  }
+
+  .z-rail-item,
+  z-shell[data-rail="words"] .z-rail-item {
+    height: 56px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 2px;
+    border-radius: 0;
+  }
+
+  .z-rail-item:is(:hover, .z-hover) {
+    background: transparent;
+  }
+
+  .z-rail-item .z-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .z-rail-word,
+  z-shell[data-rail="words"] .z-rail-word {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    /* About 12.5px, growing with the Text size setting. */
+    font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+  }
+
+  /* The current place: accent icon, ink word, a 28px accent bar on the bar's top edge;
+     never accent words on accent-soft. */
+  .z-rail-item[aria-current="page"]::before {
+    top: 0;
+    bottom: auto;
+    left: 50%;
+    width: 28px;
+    height: var(--z-accent-bar);
+    border-radius: 0 0 var(--z-accent-bar) var(--z-accent-bar);
+    transform: translateX(-50%);
+  }
+
+  .z-rail-item:focus-visible {
+    outline-offset: -3px;
+  }
+
+  /* The header: 40px targets, the crumb takes what is left; Forward shows only when there
+     is somewhere to go. Ask is its search icon and Change this its pencil (header.js). */
+  z-header {
+    left: 0;
+  }
+
+  .z-header-bar {
+    display: flex;
+    gap: var(--z-space-1);
+    padding: 0 var(--z-space-1);
+  }
+
+  .z-header-start {
+    flex: 1 1 auto;
+    gap: 0;
+  }
+
+  z-header .z-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  z-header [data-nav="forward"] {
+    width: 36px;
+  }
+
+  z-header [data-nav="forward"][aria-disabled="true"] {
+    display: none;
+  }
+
+  z-header .z-crumb {
+    flex: 1 1 56px;
+    width: auto;
+    min-width: 0;
+    height: 40px;
+    margin-left: 2px;
+    padding: 0 var(--z-space-1) 0 var(--z-space-2);
+  }
+
+  z-header .z-crumb-scheme,
+  z-header .z-change-word {
+    display: none;
+  }
+
+  .z-header-end,
+  .z-header-tools {
+    flex: none;
+    gap: var(--z-space-1);
+  }
+
+  /* A crisp 34px square, centred in the 44px header rather than stretched to its height
+     (also over the icons fit above, which would set its width to the pill). */
+  z-header .z-header-tools .z-change,
+  z-header[data-fit] .z-header-tools .z-change {
+    display: inline-grid;
+    place-items: center;
+    align-self: center;
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0;
+  }
+
+  z-header .z-header-tools .z-change .z-icon {
+    margin: 0;
+  }
+
+  z-header .z-ask-results {
+    width: min(22rem, calc(100vw - 16px));
+  }
+
+  /* The quiet line floats as a 36px bar just above the bottom bar, so Undo is easy to
+     reach and the header keeps its room; it takes no taps while it says nothing. */
+  z-header .z-quiet {
+    position: fixed;
+    z-index: 35;
+    left: 12px;
+    right: 12px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    height: 36px;
+    justify-content: space-between;
+    padding: 0 var(--z-space-1) 0 var(--z-space-3);
+    border: 1px solid var(--z-edge);
+    border-radius: var(--z-radius-m);
+    background: var(--z-surface-2);
+    box-shadow: var(--z-shadow-2);
+  }
+
+  z-header .z-quiet:not([data-shown="true"]) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  z-header .z-quiet-undo {
+    min-width: 44px;
+    height: 32px;
+  }
+
+  /* One pane, edge to edge, between the header and the bottom bar. */
+  .z-panes {
+    top: var(--z-header);
+    bottom: var(--z-phone-bar);
+    left: 0;
+    right: 0;
+    gap: 0;
+  }
+
+  z-pane {
+    border-inline: 0;
+    border-bottom: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .z-pane-body {
+    padding: var(--z-space-4) var(--z-space-4) 0;
+    border-radius: 0;
+  }
+
+  .z-strip {
+    padding-left: var(--z-space-4);
+  }
+
+  /* Drawers always overlay on a phone, over a scrim that covers the header and the bar. */
+  z-drawer {
+    position: fixed;
+    z-index: 40 !important;
+    top: var(--z-header);
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    width: min(20rem, calc(100vw - 16px));
+  }
+
+  z-drawer[side="left"] {
+    left: var(--z-space-2);
+    width: min(20rem, calc(100vw - 16px));
+    transform: translateX(calc(-100% - 16px));
+  }
+
+  z-drawer[side="right"] {
+    right: var(--z-space-2);
+    width: min(20rem, calc(100vw - 16px));
+    transform: translateX(calc(100% + 16px));
+  }
+
+  z-drawer[data-state="open"] {
+    transform: none;
+  }
+
+  .z-drawer-body {
+    padding: var(--z-space-3) var(--z-space-3) var(--z-space-5) var(--z-space-4);
+  }
+
+  .z-drawer-head,
+  .z-drawer-quiet {
+    padding-left: var(--z-space-4);
+  }
+
+  z-drawer .z-drawer-close {
+    width: 40px;
+    height: 40px;
+  }
+
+  .z-scrim {
+    position: fixed;
+    z-index: 38;
+  }
+
+  /* Segmented controls with four choices or more wrap onto rows that are always full:
+     four as 2 + 2, five as 3 + 2 (the last row's halves grow to the edge), 36px tall,
+     so no word is cut at 360px and no blank cell is left. */
+  .z-seg {
+    height: auto;
+  }
+
+  .z-seg-item,
+  .z-seg.z-seg-wrap > .z-seg-item {
+    height: 36px;
+  }
+
+  .z-seg:has(> .z-seg-item:nth-child(4)) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .z-seg:has(> .z-seg-item:nth-child(4)) > .z-seg-item {
+    flex: 1 1 calc(50% - 2px);
+    min-width: 0;
+  }
+
+  .z-seg:has(> .z-seg-item:nth-child(5)) > .z-seg-item {
+    flex-basis: calc(33.333% - 2px);
+  }
 }

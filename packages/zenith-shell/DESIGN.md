@@ -32,7 +32,7 @@ Every screen lives inside `<z-pane>` (`36px` strip, `24px` reading axis, `480px`
 
 - **Rail (`places.json`)**: Phase 1 lists working places only: `Home`, `Apps`, `Music`, `Settings`. Unbuilt places remain `status: "planned"` and stay out of the rail.
 - **Dialog (`<z-dialog>`)**: `surface` fill, `1px border`, `--z-radius-l` (`14px`), `shadow-2`, `--z-scrim` backdrop, `role="dialog"`, `aria-modal="true"`, inert background, focus trap. Closes on `Esc` or scrim click and returns focus to its trigger.
-- **Filter bar**: `352px` wide (full width below `480px`), `36px` tall, `1px border-strong` (`focus`: `3px` `--z-focus` ring), `--z-radius-s` (`8px`), `16px` `ink` input, `18px` leading search icon (`ink-2`), trailing `28px` clear button when non-empty.
+- **Filter bar**: `352px` wide (full width below `480px`), `32px` tall like the header's Ask, `1px` `--z-edge` on `surface-2` (`border-strong` on hover; `focus`: `3px` `--z-focus` ring), `--z-radius-s` (`8px`), `14px` `ink` input, `14px` leading search icon (`ink-2`), trailing `28px` clear button when non-empty (round 4, 2026-11-25; `packages/zenith-ui/DESIGN.md` section 11).
 - **List row**: `36px` (one line) or `44px` (two lines) tall, `surface-2` hover pill bleeding `12px` left/right into the `24px` axis, `accent-soft` fill + `3px` left `accent` bar (inset `8px` top/bottom) when selected (`ink` text only).
 
 ---
@@ -155,6 +155,16 @@ Every screen lives inside `<z-pane>` (`36px` strip, `24px` reading axis, `480px`
 - **Keyboard**: `Space` toggles play/pause when focus is in Music outside inputs; `Up`/`Down` and `Enter` pick tracks; `Left`/`Right` seek 5 seconds on scrub slider.
 - **Empty and error states**: No audio files: `"No audio files found in ~/Music."` + `"Add audio files there, or pick another folder in Settings."` + `"Open folder settings"` button. Bad file: quiet line `"Could not play <filename>. Moved to the next track."` (`danger`).
 - **Must not be there**: Autoplay, streaming logins, animated rail badges, or header media bars that crowd the quiet line.
+- **As built, round 5 (2026-11-25)**: the first heading reads `Player` until a track plays,
+  then `Now playing`. The Sound notice reads `Sound is Off. Music plays only at Full.` (one
+  line at 1536px, reasoned), and each disabled track says `Sound is Off — set Sound level to
+  Full to play` on hover. Track titles show downloader stand-ins as plain punctuation
+  (`？` as `?`, `：` as `: `, `｜` as ` | `); the filter matches the stored and the shown
+  title. The play glyph rests at `ink-2` (0.85), and its triangle's left edge sits on the 24px
+  reading axis. From a 50rem page the tracks read down each column, so column 2 starts under
+  `Folders`; below 50rem single-column lists fill the pane, actions on its right edge.
+  Framed Forge apps (ADR-008) keep their own DOM and controls in the iframe and get only
+  Zenith's theme tokens.
 
 ---
 

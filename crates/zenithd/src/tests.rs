@@ -2,6 +2,7 @@
 //! a scratch repo, driven over TCP the way a browser would.
 
 use crate::config::Config;
+use crate::core::Core;
 use crate::json::{self, Value};
 use crate::server::Server;
 use crate::util::random_token;
@@ -19,6 +20,14 @@ const SETTINGS: &str = r#"{"settings":[
 
 struct Scratch {
     root: PathBuf,
+}
+
+/// Held by tests that ask Forge's socket: zenithd lets at most two asks wait at once in
+/// the whole process, so two such tests side by side would see each other's asks as busy.
+static FORGE_ASKS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn forge_turn() -> std::sync::MutexGuard<'static, ()> {
+    FORGE_ASKS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Scratch {
@@ -86,18 +95,22 @@ impl Scratch {
         self.root.join("repo")
     }
 
-    fn start(&self) -> Client {
-        let config = Config {
+    fn config(&self) -> Config {
+        Config {
             home: self.root.join("home"),
             repo: self.repo(),
             port: 0,
+            reach_port: 0,
             user_home: self.root.clone(),
             forge_root: self.root.join("forge"),
             forge_store: self.root.join("store-apps"),
             forge_socket: self.root.join("forge.sock"),
             forge_config: self.root.join("forge-settings.json"),
-        };
-        let server = Server::bind(config).unwrap();
+        }
+    }
+
+    fn start(&self) -> Client {
+        let server = Server::bind(self.config()).unwrap();
         let client = Client {
             port: server.port(),
             token: server.token(),
@@ -467,6 +480,33 @@ fn faces_are_served_from_their_folders_only() {
 }
 
 #[test]
+fn ranges_with_several_parts_get_the_whole_file_or_416() {
+    let scratch = Scratch::new();
+    let fifty: String = (0..50).map(|i| char::from(b'a' + (i % 26) as u8)).collect();
+    fs::write(
+        scratch.repo().join("packages/zenith-shell/fifty.txt"),
+        &fifty,
+    )
+    .unwrap();
+    let c = scratch.start();
+    let path = "/ui/zenith-shell/fifty.txt";
+    let ask = |range: &str| c.get_with(path, &format!("Range: {range}\r\n"));
+    for whole in ["bytes=0-3, 8-11", "bytes=0-3, 999-1000"] {
+        let r = ask(whole);
+        assert_eq!(r.status, 200, "{whole}");
+        assert_eq!(r.body, fifty.as_bytes(), "{whole}");
+        assert!(!r.head.contains("Content-Range"), "{whole}: {}", r.head);
+    }
+    for refused in ["bytes=500-600, 700-800", "bytes=0-3, bad", "bytes=0-3, "] {
+        let r = ask(refused);
+        assert_eq!(r.status, 416, "{refused}");
+        assert!(r.head.contains("Content-Range: bytes */50"), "{}", r.head);
+    }
+    let one = ask("bytes=2-4");
+    assert_eq!((one.status, one.body.as_slice()), (206, &b"cde"[..]));
+}
+
+#[test]
 fn wishes_and_asks_are_recorded_and_found() {
     let scratch = Scratch::new();
     let c = scratch.start();
@@ -587,6 +627,7 @@ fn music_plays_only_at_full_and_only_files_in_its_folders() {
 
 #[test]
 fn forge_apps_are_listed_and_started_only_through_forge() {
+    let _turn = forge_turn();
     let scratch = Scratch::new();
     let up = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let up_port = up.local_addr().unwrap().port();
@@ -664,4 +705,357 @@ fn forge_apps_are_listed_and_started_only_through_forge() {
     let found = c.get("/api/search?q=plain").json().to_json();
     assert!(found.contains(r#""app":"notes""#), "{found}");
     drop(up);
+}
+
+#[test]
+fn a_music_listing_or_forge_reading_never_replaces_a_newer_one() {
+    let scratch = Scratch::new();
+    for (dir, file) in [("old", "a.mp3"), ("new", "b.mp3")] {
+        fs::create_dir_all(scratch.root.join(dir)).unwrap();
+        fs::write(scratch.root.join(dir).join(file), "0123").unwrap();
+    }
+    let folders = |f: &str| {
+        vec![(
+            "music.folders".to_string(),
+            Value::Arr(vec![Value::from(f)]),
+        )]
+    };
+    let mut core = Core::open(scratch.config());
+    core.set_settings(&folders("~/old")).unwrap();
+    // A listing of ~/old is made outside the lock; the setting moves on.
+    let job = core.music_job();
+    let listing = job.run();
+    core.set_settings(&folders("~/new")).unwrap();
+    assert!(!core.store_music(&job.folders, listing), "a stale listing");
+    assert!(!core.music.listed, "nothing was kept");
+    let job = core.music_job_if_stale().expect("~/new is not listed yet");
+    let listing = job.run();
+    assert!(core.store_music(&job.folders, listing));
+    assert_eq!(core.music.from, ["~/new"]);
+    assert_eq!(core.music.tracks.len(), 1);
+    assert!(core.music_job_if_stale().is_none(), "fresh now");
+    // A Forge reading that began earlier never covers one that began later.
+    let early = core.forge_job_now();
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    let late = core.forge_job_now();
+    assert!(core.store_forge(&late, late.run()));
+    assert!(!core.store_forge(&early, early.run()));
+    assert!(
+        core.forge_job(false).is_none(),
+        "the later reading is fresh"
+    );
+}
+
+#[test]
+fn music_forge_and_settings_answer_side_by_side() {
+    let _turn = forge_turn();
+    let scratch = Scratch::new();
+    let music = scratch.root.join("music");
+    fs::create_dir_all(&music).unwrap();
+    for i in 0..40 {
+        fs::write(music.join(format!("track {i}.mp3")), "0123").unwrap();
+    }
+    let c = scratch.start();
+    let body = r#"{"changes":{"music.folders":["~/music"]}}"#;
+    assert_eq!(c.post("/api/settings", body).status, 200);
+    let paths = [
+        "/api/music",
+        "/api/forge/apps",
+        "/api/settings",
+        "/api/search?q=track",
+        "/api/health",
+    ];
+    let workers: Vec<_> = paths
+        .iter()
+        .flat_map(|p| std::iter::repeat_n(*p, 3))
+        .map(|path| {
+            let c = Client {
+                port: c.port,
+                token: c.token.clone(),
+            };
+            std::thread::spawn(move || {
+                (0..4)
+                    .map(|_| (path, c.get(path).status))
+                    .collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    // A settings change in the middle of the listings.
+    let other = r#"{"changes":{"music.folders":["~/music","~/elsewhere"]}}"#;
+    assert_eq!(c.post("/api/settings", other).status, 200);
+    for w in workers {
+        for (path, status) in w.join().unwrap() {
+            assert_eq!(status, 200, "{path}");
+        }
+    }
+    let list = c.get("/api/music").json();
+    assert_eq!(list.get("tracks").unwrap().as_array().unwrap().len(), 40);
+    let from = list.get("folders").unwrap().to_json();
+    assert!(from.contains("elsewhere"), "the newer folders: {from}");
+}
+
+const FORM: &str = "application/x-www-form-urlencoded";
+const JSON: &str = "application/json";
+
+#[test]
+fn paired_devices_reach_zenith_and_only_what_they_may() {
+    let scratch = Scratch::new();
+    let server = std::sync::Arc::new(Server::bind(scratch.config()).unwrap());
+    let c = Client {
+        port: server.port(),
+        token: server.token(),
+    };
+    let running = std::sync::Arc::clone(&server);
+    std::thread::spawn(move || running.run());
+
+    // 1. Reach is off by default: no port, nothing listed.
+    assert!(server.reach_port().is_none());
+    let d = c.get("/api/devices").json();
+    assert_eq!(d.get("reach"), Some(&Value::Bool(false)));
+    assert_eq!(d.get("reachPort"), Some(&Value::Null));
+
+    // 2. Turning it on opens the reach port before the answer comes back.
+    let on = c.post("/api/settings", r#"{"changes":{"reach.lan":true}}"#);
+    assert_eq!(on.status, 200, "{}", on.text());
+    let rport = server.reach_port().expect("reach opens");
+    assert_ne!(rport, c.port);
+    let d = c.get("/api/devices").json();
+    assert_eq!(d.get("reach"), Some(&Value::Bool(true)));
+    assert_eq!(d.get("reachWanted"), Some(&Value::Bool(true)));
+    assert_eq!(d.get("reachError"), Some(&Value::Null));
+    let r = Client {
+        port: rport,
+        token: String::new(),
+    };
+    let host = format!("192.168.1.50:{rport}");
+    let get = |path: &str, extra: &str| {
+        r.raw(format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{extra}\r\n").as_bytes())
+    };
+    let post = |path: &str, ct: &str, body: &str, extra: &str| {
+        r.raw(
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\n\
+Sec-Fetch-Site: same-origin\r\nContent-Type: {ct}\r\nContent-Length: {}\r\n{extra}\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+    };
+
+    // 3. Not paired: pages go to /pair, the API says 401, other names are refused.
+    let ui = get("/ui/zenith-shell/", "");
+    assert_eq!(ui.status, 303);
+    assert!(ui.head.contains("Location: /pair"));
+    let api = get("/api/settings", "");
+    assert_eq!(api.status, 401);
+    assert_eq!(
+        api.json().str_of("error"),
+        Some("This device is not paired with Zenith")
+    );
+    let evil =
+        r.raw(format!("GET /api/health HTTP/1.1\r\nHost: evil.example:{rport}\r\n\r\n").as_bytes());
+    assert_eq!(evil.status, 400);
+    let public =
+        r.raw(format!("GET /api/health HTTP/1.1\r\nHost: 8.8.8.8:{rport}\r\n\r\n").as_bytes());
+    assert_eq!(
+        public.status, 400,
+        "a public address this machine lacks is refused"
+    );
+    let health = get("/api/health", "");
+    assert_eq!(health.status, 200);
+    assert!(
+        health.json().get("notices").is_none(),
+        "other devices see no notices"
+    );
+    let page = get("/pair?code=123456", "");
+    assert_eq!(page.status, 200);
+    assert!(page.text().contains("Pair with Zenith"));
+    assert!(page.text().contains("value=\"123 456\""));
+    assert_eq!(
+        c.get("/pair").status,
+        200,
+        "the pair page shows locally too"
+    );
+    assert_eq!(
+        c.raw(
+            format!(
+                "POST /pair HTTP/1.1\r\nHost: {0}\r\nOrigin: http://{0}\r\nContent-Type: {FORM}\r\n\
+Content-Length: 4\r\n\r\ncode",
+                c.host()
+            )
+            .as_bytes()
+        )
+        .status,
+        403,
+        "this machine does not pair itself"
+    );
+    let no_origin = r.raw(
+        format!("POST /pair HTTP/1.1\r\nHost: {host}\r\nContent-Type: {FORM}\r\nContent-Length: 4\r\n\r\ncode")
+            .as_bytes(),
+    );
+    assert_eq!(no_origin.status, 403);
+
+    // 4. Five wrong codes are refused; the sixth try waits for the minute.
+    for _ in 0..5 {
+        let wrong = post("/pair", FORM, "code=000000&device_name=Pixel", "");
+        assert_eq!(wrong.status, 400);
+        assert!(wrong.text().contains("That code does not match."));
+    }
+    let limited = post("/pair", FORM, "code=000000&device_name=Pixel", "");
+    assert_eq!(limited.status, 429);
+    assert!(limited.text().contains("Too many attempts."));
+
+    // 5. A fresh code from this machine pairs; only the credential's hash is kept.
+    let fresh = c.post("/api/devices/code", "{}");
+    assert_eq!(fresh.status, 200, "{}", fresh.text());
+    let code = fresh
+        .json()
+        .get("pairing")
+        .and_then(|p| p.str_of("code"))
+        .unwrap()
+        .to_string();
+    let paired = post(
+        "/pair",
+        FORM,
+        &format!("code={}+{}&device_name=Pixel", &code[..3], &code[3..]),
+        "",
+    );
+    assert_eq!(paired.status, 303, "{}", paired.text());
+    assert!(paired.head.contains("Location: /\r\n"));
+    let set = paired
+        .head
+        .lines()
+        .find(|l| l.starts_with("Set-Cookie: Zenith-Device="))
+        .expect("a device cookie")
+        .to_string();
+    assert!(set.contains("; HttpOnly") && set.contains("; SameSite=Strict"));
+    let token = set["Set-Cookie: Zenith-Device=".len()..]
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    assert_eq!(token.len(), 64);
+    let file = fs::read_to_string(scratch.root.join("home/records/devices.json")).unwrap();
+    assert!(file.contains("Pixel"));
+    assert!(
+        !file.contains(&token),
+        "the raw credential is never written"
+    );
+    let again = post("/pair", FORM, &format!("code={code}&device_name=Other"), "");
+    assert_eq!(again.status, 400, "a code works once");
+
+    // 6. Paired: the shell and its API work; this machine's own powers do not.
+    let cookie = format!("Cookie: Zenith-Device={token}\r\n");
+    assert_eq!(get("/ui/zenith-shell/", &cookie).status, 200);
+    let session = get("/api/session", &cookie);
+    assert_eq!(session.status, 200);
+    let zt = session.json().str_of("token").unwrap().to_string();
+    assert_eq!(session.json().get("remote"), Some(&Value::Bool(true)));
+    assert_eq!(
+        c.get("/api/session").json().get("remote"),
+        Some(&Value::Bool(false))
+    );
+    // A stale cookie of the same name in front of the good one does not shut it out.
+    let shadowed = format!("Cookie: Zenith-Device=stale; Zenith-Device={token}\r\n");
+    assert_eq!(get("/api/settings", &shadowed).status, 200);
+    assert_eq!(
+        get("/api/settings", "Cookie: Zenith-Device=stale\r\n").status,
+        401
+    );
+    assert_eq!(get("/api/settings", &cookie).status, 200);
+    let mine = format!("{cookie}X-Zenith-Token: {zt}\r\n");
+    let dark = post(
+        "/api/settings",
+        JSON,
+        r#"{"changes":{"look.mode":"dark"}}"#,
+        &mine,
+    );
+    assert_eq!(dark.status, 200, "{}", dark.text());
+    assert_eq!(c.mode(), "dark");
+    assert_eq!(get("/recovery", &cookie).status, 403);
+    for path in ["/api/devices/code", "/api/forge/start"] {
+        assert_eq!(
+            post(path, JSON, r#"{"name":"x"}"#, &mine).status,
+            403,
+            "{path}"
+        );
+    }
+    for change in [
+        r#"{"changes":{"music.folders":["/"]}}"#,
+        r#"{"changes":{"reach.lan":false}}"#,
+    ] {
+        let refused = post("/api/settings", JSON, change, &mine);
+        assert_eq!(refused.status, 403, "{change}");
+        assert_eq!(
+            refused.json().str_of("error"),
+            Some("That setting can only be changed on the main machine")
+        );
+    }
+    let listed = get("/api/devices", &cookie).json();
+    assert_eq!(listed.get("pairing"), Some(&Value::Null));
+    assert_eq!(listed.get("remote"), Some(&Value::Bool(true)));
+    // Undo from the phone takes back its own change, but not turning reach on.
+    assert_eq!(post("/api/settings/undo", JSON, "{}", &mine).status, 200);
+    assert_eq!(c.mode(), "auto");
+    assert_eq!(post("/api/settings/undo", JSON, "{}", &mine).status, 403);
+    assert!(server.reach_port().is_some());
+
+    // 7. Revoking on this machine shuts the device out at once.
+    let devices = c.get("/api/devices").json();
+    let list = devices.get("devices").and_then(Value::as_array).unwrap();
+    assert_eq!(list.len(), 1);
+    assert!(list[0].get("token_sha256").is_none());
+    let id = list[0].str_of("id").unwrap().to_string();
+    let revoked = c.post("/api/devices/revoke", &format!(r#"{{"id":"{id}"}}"#));
+    assert_eq!(revoked.status, 200);
+    assert_eq!(
+        revoked
+            .json()
+            .get("devices")
+            .and_then(Value::as_array)
+            .map(<[Value]>::len),
+        Some(0)
+    );
+    assert_eq!(get("/api/settings", &cookie).status, 401);
+
+    // 8. Undo on this machine turns reach off and closes its port; redo opens it again.
+    let undo = c.post("/api/settings/undo", "{}");
+    assert_eq!(undo.status, 200, "{}", undo.text());
+    assert!(server.reach_port().is_none());
+    assert!(TcpStream::connect(("127.0.0.1", rport)).is_err());
+    assert_eq!(c.post("/api/settings/redo", "{}").status, 200);
+    assert!(server.reach_port().is_some());
+}
+
+#[test]
+fn reach_says_so_when_its_port_cannot_open() {
+    let scratch = Scratch::new();
+    let taken = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap();
+    let mut config = scratch.config();
+    config.reach_port = taken.local_addr().unwrap().port();
+    let server = Server::bind(config).unwrap();
+    let c = Client {
+        port: server.port(),
+        token: server.token(),
+    };
+    std::thread::spawn(move || server.run());
+    let on = c.post("/api/settings", r#"{"changes":{"reach.lan":true}}"#);
+    assert_eq!(on.status, 200, "{}", on.text());
+    let d = c.get("/api/devices").json();
+    assert_eq!(
+        d.get("reach"),
+        Some(&Value::Bool(false)),
+        "not open, not on"
+    );
+    assert_eq!(d.get("reachWanted"), Some(&Value::Bool(true)));
+    assert!(d
+        .str_of("reachError")
+        .is_some_and(|e| e.contains("could not open port")));
+    let off = c.post("/api/settings", r#"{"changes":{"reach.lan":false}}"#);
+    assert_eq!(off.status, 200);
+    assert_eq!(
+        c.get("/api/devices").json().get("reachError"),
+        Some(&Value::Null)
+    );
+    drop(taken);
 }

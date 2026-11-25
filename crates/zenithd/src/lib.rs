@@ -1,6 +1,8 @@
 //! zenithd, Zenith's core service.
 //!
-//! One local server, on 127.0.0.1 only, that serves the web faces and owns
+//! One local server on 127.0.0.1, plus an optional reach port for paired
+//! phones and browsers on the home network or Tailscale (ADR-010, off
+//! unless the `reach.lan` setting is on), that serves the web faces and owns
 //! what must never break: settings with one-move undo, recorded wishes and
 //! asks, search, and the recovery page that works without JavaScript. It
 //! keeps its state in plain files under its home folder and uses
@@ -8,6 +10,7 @@
 
 pub mod config;
 pub mod core;
+pub mod devices;
 pub mod forge;
 pub mod http;
 pub mod import;

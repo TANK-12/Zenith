@@ -42,12 +42,14 @@ Also kept: gets better daily; one whole, not a pile of apps; learns you.
 ## How it gets made
 - Near perfect: a panel of critics reviews and scores every design and screen
   before it counts as done.
-- Opus 5.5 writes all code. The critics are Opus, Sonnet and Haiku; Gemini
-  joins on visual design, rationed because its 5-hour limit is small; Codex
-  later. Critics never write code.
-- Stack: Rust core (decided Tue 18:06) with web faces. Leaned plans: B Living
-  Core for the core, C Everywhere for reach, plus A's "Change this" button.
-  The three plans are in `docs/PLANS/`.
+- Opus 5.5 and Gemini 4 Neon both write code and both critique and give
+  feedback on the look (Emerson, Wed 2026-11-25 09:40). The other critics are
+  Sonnet, Haiku, Gemini Carbon and Codex later; dedicated critics in a review
+  round do not write code.
+- Stack and plan (settled, Emerson Wed 2026-11-25 09:38): Rust core with web
+  faces, combining B Living Core and C Everywhere (everything and everywhere
+  while also looking good), plus A's "Change this" button. The three original
+  plans are in `docs/PLANS/`.
 
 ## Candidate direction (Tue 18:44, not decided)
 Zenith as a seed: something people take and grow into their own thing. Its

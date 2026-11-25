@@ -1,8 +1,8 @@
 # zenithd
 
-Zenith's core service: one local server, on 127.0.0.1 only, that serves the
-web faces and keeps what must never break. Standard library only, like
-zenith-core. Phase 1, slices 1 and 3 (tasks 1394, 1435).
+Zenith's core service: one local server, on 127.0.0.1, that serves the web
+faces and keeps what must never break, plus paired Phone and browser reach
+(off by default). Standard library only. Phase 1, slices 1, 3 and 4A.
 
 ## What it owns
 - The HTTP server: strict request reading (16 KiB head, 1 MiB body, no
@@ -17,8 +17,12 @@ zenith-core. Phase 1, slices 1 and 3 (tasks 1394, 1435).
   to the faces from the version in use; values with a log of 200 changes, so
   undo and redo are one move each. Kinds: choice, toggle, range, folders.
 - Wishes and asks: one JSON file each under `records/`, never deleted.
+- Reach (ADR-010): while `reach.lan` is on, a second port on every address;
+  single-use six-digit codes (5 min, 5 wrong a minute); a `Zenith-Device`
+  cookie kept only as SHA-256. Recovery, pairing, Forge starts stay local.
 - Music (`registry/music.json`): files in the `music.folders` setting, asked
-  for by id, served with byte ranges only at a sound level in `playsAt`.
+  for by id, with byte ranges (several parts: the whole file, or 416), only
+  at a sound level in `playsAt`; listed outside the core's lock, as Forge's.
 - The Forge bridge (`registry/forge.json`), read-only: apps from Forge's and
   the Store's manifests, their state from Forge's status file or a port
   probe; Start in Forge only asks Forge's own socket, never starts a program.
@@ -27,34 +31,30 @@ zenith-core. Phase 1, slices 1 and 3 (tasks 1394, 1435).
 
 ## Public entry points
 - `src/main.rs`: `zenithd [serve]`, `status`, `recover`, `rollback UNIT`,
-  `roll-forward UNIT` (these three refuse while it runs), `import --dry-run`.
-- `src/lib.rs`: `Server::bind(Config)`, `Server::run`, `core::Core`.
+  `roll-forward UNIT` (refused while it runs), `import --dry-run`. `src/lib.rs`:
+  `Server::bind(Config)`, `run`, `reach_port`, `core::Core`.
 - HTTP GET: /api/health, session, settings, settings/registry, units,
-  notices, search?q=, wishes, asks, music, music/play/ID, forge/apps,
-  /recovery. POST: /api/settings, settings/undo, settings/redo, wishes,
-  asks, wishes/state, asks/state, forge/start, /recovery/ forms.
-- Environment: ZENITH_HOME, ZENITH_REPO, ZENITH_PORT (47860), FORGE_ROOT,
-  FORGE_STORE_APPS, FORGE_SOCKET, FORGE_CONFIG.
+  notices, search?q=, wishes, asks, music, music/play/ID, forge/apps, devices,
+  /recovery, /pair. POST: /api/settings, settings/undo|redo, wishes, asks,
+  wishes|asks/state, forge/start, devices/code|revoke, /recovery/ forms, /pair.
+- Environment: ZENITH_HOME, ZENITH_REPO, ZENITH_PORT (47860), ZENITH_REACH_PORT
+  (47861), FORGE_ROOT, FORGE_STORE_APPS, FORGE_SOCKET, FORGE_CONFIG.
 
 ## Key files
-- `src/server.rs`: routing, the guard, headers, static faces, bridge routes.
-- `src/http.rs`, `src/json.rs`: the reader, writer and JSON (depth-limited).
-- `src/core.rs`: the store, registry sync, notices, rollback and repair.
+- `src/server.rs`: routing, the guards, the reach listener, static faces.
+- `src/http.rs`, `src/json.rs`, `src/core.rs` (store, registry, rollback).
 - `src/settings.rs`, `src/records.rs`, `src/search.rs`, `src/recovery.rs`,
-  `src/music.rs`, `src/forge.rs`, `src/import.rs`.
-- `src/tests.rs`: a real server on a free port, driven over TCP.
-- `tests/sweep.rs`: the kill-and-corrupt sweep on the built program (SIGKILL mid-change,
-  every home file damaged); `-- --ignored --nocapture` measures the budgets.
+  `src/music.rs`, `src/forge.rs`, `src/import.rs`, `src/devices.rs`.
+- `src/tests.rs` (a real server over TCP); `tests/sweep.rs`: kill-and-corrupt
+  sweep (`-- --ignored` measures budgets).
 
 ## Tests & checks
-- `cargo test -q` here: unit tests per module and end-to-end tests (guard,
-  undo across restarts, registry versions served and rolled back, recovery,
-  path escapes, ranges, music gating, the bridge with a fake Forge socket).
-- From the repo root: cargo fmt --check and cargo clippy -D warnings.
+- `cargo test -q` here (unit and TCP end-to-end: guard, undo, registries,
+  recovery, ranges, music, Forge, reach); root: cargo fmt --check, clippy.
 
 ## Boundaries
-- Uses zenith-core only; no crates.io dependencies, no unsafe code.
-- Reads faces, registries, Forge's files and music folders; writes only in
-  its home. Never starts, stops or changes a Forge app or Forge's files.
-- Not built yet: pruning old store versions, local times on /recovery,
-  bringing Forge's settings over for real (waits on ADR-008).
+- Uses zenith-core only; no crates.io code, no unsafe code. Reads faces,
+  registries, Forge's files and music folders; writes only in its home.
+  Never starts, stops or changes a Forge app or Forge's files.
+- Not built yet: pruning old store versions, local times on /recovery, real
+  Forge import (ADR-008).

@@ -1,5 +1,7 @@
 // <z-rail>: the places (from src/places.json), the Zenith mark, and at its foot the
 // sound control and the device list. nav "Places", one Tab stop, arrow keys inside.
+// Machines sends a cancelable z-devices first; the machines menu opens unless cancelled.
+// At 640px wide and under it is the phone's bottom bar (zenith-ui.css), arrows across.
 
 import placesData from "./places.json" with { type: "json" };
 import { icon } from "./icons.js";
@@ -7,6 +9,8 @@ import { openMenu } from "./menu.js";
 import { roving } from "./roving.js";
 
 export const PLACES = placesData.places;
+// The phone layout's width (zenith-ui.css, header.js): the rail lies along the bottom.
+const PHONE = "(max-width: 640px)";
 
 const SOUND_WORDS = {
   off: "Sound off",
@@ -41,7 +45,8 @@ export class ZRail extends HTMLElement {
       // Up and down, or left and right when an arrangement lays the rail across the top
       // (tokens/layouts.json writes data-z-rail-axis).
       orientation: () =>
-        document.documentElement.dataset.zRailAxis === "horizontal"
+        document.documentElement.dataset.zRailAxis === "horizontal" ||
+          globalThis.matchMedia?.(PHONE).matches
           ? "horizontal"
           : "vertical",
       prefer: '[aria-current="page"]',
@@ -85,6 +90,13 @@ export class ZRail extends HTMLElement {
     } else if (item.classList.contains("z-rail-sound")) {
       this.dispatchEvent(new CustomEvent("z-sound-toggle", { bubbles: true }));
     } else if (item.classList.contains("z-rail-device")) {
+      // A page with a devices view of its own takes Machines (it cancels z-devices); the
+      // showcase and any page without one keep the machines menu.
+      const ev = new CustomEvent("z-devices", {
+        bubbles: true,
+        cancelable: true,
+      });
+      if (!this.dispatchEvent(ev)) return;
       const offline = globalThis.navigator?.onLine === false;
       openMenu(
         item,

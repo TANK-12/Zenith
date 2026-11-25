@@ -10,7 +10,12 @@ import {
   pushEntry,
   stepHistory,
 } from "../src/logic/history.js";
-import { crumbText, fitHeader } from "../src/logic/header-fit.js";
+import {
+  crumbText,
+  crumbWidth,
+  fitHeader,
+  PHONE_MAX,
+} from "../src/logic/header-fit.js";
 import { planLayout } from "../src/logic/drawers.js";
 import { QuietLine } from "../src/quiet.js";
 
@@ -49,6 +54,47 @@ test("header fit: the hint goes first, then Ask narrows to 160, then icons, then
   assert.equal(squeezed.fit, "icons");
   assert.equal(squeezed.crumb, 133, "the crumb gives up the shortfall");
   assert.equal(fit(10).crumb, 120, "never under 120px");
+});
+
+test("header fit on a phone (640px and under): always the icons, the crumb left to CSS", () => {
+  const phone = (free) =>
+    fitHeader({
+      free,
+      ask: ASK,
+      tools: TOOLS,
+      gap: 8,
+      quiet: 160,
+      crumb: { width: 173, min: 120 },
+      phone: true,
+    });
+  assert.deepEqual(phone(1086), { fit: "icons", ask: null, crumb: null });
+  assert.deepEqual(phone(40), { fit: "icons", ask: null, crumb: null });
+  assert.equal(PHONE_MAX, 640);
+  assert.equal(
+    fit(1086).fit,
+    "hint",
+    "without phone the desktop fit is unchanged",
+  );
+});
+
+test("the crumb grows past the quiet line's 10rem, and gives way when it has under 6rem", () => {
+  // keep 10rem, floor 6rem and the 9rem give-way floor, at 16px.
+  const at = (spare, width = 173) =>
+    crumbWidth({ width, spare, keep: 160, floor: 96, cap: 245, min: 144 });
+  assert.equal(at(260), 245, "1536 wide: grows to its cap");
+  assert.equal(
+    at(200),
+    213,
+    "grows only into what the quiet line does not keep",
+  );
+  assert.equal(at(160), null, "exactly the keep: its natural width");
+  assert.equal(at(120), null, "between floor and keep: its natural width");
+  // 768 wide: the quiet line had 37px, so the crumb gives back what it can for Undo, down
+  // to 9rem (…/components still fits whole).
+  assert.equal(at(37), 144);
+  assert.equal(at(80), 157);
+  assert.equal(at(0, 150), 144, "never under its give-way floor");
+  assert.equal(at(0, 144), null, "no change when it has nothing to give");
 });
 
 test("the crumb drops zenith:// first, then whole leading segments, keeping the last whole", () => {

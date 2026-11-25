@@ -11,6 +11,8 @@ import {
   nextIndex,
   sortApps,
   SURFACES,
+  unsavedAsk,
+  unsavedCopy,
   withTab,
 } from "../src/logic/frame.js";
 import {
@@ -96,6 +98,67 @@ test("only the framed app's own window at its own origin is heard", () => {
   assert.equal(frameMessage(null, win, origin), null);
 });
 
+test("an app's answer to unsaved? is heard only from its own window and origin", () => {
+  const win = {};
+  const origin = "http://127.0.0.1:8453";
+  const ev = (data, source = win, from = origin) => ({
+    data,
+    source,
+    origin: from,
+  });
+  assert.deepEqual(unsavedAsk("a1"), { forge: "unsaved?", ask: "a1" });
+  assert.deepEqual(
+    frameMessage(ev({ forge: "unsaved", ask: "a1", on: true }), win, origin),
+    { type: "unsaved", ask: "a1", on: true },
+  );
+  assert.deepEqual(
+    frameMessage(ev({ forge: "unsaved", ask: "a2", on: false }), win, origin),
+    { type: "unsaved", ask: "a2", on: false },
+  );
+  assert.deepEqual(
+    frameMessage(ev({ forge: "unsaved", ask: "a3", unsaved: 1 }), win, origin),
+    { type: "unsaved", ask: "a3", on: true },
+    "unsaved stands in for on",
+  );
+  assert.deepEqual(
+    frameMessage(ev({ forge: "unsaved", ask: 7 }), win, origin),
+    { type: "unsaved", ask: "", on: false },
+    "a missing answer is no unsaved work, a number is no ask id",
+  );
+  const yes = { forge: "unsaved", ask: "a1", on: true };
+  assert.equal(frameMessage(ev(yes, {}), win, origin), null);
+  assert.equal(
+    frameMessage(ev(yes, win, "http://127.0.0.1:9999"), win, origin),
+    null,
+  );
+  assert.equal(
+    frameMessage(ev({ forge: "unsaved?", ask: "a1" }), win, origin),
+    null,
+    "the question itself is not an answer",
+  );
+});
+
+test("the unsaved ask names the app and what the pane is about to do", () => {
+  assert.deepEqual(unsavedCopy("Notes"), {
+    title: "Leave Notes without saving?",
+    body:
+      "You have unsaved work in Notes. Leaving now will discard those changes.",
+    discard: "Discard and leave",
+    stay: "Stay in Notes",
+  });
+  assert.equal(
+    unsavedCopy("Notes", "reload").title,
+    "Reload Notes without saving?",
+  );
+  assert.equal(unsavedCopy("Notes", "reload").discard, "Discard and reload");
+  assert.equal(
+    unsavedCopy("Notes", "close").title,
+    "Close Notes without saving?",
+  );
+  assert.equal(unsavedCopy("Notes", "close").discard, "Discard and close");
+  assert.equal(unsavedCopy("Notes", "odd").discard, "Discard and leave");
+});
+
 test("app pages: local http only, tabs as hashes", () => {
   assert.equal(appOrigin("http://127.0.0.1:8453/"), "http://127.0.0.1:8453");
   assert.equal(appOrigin("http://localhost:8453/x"), "http://localhost:8453");
@@ -167,28 +230,28 @@ test("the bar message hides only the app's own Full screen and Close app", () =>
   assert.equal(Object.isFrozen(BAR), true);
 });
 
-test("app tiles carry two-character monograms that tell like names apart", () => {
+test("app tiles carry two-character capital monograms that tell like names apart", () => {
   const cases = {
     "AI pictures and video": "AI",
     "Habit Net": "HN",
     "Mission Control": "MC",
     "Parley Projects": "PP",
-    Parley: "Pa",
-    Power: "Po",
-    Calendar: "Ca",
-    "  arena  ": "Ar",
+    Parley: "PA",
+    Power: "PO",
+    Calendar: "CA",
+    "  arena  ": "AR",
     "Night-shift": "NS",
     "3D Lab": "3D",
     X: "X",
     "": "",
     // camelCase is two words, so BentoPDF no longer reads like Beets.
     BentoPDF: "BP",
-    Beets: "Be",
+    Beets: "BE",
     // Never more than two characters, never half of an astral letter.
     "ß": "SS",
     "ßeta": "SS",
-    "\u{10428}\u{10429}": "\u{10400}\u{10429}",
-    "\u{1D400}pple": "\u{1D400}p",
+    "\u{10428}\u{10429}": "\u{10400}\u{10401}",
+    "\u{1D400}pple": "\u{1D400}P",
   };
   for (const [label, mono] of Object.entries(cases)) {
     const got = appMonogram(label);
@@ -196,4 +259,9 @@ test("app tiles carry two-character monograms that tell like names apart", () =>
     assert.ok([...got].length <= 2, `${label}: ${got}`);
     assert.ok(got.isWellFormed(), `${label}: a lone surrogate`);
   }
+  // An app's own monogram wins, in capitals and two characters at most.
+  assert.equal(appMonogram("Calendar", "ck"), "CK");
+  assert.equal(appMonogram("Calendar", "k.o.x"), "KO");
+  assert.equal(appMonogram("Calendar", " "), "CA", "a blank one is ignored");
+  assert.equal(appMonogram("Calendar", null), "CA");
 });

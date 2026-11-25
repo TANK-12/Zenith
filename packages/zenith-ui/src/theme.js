@@ -96,6 +96,21 @@ export class Theme extends EventTarget {
       "change",
       () => this.look.mode === "auto" && this.apply(),
     );
+    // A phone (640px wide and under) has the one layout of its own in zenith-ui.css: the
+    // chosen arrangement waits until the window is wider again.
+    this.phone = matchMedia("(max-width: 640px)");
+    this.phone.addEventListener("change", () => this.#arrange());
+  }
+
+  /** Write the arrangement's attributes on :root (none on a phone). */
+  #arrange() {
+    const { layout, railAxis } = this.phone.matches
+      ? {}
+      : layoutAttributes(this.look.arrangement);
+    if (layout) this.root.dataset.zLayout = layout;
+    else delete this.root.dataset.zLayout;
+    if (railAxis) this.root.dataset.zRailAxis = railAxis;
+    else delete this.root.dataset.zRailAxis;
   }
 
   /** Load (or reuse) a wallpaper; null removes it. */
@@ -133,11 +148,7 @@ export class Theme extends EventTarget {
     // The text size as a word CSS can read (an arrangement stacks its bar at 125% and up).
     root.dataset.zText = String(Number(this.look.text) || 100);
     // The arrangement (tokens/layouts.json) is independent of the look: geometry only.
-    const { layout, railAxis } = layoutAttributes(this.look.arrangement);
-    if (layout) root.dataset.zLayout = layout;
-    else delete root.dataset.zLayout;
-    if (railAxis) root.dataset.zRailAxis = railAxis;
-    else delete root.dataset.zRailAxis;
+    this.#arrange();
     if (this.look.motion === "off" || this.look.motion === "calm") {
       root.dataset.zMotion = this.look.motion;
     } else delete root.dataset.zMotion;

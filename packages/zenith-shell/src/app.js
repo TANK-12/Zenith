@@ -2,6 +2,7 @@
 // go through the core, so the window holds nothing that a restart could lose.
 
 import {
+  icon,
   openChangeThis,
   renderSettings,
   Settings,
@@ -19,6 +20,7 @@ import {
   acceptable,
   addressOf,
   lookFrom,
+  pageSettings,
   shellSettings,
   toHeaderResults,
   valuesToApply,
@@ -28,6 +30,7 @@ import {
 import * as place from "./places.js";
 import * as appsPlace from "./apps.js";
 import { music, Player } from "./music.js";
+import { openDevices } from "./devices.js";
 
 // A stand-in wallpaper for tint mode until the desktop hands Zenith the real one.
 const WALLPAPER = "../zenith-ui/showcase/walls/day.jpg";
@@ -141,6 +144,9 @@ function context() {
     say,
     openApp,
     showSetting,
+    openDevices: devices,
+    // On another device (the reach port) Forge's apps and Recovery stay on the main machine.
+    remote: core.remote,
     syncSections: sections,
     saved: () => saving,
     redraw: () => show(current),
@@ -185,15 +191,21 @@ function paneSettings(p) {
 // Each show() takes a number; a place that finishes loading after the next show() began
 // draws nothing (ctx.live() is false), so a slow place never covers a newer one.
 let shown = 0;
+// Each navigation (a show, or an app looked up by name) takes a number too: an app list
+// that comes back after a newer navigation began does nothing, whichever answers first.
+let navTurn = 0;
 
 async function show(id, app = null) {
   const turn = ++shown;
+  navTurn++;
   const p = PLACES.find((x) => x.id === id) ?? PLACES[0];
   current = p.id;
   shell.rail.setAttribute("current", p.id);
   pane.dataset.title = app ? app.label : p.label;
   pane.dataset.place = p.id;
   pane.dataset.module = `shell.${p.id}`;
+  if (app) pane.dataset.app = app.name;
+  else delete pane.dataset.app;
   strip(p, app);
   paneSettings(p);
   appsPlace.leaveApp();
@@ -205,16 +217,39 @@ async function show(id, app = null) {
   if (turn === shown) sections();
 }
 
-/** Go to a place; resolves once it is drawn. */
-function go(id) {
-  if (id === current && !pane.dataset.app) return Promise.resolve();
+/**
+ * Whether the pane may leave the Forge app it frames: the app is asked about unsaved work
+ * first (apps.js). With no app framed it answers at once, without waiting a turn, so a
+ * place that is not leaving an app is still drawn straight away.
+ */
+function mayLeave(verb = "leave") {
+  return appsPlace.hasApp() ? appsPlace.mayLeaveApp(verb) : true;
+}
+
+/**
+ * Go to a place; resolves to true once it is drawn, or false when the person chose to stay
+ * in an app with unsaved work. `asked` says the app was asked already (its own close).
+ */
+async function go(id, { asked = false } = {}) {
+  if (id === current && !pane.dataset.app) return true;
+  if (!asked) {
+    const ok = mayLeave();
+    if (ok !== true && !(await ok)) return false;
+  }
+  // Left: the app is let go at once, so a second leave never asks it again.
+  appsPlace.leaveApp();
   delete pane.dataset.app;
   pane.go({ address: addressOf(id), place: id });
-  return show(id);
+  await show(id);
+  return true;
 }
 
 /** A running Forge app in the pane, at zenith://apps/<name>. */
-function openApp(app) {
+async function openApp(app) {
+  // Another app (or this one, opened afresh) replaces the framed one: ask about its work.
+  const ok = mayLeave();
+  if (ok !== true && !(await ok)) return false;
+  appsPlace.leaveApp();
   pane.dataset.app = app.name;
   pane.go({
     address: `zenith://apps/${app.name}`,
@@ -222,35 +257,67 @@ function openApp(app) {
     app: app.name,
   });
   show("apps", app);
+  return true;
 }
 
 /** Find an app by name in zenithd's list, then open it (search, back and forward). */
 async function openAppNamed(name) {
-  const turn = shown;
+  const turn = ++navTurn;
   try {
     const answer = await core.get("/api/forge/apps");
-    // A newer place began while the list loaded: it stays.
-    if (turn !== shown) return;
+    // A newer navigation began while the list loaded: it stays.
+    if (turn !== navTurn) return;
     const app = answer.apps.find((a) => a.name === name);
     if (!app) say(`There is no Forge app called ${name}`, { error: true });
-    else if (app.state === "running" || app.state === "asleep") openApp(app);
+    else if (core.remote) {
+      // Forge's apps listen on the main machine's own 127.0.0.1, out of this device's reach.
+      if (await go("apps")) {
+        say(`${app.label} runs on the main machine; open it there`);
+      }
+    } else if (app.state === "running" || app.state === "asleep") openApp(app);
     else {
-      go("apps");
+      // Stay (unsaved work in the framed app) cancels starting the other one too.
+      const moved = await go("apps");
+      if (moved === false) return;
       if (app.state === "stopped") appsPlace.startInForge(app, context());
       else say(`${app.label} is put away in Forge`);
     }
   } catch (err) {
-    if (turn !== shown) return;
+    if (turn !== navTurn) return;
     say(`Apps could not load: ${err.message}`, { error: true });
   }
 }
 
-/** Settings, scrolled to one setting with its control focused. */
-function showSetting(id) {
-  go("settings");
+/** Devices and reach (devices.js), over whatever the pane shows. */
+function devices(opts) {
+  return openDevices(
+    {
+      core,
+      settings,
+      say,
+      saved: () => saving,
+      undo: () => step(false),
+      redo: () => step(true),
+    },
+    opts,
+  );
+}
+
+/**
+ * Settings, scrolled to one setting with its control focused; a setting a dialog draws
+ * (drawnIn "devices": reach.lan) opens that dialog at its switch instead.
+ */
+async function showSetting(id) {
+  const entry = SETTINGS.find((s) => s.id === id);
+  if (entry?.drawnIn === "devices" || id === "reach.lan") {
+    await devices({ focus: "toggle" });
+    return true;
+  }
+  if (!(await go("settings"))) return false;
   const f = page.querySelector(`[data-setting="${CSS.escape(id)}"]`);
   f?.scrollIntoView({ block: "center" });
   f?.querySelector("button, input, textarea")?.focus();
+  return true;
 }
 
 function wire() {
@@ -275,11 +342,17 @@ function wire() {
     }
   });
   appsPlace.listen(context());
+  // zenith-host started zenithd again: its token is new, so fetch it before the next change.
+  globalThis.addEventListener("zenith:core-restarted", () => {
+    core.start().catch(() => {});
+  });
+  // A setting a dialog draws (drawnIn) stays out of the drawer, as out of the columns.
+  const drawable = pageSettings(SETTINGS);
   for (const group of ["Sound", "Look", "Shell"]) {
     renderSettings(
       document.getElementById(`quick-${group.toLowerCase()}`),
       settings,
-      { group },
+      { ids: drawable.filter((s) => s.group === group).map((s) => s.id) },
     );
   }
 
@@ -293,6 +366,14 @@ function wire() {
     );
 
   shell.addEventListener("z-place", (e) => go(e.detail.place));
+  // The rail's Machines opens Devices and reach here, in place of the showcase's menu.
+  shell.rail.querySelector(".z-rail-device")
+    ?.setAttribute("aria-haspopup", "dialog");
+  shell.addEventListener("z-devices", (e) => {
+    e.preventDefault();
+    devices();
+  });
+  phoneActions();
   // A pane's settings button opens the right drawer at that pane's own settings.
   shell.addEventListener("z-pane-settings", () => {
     shell.toggleDrawer("right", true);
@@ -305,8 +386,29 @@ function wire() {
     shell.drawer("right")?.focusables().find((el) => own.contains(el))
       ?.focus({ preventScroll: true });
   });
-  shell.addEventListener("z-navigate", (e) => {
+  // While the framed app is being asked about unsaved work, a further Back or Forward is
+  // undone at once, so the pane's history cursor can never drift from what it shows.
+  let navigating = false;
+  shell.addEventListener("z-navigate", async (e) => {
     const entry = e.detail.entry;
+    const undoStep = () => pane.step(e.detail.direction === "back" ? 1 : -1);
+    if (navigating) {
+      undoStep();
+      return;
+    }
+    const ok = mayLeave();
+    if (ok !== true) {
+      navigating = true;
+      const leave = await ok.finally(() => {
+        navigating = false;
+      });
+      if (!leave) {
+        // Stay: the pane's history cursor goes back to the app, its history kept whole.
+        undoStep();
+        return;
+      }
+    }
+    appsPlace.leaveApp();
     if (entry.app) {
       pane.dataset.app = entry.app;
       openAppNamedInPlace(entry.app);
@@ -343,7 +445,7 @@ function wire() {
     } else if (r.kind === "app") {
       openAppNamed(r.id);
     } else if (r.kind === "track") {
-      await go("music");
+      if (!(await go("music"))) return;
       const level = settings.get("sound.level");
       if (level !== "full") {
         say(
@@ -356,7 +458,7 @@ function wire() {
       if (!player.tracks.length) await show("music");
       if (!player.play(r.id)) say(`${r.label} is not in the music folders now`);
     } else if (r.kind === "setting") {
-      await showSetting(r.id);
+      if (!(await showSetting(r.id))) return;
       const entry = settingEntry(r.id);
       if (entry.type === "planned") say(`${entry.label} is planned`);
       else say(`${entry.label}: ${valueLabel(entry, settings.get(r.id))}`);
@@ -380,22 +482,58 @@ function wire() {
   });
 }
 
+/**
+ * The left drawer's foot on a phone (shell.css shows it at 640px and under): the rail's
+ * Sound and Machines, which the bottom bar has no room for.
+ */
+function phoneActions() {
+  const box = document.querySelector(".zs-phone-actions");
+  if (!box) return;
+  const sound = box.querySelector('[data-action="sound"]');
+  const reach = box.querySelector('[data-action="devices"]');
+  reach.innerHTML = `${icon("laptop")}<span>Devices and reach</span>`;
+  const drawSound = () => {
+    const level = settings.get("sound.level");
+    const words = `Sound · ${valueLabel(settingEntry("sound.level"), level)}`;
+    const glyph = ["off", "touches", "full"].includes(level) ? level : "off";
+    sound.innerHTML = `${icon(`sound-${glyph}`)}<span>${words}</span>`;
+  };
+  drawSound();
+  // The same toggle as the rail's sound button (shell.js): off, or back to the last level.
+  sound.addEventListener("click", () => {
+    sound.dispatchEvent(new CustomEvent("z-sound-toggle", { bubbles: true }));
+  });
+  // The drawer closes first, so the dialog never opens over a half-covered screen.
+  reach.addEventListener("click", () => {
+    shell.toggleDrawer("left", false);
+    devices();
+  });
+  settings.addEventListener("change", (e) => {
+    if (e.detail.id === "sound.level") drawSound();
+  });
+}
+
 /** Back or forward to an app: show it without adding another history entry. */
 async function openAppNamedInPlace(name) {
-  const turn = shown;
+  const turn = ++navTurn;
   try {
     const answer = await core.get("/api/forge/apps");
-    if (turn !== shown) return;
+    if (turn !== navTurn) return;
     const app = answer.apps.find((a) => a.name === name);
-    if (app && (app.state === "running" || app.state === "asleep")) {
+    const live = app && (app.state === "running" || app.state === "asleep");
+    if (live && !core.remote) {
       show("apps", app);
     } else {
       delete pane.dataset.app;
       show("apps");
-      say(`${app?.label ?? name} is not running now`);
+      say(
+        live
+          ? `${app.label} runs on the main machine; open it there`
+          : `${app?.label ?? name} is not running now`,
+      );
     }
   } catch (err) {
-    if (turn !== shown) return;
+    if (turn !== navTurn) return;
     delete pane.dataset.app;
     show("apps");
     say(`Apps could not load: ${err.message}`, { error: true });

@@ -180,7 +180,7 @@
       "id": "sound.level",
       "group": "Sound",
       "module": "shell",
-      "label": "Sound",
+      "label": "Sound level",
       "type": "choice",
       "default": "off",
       "help": "Nothing plays unless you choose it.",

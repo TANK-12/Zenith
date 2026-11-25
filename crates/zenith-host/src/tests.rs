@@ -57,12 +57,23 @@ fn serve(answer: Option<&'static str>) -> u16 {
 }
 
 /// A port nothing listens on (bound, then let go).
+/// A port nothing listens on. The listener is dropped before the port is used, so the
+/// ports handed out are remembered: two tests running side by side never get the same one.
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    static GIVEN: std::sync::Mutex<Option<std::collections::HashSet<u16>>> =
+        std::sync::Mutex::new(None);
+    let mut given = GIVEN.lock().unwrap_or_else(|e| e.into_inner());
+    let given = given.get_or_insert_with(std::collections::HashSet::new);
+    loop {
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        if given.insert(port) {
+            return port;
+        }
+    }
 }
 
 /// An executable script standing in for zenithd.
@@ -360,4 +371,80 @@ fn two_windows_at_once_share_one_zenithd() {
         }
         other => panic!("no zenithd answers: {other:?}"),
     }
+}
+
+#[test]
+fn restarts_stop_after_five_within_thirty_seconds_and_resume_after_quiet() {
+    let t0 = Instant::now();
+    let at = |s: u64| t0 + Duration::from_secs(s);
+    let mut sup = Supervisor::default();
+    for s in 0..5 {
+        assert_eq!(sup.record_attempt(at(s)), Ok(()), "start {}", s + 1);
+    }
+    let why = sup.record_attempt(at(6)).unwrap_err();
+    assert!(why.contains("5 restarts within 30 seconds"), "{why}");
+    assert!(sup.record_attempt(at(29)).is_err(), "still inside the 30 s");
+    // 30 s after the first start that one no longer counts, so one more may go.
+    assert_eq!(sup.record_attempt(at(30)), Ok(()));
+    assert!(
+        sup.record_attempt(at(30)).is_err(),
+        "five in the last 30 s again"
+    );
+    // After a quiet stretch every earlier start has aged out.
+    for s in 0..5 {
+        assert_eq!(sup.record_attempt(at(100 + s)), Ok(()));
+    }
+    let mut tight = Supervisor::new(1, Duration::from_secs(2));
+    assert_eq!(tight.record_attempt(at(0)), Ok(()));
+    assert!(tight.record_attempt(at(1)).is_err());
+    assert_eq!(tight.record_attempt(at(2)), Ok(()));
+}
+
+#[test]
+fn the_desktop_entry_and_icon_install_under_the_data_folder() {
+    let dir = TempDir::new("desktop");
+    let data = dir.0.join("data");
+    let exec = Path::new("/home/someone/Zenith/bin/zenith");
+    let (icon, entry) = install_desktop(&data, exec).unwrap();
+    assert_eq!(icon, data.join("icons/hicolor/scalable/apps/zenith.svg"));
+    assert_eq!(entry, data.join("applications/zenith.desktop"));
+    assert_eq!(fs::read_to_string(&icon).unwrap(), ICON_SVG);
+    assert!(ICON_SVG.contains(r#"viewBox="0 0 64 64""#));
+    let text = fs::read_to_string(&entry).unwrap();
+    for line in [
+        "[Desktop Entry]",
+        "Type=Application",
+        "Name=Zenith",
+        "Comment=Personal workspace and living core",
+        "Exec=/home/someone/Zenith/bin/zenith",
+        "Icon=zenith",
+        "Terminal=false",
+        "Categories=Utility;",
+        "StartupWMClass=zenith",
+    ] {
+        assert!(text.lines().any(|l| l == line), "{line} in {text}");
+    }
+    // Again: both are replaced whole, and no temporary file is left.
+    install_desktop(&data, Path::new("/opt/z/zenith")).unwrap();
+    assert!(fs::read_to_string(&entry)
+        .unwrap()
+        .contains("Exec=/opt/z/zenith\n"));
+    let left: Vec<_> = fs::read_dir(data.join("applications")).unwrap().collect();
+    assert_eq!(left.len(), 1);
+    // A path with spaces or reserved characters is quoted and escaped.
+    let odd = desktop_entry(Path::new("/home/a b/50%/$x/zenith"));
+    assert!(
+        odd.contains("Exec=\"/home/a b/50%%/\\\\$x/zenith\"\n"),
+        "{odd}"
+    );
+    // Where the files go: XDG_DATA_HOME when absolute, else ~/.local/share.
+    assert_eq!(
+        data_home(Some("/d".into()), Some("/h".into())),
+        Some(PathBuf::from("/d"))
+    );
+    assert_eq!(
+        data_home(Some("rel".into()), Some("/h".into())),
+        Some(PathBuf::from("/h/.local/share"))
+    );
+    assert_eq!(data_home(None, None), None);
 }

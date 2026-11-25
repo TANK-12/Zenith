@@ -99,6 +99,14 @@ export function shellSettings(entries) {
   return (entries ?? []).filter((s) => !s.module?.startsWith("showcase."));
 }
 
+/**
+ * The settings the Settings columns and the quick drawer draw: the shell's own, less those
+ * a dialog draws instead (`drawnIn`, such as Devices and reach). Search still finds those.
+ */
+export function pageSettings(entries) {
+  return shellSettings(entries).filter((s) => !s.drawnIn);
+}
+
 // How tall a settings control stands, roughly, in rows: a heading is one; a segmented
 // choice or a range is one and a half; a folder list two. Unknown types count as one, and a
 // help line under a control adds half a row.

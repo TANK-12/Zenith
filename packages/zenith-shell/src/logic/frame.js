@@ -1,6 +1,7 @@
 // The Forge frame contract, as plain functions (tested in node): what a Forge app in a
-// Zenith pane says (ready, painted, close) and the theme Zenith sends back, made from
-// Zenith's own tokens in the shape Forge's shared/forge_chrome.js reads.
+// Zenith pane says (ready, painted, close, and its answer to "unsaved?") and the theme
+// Zenith sends back, made from Zenith's own tokens in the shape Forge's
+// shared/forge_chrome.js reads.
 
 import { oklchToSrgb, toHex } from "../../../zenith-ui/src/oklch.js";
 
@@ -76,14 +77,52 @@ export function forgeTheme(read) {
 
 /**
  * What a message from a framed app means, or null to ignore it. Only the frame's own window
- * at the app's own origin counts, so no other page or sub-frame can close a pane.
+ * at the app's own origin counts, so no other page or sub-frame can close a pane. Most
+ * messages are a word; the answer to "unsaved?" is `{type: "unsaved", ask, on}`, where `ask`
+ * is the question's id and `on` whether the app holds unsaved work (`unsaved` is read when
+ * an app sends that instead of `on`).
  */
 export function frameMessage(event, frameWindow, appOrigin) {
   if (!event || event.source !== frameWindow || event.origin !== appOrigin) {
     return null;
   }
-  const what = event.data?.forge;
+  const data = event.data;
+  const what = data?.forge;
+  if (what === "unsaved") {
+    return {
+      type: "unsaved",
+      ask: typeof data.ask === "string" ? data.ask : "",
+      on: Boolean(data.on ?? data.unsaved),
+    };
+  }
   return ["ready", "painted", "close", "chrome"].includes(what) ? what : null;
+}
+
+/** Forge's question to a framed app: does it hold unsaved work? `ask` ties the answer to it. */
+export function unsavedAsk(ask) {
+  return { forge: "unsaved?", ask: String(ask) };
+}
+
+// The ask's title and its discard button, by what the pane is about to do.
+const UNSAVED_VERBS = {
+  leave: { title: "Leave", discard: "Discard and leave" },
+  reload: { title: "Reload", discard: "Discard and reload" },
+  close: { title: "Close", discard: "Discard and close" },
+};
+
+/**
+ * The words of the ask shown before a pane leaves, reloads or closes an app with unsaved
+ * work: `verb` is leave (the default), reload or close. Stay is the safe choice.
+ */
+export function unsavedCopy(appLabel, verb = "leave") {
+  const v = UNSAVED_VERBS[verb] ?? UNSAVED_VERBS.leave;
+  return {
+    title: `${v.title} ${appLabel} without saving?`,
+    body:
+      `You have unsaved work in ${appLabel}. Leaving now will discard those changes.`,
+    discard: v.discard,
+    stay: `Stay in ${appLabel}`,
+  };
 }
 
 /**
@@ -111,12 +150,17 @@ export function appOrigin(url) {
 }
 
 /**
- * An app's two-character tile: a two-character initialism as it is (AI), else the first
- * letters of the first two words (Habit Net, HN), else a word's first two (Parley, Pa).
+ * An app's two-character tile, always in capitals so every tile reads alike: the app's own
+ * `given` monogram when it has one, else a two-character initialism as it is (AI), else the
+ * first letters of the first two words (Habit Net, HN), else a word's first two (Parley, PA).
  */
-export function appMonogram(label) {
-  // camelCase splits into words (BentoPDF: Bento PDF), and letters count by code point,
-  // so an astral letter is never cut in half.
+export function appMonogram(label, given = "") {
+  // Letters count by code point, so an astral letter is never cut in half, and the cut
+  // comes after the capitals (ß becomes SS, still two).
+  const two = (s) => [...s.toUpperCase()].slice(0, 2).join("");
+  const own = String(given ?? "").replace(/[^\p{L}\p{N}]/gu, "");
+  if (own) return two(own);
+  // camelCase splits into words (BentoPDF: Bento PDF).
   const words = String(label ?? "").trim()
     .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
     .split(/[\s-]+/)
@@ -124,12 +168,10 @@ export function appMonogram(label) {
     .filter(Boolean);
   const [w0, w1] = words.map((w) => [...w]);
   if (!w0) return "";
-  const two = (s) => [...s].slice(0, 2).join("");
   if (w0.length === 2 && w0.every((c) => /[\p{Lu}\p{N}]/u.test(c))) {
     return w0.join("");
   }
-  if (w1) return two((w0[0] + w1[0]).toUpperCase());
-  return two(w0[0].toUpperCase() + (w0[1] ?? "").toLowerCase());
+  return two(w1 ? w0[0] + w1[0] : w0.slice(0, 2).join(""));
 }
 
 /** Apps in the order the Apps place shows them: running first, then by label. */

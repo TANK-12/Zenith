@@ -14,6 +14,10 @@ pub struct Config {
     pub repo: PathBuf,
     /// The port on 127.0.0.1; 0 picks any free port (tests).
     pub port: u16,
+    /// The Phone and browser reach port on every address, opened only while
+    /// the `reach.lan` setting is on (`ZENITH_REACH_PORT`, default the port
+    /// after `port`; 0 picks any free port).
+    pub reach_port: u16,
     /// The user's home folder, for `~` in folder settings (`HOME`).
     pub user_home: PathBuf,
     /// Forge's folder, read-only (`FORGE_ROOT`, default `~/Forge`).
@@ -40,6 +44,10 @@ impl Config {
             .ok()
             .and_then(|p| p.parse().ok())
             .unwrap_or(DEFAULT_PORT);
+        let reach_port = std::env::var("ZENITH_REACH_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or_else(|| default_reach_port(port));
         let env_path = |name: &str| {
             std::env::var_os(name)
                 .filter(|v| !v.is_empty())
@@ -55,6 +63,7 @@ impl Config {
             home,
             repo,
             port,
+            reach_port,
             forge_root: env_path("FORGE_ROOT").unwrap_or_else(|| user_home.join("Forge")),
             forge_store: env_path("FORGE_STORE_APPS")
                 .unwrap_or_else(|| data.join("forge").join("store").join("apps")),
@@ -68,6 +77,17 @@ impl Config {
             }),
             user_home,
         }
+    }
+}
+
+/// The reach port that goes with a port: the next one (0 stays 0). The
+/// last port, 65535, has no next one, so it gets the usual 47861 rather
+/// than the same port twice.
+pub fn default_reach_port(port: u16) -> u16 {
+    match port {
+        0 => 0,
+        u16::MAX => DEFAULT_PORT + 1,
+        p => p + 1,
     }
 }
 
@@ -100,4 +120,16 @@ pub fn default_repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reach_port_follows_the_port_and_never_repeats_it() {
+        assert_eq!(default_reach_port(0), 0);
+        assert_eq!(default_reach_port(DEFAULT_PORT), 47861);
+        assert_eq!(default_reach_port(u16::MAX), 47861);
+    }
 }

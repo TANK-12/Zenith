@@ -1,8 +1,16 @@
 /* The shell face's own layout; every colour, size and radius comes from zenith-ui's
    --z-* tokens, so light, dark, tint and Zenith's own looks work unchanged. */
 
+/* The column minimum reads back in px (music.js counts the columns from it). An initial
+   value may not depend on the root's font size, so it is 24rem at 16px; :root sets 24rem. */
+@property --zs-col-min {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 384px;
+}
+
 :root {
-  --zs-page-max: 84rem;
+  --zs-page-max: 92rem;
   --zs-col-min: 24rem;
   --zs-col-max: var(--z-pane-min);
   --zs-col-gap: var(--z-space-7);
@@ -26,10 +34,11 @@
   display: none !important;
 }
 
-/* How wide a column region may grow: one 30rem column below 50rem of page (room for two
-   24rem columns and a gap), two 30rem columns below 76rem (room for three), then the page. */
+/* How wide a column region may grow: the whole page below 50rem (one column, so nothing
+   leaves an empty strip at its right), two 30rem columns below 76rem (room for three), then
+   the page. */
 .zs-page > * {
-  --zs-grid-max: var(--zs-col-max);
+  --zs-grid-max: none;
 }
 
 @container zs-page (min-width: 50rem) {
@@ -71,6 +80,11 @@
 
 .zs-greeting {
   max-width: 68ch;
+}
+
+.zs-greeting > .z-help,
+#home-wishes > .z-help {
+  text-wrap: pretty;
 }
 
 .zs-greeting > .z-help {
@@ -134,14 +148,15 @@
   max-width: var(--zs-col-max);
 }
 
-/* A resting card is the plain surface; hover lifts it to surface-2. */
+/* A resting card is the plain surface with the 1.8:1 edge (the plain border nearly
+   vanishes on surface in dark mode); hover lifts it to surface-2 and the strong border. */
 .zs-card {
   display: flex;
   align-items: center;
   gap: var(--z-space-3);
   min-height: 3.25rem;
   padding: var(--z-space-2) var(--z-space-3);
-  border: 1px solid var(--z-border);
+  border: 1px solid var(--z-edge);
   border-radius: var(--z-radius-m);
   corner-shape: var(--z-corner-shape, round);
   background: var(--z-surface);
@@ -169,11 +184,19 @@
   outline-offset: 2px;
 }
 
+/* A list in a column is at most one column wide; alone on a narrow page it fills it. */
 .zs-list {
   list-style: none;
   margin: 0;
   padding: 0;
   max-width: 30rem;
+}
+
+@container zs-page (max-width: 49.999rem) {
+  .zs-list,
+  .zs-cards {
+    max-width: none;
+  }
 }
 
 .zs-row {
@@ -201,7 +224,8 @@
   gap: var(--z-space-4);
 }
 
-/* The one filter field: an 18px search icon inside the box, in ink-2. */
+/* The one filter field, in step with the header's Ask: 32px tall, the 3:1 strong border
+   DESIGN gives text fields on surface-2, 14px words and a 14px search icon in ink-2. */
 .zs-filter {
   position: relative;
   display: block;
@@ -219,7 +243,20 @@
 
 .zs-filter > .z-input {
   width: 100%;
-  padding-inline-start: calc(var(--z-space-3) + 18px + var(--z-space-2));
+  height: var(--z-pill);
+  padding-inline-start: calc(var(--z-space-3) + 14px + var(--z-space-2));
+  border: 1px solid var(--z-border-strong);
+  background: var(--z-surface-2);
+  font-size: var(--z-text-s);
+}
+
+.zs-filter > .z-input:is(:hover, :focus) {
+  border-color: var(--z-border-strong);
+}
+
+/* The count beside a filter sits on the field's centre line. */
+.zs-toolbar > .z-help {
+  line-height: var(--z-pill);
 }
 
 .zs-track-filter {
@@ -254,6 +291,12 @@
   border-radius: 2px;
 }
 
+/* Another device's app rows say where the app is, in place of Open or Start. */
+.zs-row-note {
+  flex: none;
+  white-space: nowrap;
+}
+
 .zs-section > .zs-link {
   margin-top: var(--z-space-2);
 }
@@ -264,6 +307,43 @@
   display: grid;
   gap: var(--z-space-5);
   max-width: 30rem;
+}
+
+/* A settings group's heading (Look, Shell, Sound) sits 16px above its first label. */
+.zs-section:has(> .zs-fields) > .zs-heading {
+  margin-bottom: var(--z-space-4);
+}
+
+@container zs-page (max-width: 49.999rem) {
+  .zs-fields {
+    max-width: 32.5rem;
+  }
+}
+
+/* A setting's label leads at 15/500 ink, its help under it at 14/400 ink-2, so the label
+   always outranks its help (zenith-ui's own 14px label and 15px help stay elsewhere). */
+:is(.zs-fields, .zs-quick-fields) .z-label {
+  font-size: var(--z-text-help);
+  font-weight: var(--z-weight-medium);
+  color: var(--z-ink);
+}
+
+:is(.zs-fields, .zs-quick-fields) .z-help {
+  text-wrap: pretty;
+  font-size: var(--z-text-s);
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--z-ink-2);
+}
+
+/* Planned is a quiet flat status, not a button: surface-2, no edge, ink-2 words beside a
+   static 14px dotted ring (glyph + word + colour, DESIGN section 5). */
+:is(.zs-fields, .zs-quick-fields, .zs-group) .z-chip[data-status="planned"] {
+  padding-inline: var(--z-space-2) var(--z-space-3);
+  border-color: transparent;
+  background: var(--z-surface-2);
+  color: var(--z-ink-2);
+  font-weight: 400;
 }
 
 .zs-fields > .z-field + .z-field,
@@ -343,30 +423,37 @@ z-drawer[side="right"] .z-drawer-body {
   gap: var(--z-space-2);
 }
 
-/* Apps: Forge's apps, a neutral letter tile, the action at the row's end. */
+/* Apps: Forge's apps, a neutral letter tile, the action at the row's end. Items sit at
+   the top, so one-line and two-line rows keep their titles and buttons on one line. */
 .zs-app-row {
   display: grid;
   grid-template-columns: 2rem 1fr auto;
-  align-items: center;
+  align-items: start;
   column-gap: var(--z-space-3);
   padding-block: var(--z-space-2);
 }
 
-/* Open and Start: one quiet resting button, 56 x 28, ink-2 on the surface (4.8:1 or more
-   in every theme). */
+/* Open and Start: one quiet resting button, 56 x 28, the 1.8:1 edge on a clear fill (so
+   it stays crisp on surface in dark mode); Open in ink for a running app, Start in ink-2
+   (4.8:1 or more in every theme) for a stopped one. */
 .zs-row-btn {
+  align-self: start;
   height: 28px;
   min-width: 3.5rem;
-  margin: 0;
+  margin: 2px 0 0;
   padding: 0 var(--z-space-3);
   justify-content: center;
-  border: 1px solid var(--z-border);
+  border: 1px solid var(--z-edge);
   border-radius: var(--z-radius-s);
   corner-shape: var(--z-corner-shape, round);
-  background: var(--z-surface);
+  background: transparent;
   color: var(--z-ink-2);
   font-size: var(--z-text-s);
   font-weight: var(--z-weight-medium);
+}
+
+.zs-row-btn[data-act="open"] {
+  color: var(--z-ink);
 }
 
 .zs-row-btn:is(:hover, .z-hover) {
@@ -435,6 +522,7 @@ z-drawer[side="right"] .z-drawer-body {
 
 /* An app's description wraps to two lines before it is cut. */
 .zs-app-row .zs-row-main > .z-meta {
+  text-wrap: pretty;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -443,19 +531,25 @@ z-drawer[side="right"] .z-drawer-body {
   line-height: 1.35;
 }
 
+/* The tile: a 32px square, two capitals at 12/600 spaced a little, set 2px down like the
+   row's button. */
 .zs-app-tile {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  align-self: start;
+  width: 32px;
+  height: 32px;
+  margin-top: 2px;
   border: 1px solid var(--z-border);
   border-radius: var(--z-radius-s);
   corner-shape: var(--z-corner-shape, round);
   background: var(--z-surface-2);
   color: var(--z-ink-2);
-  font-size: var(--z-text-s);
+  font-size: 12px;
   line-height: 1;
   font-weight: var(--z-weight-strong);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .zs-forge-state {
@@ -530,14 +624,39 @@ z-drawer[side="right"] .z-drawer-body {
   margin: 0;
 }
 
-/* The 8px hover pill reaches into the gutter, so the words sit on the 24px reading axis. */
+/* Set Sound to Full rests on the 1.8:1 edge, like every other resting button on a card. */
+.zs-gate > .z-btn {
+  border-color: var(--z-edge);
+}
+
+.zs-gate > .z-btn:hover {
+  border-color: var(--z-border-strong);
+}
+
+/* Tracks: two or three columns read down each column first (music.js sets the rows to the
+   shown tracks over the columns); one column reads row by row. */
+@container zs-page (min-width: 50rem) {
+  .zs-list.zs-track-list {
+    grid-auto-flow: column;
+    grid-template-rows: repeat(var(--zs-track-rows, 1), auto);
+  }
+}
+
+/* The 8px hover pill reaches into the gutter; the start padding gives back the play
+   triangle's own 4.75px inset in its 16px box (x=8 less half the 1.75 stroke, of 24), so
+   the triangle's left edge sits on the 24px reading axis with Tracks and Filter tracks.
+   A 16px play glyph, then the title over where the file sits, each one line. */
 .zs-track {
+  --zs-play-inset: 4.75px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--z-space-3);
+  align-items: center;
   width: calc(100% + 2 * var(--z-space-2));
   margin-inline: calc(-1 * var(--z-space-2));
   min-height: 2.75rem;
   padding: var(--z-space-1) var(--z-space-2);
+  padding-inline-start: calc(var(--z-space-2) - var(--zs-play-inset));
   border: 0;
   border-radius: var(--z-radius-s);
   corner-shape: var(--z-corner-shape, round);
@@ -548,18 +667,64 @@ z-drawer[side="right"] .z-drawer-body {
   cursor: pointer;
 }
 
-.zs-track > * {
+.zs-track > :not(.zs-track-glyph) {
+  grid-column: 2;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.zs-track-glyph {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: grid;
+  color: var(--z-ink-2);
+  opacity: 0.85;
+  transition:
+    color var(--z-dur-fast) var(--z-ease),
+    opacity var(--z-dur-fast) var(--z-ease);
+}
+
+.zs-track-glyph > .z-icon {
+  grid-area: 1 / 1;
+}
+
+.zs-track-glyph > .z-icon + .z-icon,
+.zs-track[data-playing="true"] .zs-track-glyph > .z-icon:first-child {
+  visibility: hidden;
+}
+
+.zs-track[data-playing="true"] .zs-track-glyph > .z-icon + .z-icon {
+  visibility: visible;
 }
 
 .zs-track:hover:not(:disabled) {
   background: var(--z-surface-2);
 }
 
-.zs-track[aria-current="true"] {
+.zs-track:is(:hover, :focus-visible):not(:disabled) .zs-track-glyph {
+  color: var(--z-ink);
+  opacity: 1;
+}
+
+/* The current track: accent-soft with the 3px accent bar and an accent glyph; its words
+   stay ink (never accent on accent-soft), the title at 500. */
+.zs-track[aria-current="true"],
+.zs-track[aria-current="true"]:hover:not(:disabled) {
+  background: var(--z-accent-soft);
   box-shadow: inset var(--z-accent-bar, 3px) 0 0 var(--z-accent);
+}
+
+.zs-track[aria-current="true"] .zs-track-glyph,
+.zs-track[aria-current="true"]:is(:hover, :focus-visible) .zs-track-glyph {
+  color: var(--z-accent);
+  opacity: 1;
+}
+
+.zs-track[aria-current="true"] > .zs-row-text {
+  color: var(--z-ink);
+  font-weight: var(--z-weight-medium);
 }
 
 .zs-track:disabled {
@@ -570,4 +735,467 @@ z-drawer[side="right"] .z-drawer-body {
 .zs-track:focus-visible {
   outline: 3px solid var(--z-focus);
   outline-offset: -3px;
+}
+
+/* The unsaved-work ask before a pane leaves, reloads or closes a Forge app: a calm card on
+   a dimmed page. Discard sits left and only turns danger on hover; Stay, on the right, is
+   the primary and safe default (it has focus, and Esc means Stay). */
+.z-dialog.zs-dialog {
+  width: min(420px, calc(100vw - 24px));
+  max-width: none;
+  padding: var(--z-space-5) var(--z-space-6);
+  border: 1px solid var(--z-edge);
+  border-radius: var(--z-radius-l);
+  background: var(--z-surface);
+  color: var(--z-ink);
+}
+
+.z-dialog.zs-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.56);
+}
+
+html[data-z-mode="light"] .z-dialog.zs-dialog::backdrop {
+  background: rgba(12, 16, 24, 0.32);
+}
+
+.zs-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+  margin: 0;
+}
+
+.zs-dialog-title {
+  margin: 0;
+  color: var(--z-ink);
+  /* 17px: between text-m and text-l, as the design gives a dialog title. */
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+}
+
+.zs-dialog-body {
+  margin: 0;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  line-height: 1.5;
+}
+
+.zs-dialog-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+  margin-top: var(--z-space-4);
+}
+
+.zs-dialog-discard {
+  border-color: var(--z-edge);
+  color: var(--z-ink-2);
+}
+
+.zs-dialog-discard:hover {
+  border-color: var(--z-danger);
+  color: var(--z-danger);
+}
+
+/* Settings' toolbar links: Open Recovery and Devices and reach, 16px apart. */
+.zs-toolbar-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2) var(--z-space-4);
+}
+
+/* Devices and reach (src/devices.js): a 520px card of three blocks, Reach, Pair a new
+   device and Paired devices. The QR code is the one light block, framed, never inverted. */
+.z-dialog.zs-devices-dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: var(--z-space-5) var(--z-space-6) var(--z-space-6);
+}
+
+/* Opened by a click or tap, the dialog itself holds the focus (devices.js): no ring on it,
+   and none on × until the keyboard moves there. */
+.z-dialog.zs-devices-dialog:focus {
+  outline: none;
+}
+
+.zs-devices-close:focus-visible {
+  outline: 3px solid var(--z-focus);
+  outline-offset: 2px;
+}
+
+.zs-devices-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+  margin: -4px -8px var(--z-space-4) 0;
+}
+
+.zs-devices-title {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-l);
+  font-weight: 600;
+  line-height: var(--z-leading-heading);
+}
+
+.zs-reach-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+  padding: var(--z-space-3) var(--z-space-4) var(--z-space-4);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface-2);
+}
+
+.zs-reach-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-4);
+  min-height: 2.25rem;
+}
+
+.zs-reach-label {
+  color: var(--z-ink);
+  font-size: var(--z-text-help);
+  font-weight: 500;
+}
+
+.zs-reach-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.zs-reach-status.zs-reach-error {
+  color: var(--z-ink);
+}
+
+.zs-reach-status,
+.zs-reach-managed,
+.zs-devices-help {
+  margin: 0;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+}
+
+.zs-reach-urls {
+  list-style: none;
+  margin: var(--z-space-1) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+}
+
+.zs-reach-url {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+  min-width: 0;
+}
+
+/* The address wraps rather than lose its port to an ellipsis on a phone; it takes the
+   room Copy leaves, so the two never touch. */
+.zs-reach-address {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--z-ink);
+  font: 13px / 1.4 var(--z-font-mono);
+  /* Breaks at the <wbr> after the scheme and before the port first (devices.js). */
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* The dialog's quiet buttons (Copy, New code, Remove): the field edge, ink-2 words. */
+.z-btn.zs-quiet-btn {
+  flex: none;
+  height: 30px;
+  padding: 0 var(--z-space-3);
+  border-color: var(--z-edge);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-xs);
+}
+
+.z-btn.zs-quiet-btn:hover {
+  border-color: var(--z-border-strong);
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+}
+
+.zs-reach-card .z-btn.zs-quiet-btn:hover {
+  background: var(--z-surface);
+}
+
+.z-btn.zs-quiet-btn:focus-visible,
+.zs-phone-action:focus-visible {
+  outline: 3px solid var(--z-focus);
+  outline-offset: 2px;
+}
+
+/* Scoped to the dialog: Music's two columns also carry .zs-pair (the shared grid above),
+   and an unscoped rule here turned them into a 4px-gap stack on a phone. */
+.zs-devices-dialog :is(.zs-pair, .zs-paired) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-1);
+  margin-top: var(--z-space-5);
+}
+
+.zs-devices-heading {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-help);
+  font-weight: 600;
+}
+
+.zs-pair-grid {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--z-space-5);
+  margin-top: var(--z-space-3);
+}
+
+.zs-qr {
+  width: 160px;
+  height: 160px;
+  overflow: hidden;
+  border: 1px solid var(--z-edge);
+  border-radius: var(--z-radius-m);
+  background: #ffffff;
+  transition: opacity var(--z-dur-fast) var(--z-ease);
+}
+
+.zs-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.zs-pair-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--z-space-1);
+  min-width: 0;
+}
+
+.zs-pair-caption,
+.zs-pair-expiry {
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+}
+
+.zs-pair-digits {
+  color: var(--z-ink);
+  font: 600 28px / 1.2 var(--z-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  transition: opacity var(--z-dur-fast) var(--z-ease);
+}
+
+.zs-pair-side .zs-new-code {
+  margin-top: var(--z-space-2);
+}
+
+.zs-pair.zs-expired :is(.zs-qr, .zs-pair-digits) {
+  opacity: 0.35;
+}
+
+.zs-pair.zs-expired .zs-pair-expiry {
+  color: var(--z-ink);
+}
+
+.zs-device-list {
+  list-style: none;
+  margin: var(--z-space-2) 0 0;
+  padding: 0;
+}
+
+.zs-device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+  min-height: 3.25rem;
+  padding: var(--z-space-2) 0;
+}
+
+.zs-device + .zs-device {
+  border-top: 1px solid var(--z-border);
+}
+
+.zs-device-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.zs-device-name {
+  overflow: hidden;
+  color: var(--z-ink);
+  font-size: var(--z-text-help);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zs-device-meta {
+  color: var(--z-ink-2);
+  font-size: var(--z-text-xs);
+}
+
+.z-btn.zs-remove:hover {
+  border-color: var(--z-danger);
+  background: color-mix(in oklab, var(--z-danger) 10%, transparent);
+  color: var(--z-danger);
+}
+
+.zs-device-list:empty {
+  display: none;
+}
+
+.zs-devices-empty {
+  margin-top: 6px;
+  padding: 0 0 2px;
+}
+
+.zs-devices-note {
+  margin: var(--z-space-3) 0 0;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-xs);
+}
+
+.zs-devices-note:empty {
+  display: none;
+}
+
+/* A phone keeps the code beside the digits, on a 128px code, down to 340px wide. */
+@media (max-width: 520px) {
+  .zs-pair-grid {
+    grid-template-columns: 128px minmax(0, 1fr);
+    gap: 16px;
+    align-items: center;
+  }
+
+  .zs-qr {
+    width: 128px;
+    height: 128px;
+  }
+
+  .zs-pair-digits {
+    font-size: 24px;
+  }
+}
+
+@media (max-width: 339px) {
+  .zs-pair-grid {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .zs-pair-side {
+    align-items: center;
+    text-align: center;
+  }
+}
+
+/* The left drawer's foot: the Ctrl Alt B hint on a computer; on a phone the rail's Sound
+   and Machines as two 44px rows instead (the bottom bar has room for the places only). */
+.zs-phone-actions {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .z-drawer-foot.zs-left-foot {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--z-space-1) 0 var(--z-space-2);
+  }
+
+  .zs-foot-hint {
+    display: none;
+  }
+
+  .zs-phone-actions {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .zs-phone-action {
+    display: flex;
+    align-items: center;
+    gap: var(--z-space-3);
+    width: 100%;
+    height: 44px;
+    padding: 0 var(--z-space-3);
+    border: 0;
+    border-radius: var(--z-radius-s);
+    background: transparent;
+    color: var(--z-ink);
+    font: 500 var(--z-text-s) / 1 var(--z-font);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .zs-phone-action .z-icon {
+    flex: none;
+    color: var(--z-ink-2);
+  }
+
+  .zs-phone-action:hover {
+    background: var(--z-surface-2);
+  }
+
+  /* The page: 16px sides from the pane body, 28px under the last block. */
+  .zs-page {
+    padding: 0 0 28px;
+    --zs-section-gap: var(--z-space-6);
+  }
+
+  .zs-toolbar {
+    flex-wrap: wrap;
+    gap: var(--z-space-2) var(--z-space-3);
+  }
+
+  .zs-filter {
+    width: 100%;
+  }
+
+  .zs-filter > .z-input {
+    height: 40px;
+  }
+
+  .z-dialog.zs-devices-dialog {
+    padding: 18px var(--z-space-4) var(--z-space-5);
+  }
+
+  .zs-devices-head {
+    margin-right: -4px;
+  }
+
+  .zs-devices-close {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+
+  /* Open Recovery, Devices and reach, Change folders: a 36px row to tap. */
+  .zs-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+  }
+
+  .z-btn.zs-quiet-btn {
+    height: 36px;
+  }
 }

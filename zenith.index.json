@@ -211,6 +211,12 @@
       "title": "ADR-009: One local core service with strict change rules",
       "status": "accepted (task 1394, Phase 1; designed in and checked after the plan critic)",
       "path": "docs/DECISIONS/ADR-009-local-core-service.md"
+    },
+    {
+      "id": "ADR-010",
+      "title": "ADR-010: Paired device reach on a second, opt-in port",
+      "status": "proposed (Slice 4A built and tested it; off by default until Emerson confirms)",
+      "path": "docs/DECISIONS/ADR-010-paired-device-reach.md"
     }
   ],
   "docs": [
@@ -305,6 +311,14 @@
     {
       "path": "docs/reviews/2026-11-25-shell-panel-round-4.md",
       "title": "Shell face: second scored design panel, round 2 (the last round allowed)"
+    },
+    {
+      "path": "docs/reviews/2026-11-25-shell-panel-round-5.md",
+      "title": "Shell face: third scored design panel, round 1 (after round 4's open items)"
+    },
+    {
+      "path": "docs/reviews/2026-11-25-shell-panel-round-6.md",
+      "title": "Shell face: third scored design panel, round 2 (passed at 8.61)"
     }
   ],
   "plans": [

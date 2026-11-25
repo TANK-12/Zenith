@@ -288,6 +288,7 @@ mod tests {
             home: root.join("home"),
             repo: root.join("repo"),
             port: 0,
+            reach_port: 0,
             user_home: root.to_path_buf(),
             forge_root: root.join("forge"),
             forge_store: root.join("store"),

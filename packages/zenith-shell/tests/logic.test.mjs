@@ -9,6 +9,7 @@ import {
   groupWeight,
   lookFrom,
   matchesFilter,
+  pageSettings,
   shellSettings,
   toHeaderResults,
   valuesToApply,
@@ -164,6 +165,90 @@ test("changes carry the token, reads do not, and errors are plain", async () => 
   await assert.rejects(down.get("/api/health"), /did not answer/);
 });
 
+test("a change refused after zenithd restarted is sent once more with the new token", async () => {
+  let tokens = ["t1", "t2"];
+  const calls = [];
+  const fake = (url, init) => {
+    calls.push([url, init.headers["X-Zenith-Token"]]);
+    const reply = (status, data) =>
+      Promise.resolve({
+        ok: status < 400,
+        status,
+        json: () => Promise.resolve(data),
+      });
+    if (url.endsWith("/api/session")) return reply(200, { token: tokens[0] });
+    const live = tokens[0];
+    if (url.endsWith("/api/settings")) {
+      return init.headers["X-Zenith-Token"] === live
+        ? reply(200, { saved: true })
+        : reply(403, { error: "This change needs Zenith's own page" });
+    }
+    return reply(200, {});
+  };
+  const core = await new Core("", fake).start();
+  tokens = ["t2"];
+  const answer = await core.post("/api/settings", { changes: {} });
+  assert.deepEqual(answer, { saved: true });
+  assert.equal(core.token, "t2");
+  assert.deepEqual(calls.map(([u, t]) => [u, t ?? null]), [
+    ["/api/session", null],
+    ["/api/settings", "t1"],
+    ["/api/session", null],
+    ["/api/settings", "t2"],
+  ]);
+  // A 403 with a token that is still current is a real refusal: no second try.
+  calls.length = 0;
+  const strict = new Core("", (url) => {
+    calls.push(url);
+    return Promise.resolve({
+      ok: !url.endsWith("/api/settings"),
+      status: url.endsWith("/api/settings") ? 403 : 200,
+      json: () =>
+        Promise.resolve(
+          url.endsWith("/api/session") ? { token: "same" } : { error: "no" },
+        ),
+    });
+  });
+  await strict.start();
+  await assert.rejects(strict.post("/api/settings", {}), /no/);
+  assert.deepEqual(calls, ["/api/session", "/api/settings", "/api/session"]);
+  // Reads are never retried.
+  await assert.rejects(strict.get("/api/settings"), /no/);
+});
+
+test("a token that changed while a change was on its way still earns the second try", async () => {
+  let live = "t1";
+  const sent = [];
+  const reply = (status, data) =>
+    Promise.resolve({
+      ok: status < 400,
+      status,
+      json: () => Promise.resolve(data),
+    });
+  const fake = async (url, init) => {
+    if (url.endsWith("/api/session")) {
+      return reply(200, { token: live, remote: true });
+    }
+    sent.push(init.headers["X-Zenith-Token"]);
+    if (sent.length === 1) {
+      // zenithd restarts while the first try is in flight, and the page hears of it
+      // (zenith:core-restarted) before the 403 comes back.
+      live = "t2";
+      await core.start();
+    }
+    return init.headers["X-Zenith-Token"] === live
+      ? reply(200, { saved: true })
+      : reply(403, { error: "This change needs Zenith's own page" });
+  };
+  const core = new Core("", fake);
+  await core.start();
+  assert.equal(core.remote, true);
+  assert.deepEqual(await core.post("/api/settings", { changes: {} }), {
+    saved: true,
+  });
+  assert.deepEqual(sent, ["t1", "t2"]);
+});
+
 test("planned settings with no value are left out", () => {
   assert.deepEqual(withValues({ "look.mode": "dark", "sound.speech": null }), {
     "look.mode": "dark",
@@ -197,8 +282,25 @@ test("Settings leaves the showcase's own settings out", () => {
   assert.deepEqual(shown.map((s) => s.id), ["look.mode", "odd"]);
 });
 
+test("a setting a dialog draws stays out of the columns, not out of search", () => {
+  const all = [
+    ...registry("../../zenith-ui/src/settings.json"),
+    ...registry("../src/settings.json"),
+  ];
+  const reach = all.find((s) => s.id === "reach.lan");
+  assert.equal(reach.type, "toggle");
+  assert.equal(reach.default, false);
+  assert.equal(reach.drawnIn, "devices");
+  assert.ok(
+    shellSettings(all).some((s) => s.id === "reach.lan"),
+    "search still finds it",
+  );
+  assert.ok(!pageSettings(all).some((s) => s.id === "reach.lan"));
+  assert.ok(!pageSettings(all).some((s) => s.module?.startsWith("showcase.")));
+});
+
 test("settings groups pack into even stacks, in registry order", () => {
-  const entries = shellSettings([
+  const entries = pageSettings([
     ...registry("../../zenith-ui/src/settings.json"),
     ...registry("../src/settings.json"),
   ]);
@@ -208,6 +310,15 @@ test("settings groups pack into even stacks, in registry order", () => {
     name,
     entries: entries.filter((s) => s.group === name),
   }));
+  assert.deepEqual(
+    groups.find((g) => g.name === "Sound").entries.map((s) => [s.id, s.module]),
+    [
+      ["sound.level", "shell"],
+      ["sound.speech", "shell"],
+      ["sound.player", "shell"],
+      ["music.folders", "shell.music"],
+    ],
+  );
   const shell = groups.find((g) => g.name === "Shell");
   assert.deepEqual(
     shell.entries.map((s) => s.id),
@@ -216,25 +327,27 @@ test("settings groups pack into even stacks, in registry order", () => {
   );
   assert.deepEqual(
     balanceGroups(groups).map((col) => col.map((g) => g.name)),
-    [["Look"], ["Shell"], ["Sound", "Music"]],
+    [["Look"], ["Shell"], ["Sound"]],
   );
   // Weighed by the rows drawn at the defaults (Look shows 4 of its 6), still one each.
+  // Music folders sits in Sound (its module stays shell.music), so the three headings
+  // share one top line.
   const values = Object.fromEntries(entries.map((s) => [s.id, s.default]));
   const visible = (e) => whenMatches(e.when, values);
   assert.deepEqual(
     groups.map((g) => groupWeight(g, visible)),
-    [8, 8, 6, 3.5],
-    "Look and Shell draw four controls each",
+    [8, 8, 8.5],
+    "each group draws four controls",
   );
   assert.deepEqual(
     balanceGroups(groups, 3, visible).map((col) => col.map((g) => g.name)),
-    [["Look"], ["Shell"], ["Sound", "Music"]],
+    [["Look"], ["Shell"], ["Sound"]],
   );
   // Two stacks (not drawn by the page, whose CSS puts stack 3 under stack 2) still pack
   // every group, lightest first.
   assert.deepEqual(
     balanceGroups(groups, 2).map((col) => col.map((g) => g.name)),
-    [["Look", "Music"], ["Shell", "Sound"]],
+    [["Look"], ["Shell", "Sound"]],
   );
   const g = (name, ...types) => ({
     name,

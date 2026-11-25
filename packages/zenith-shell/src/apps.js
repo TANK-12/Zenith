@@ -11,6 +11,8 @@ import {
   forgeTheme,
   frameMessage,
   sortApps,
+  unsavedAsk,
+  unsavedCopy,
   withTab,
 } from "./logic/frame.js";
 
@@ -71,7 +73,11 @@ function inGroup(group, app) {
 
 /** A neutral two-letter tile (Forge's emoji icons and colours stay in Forge). */
 function tile(app) {
-  const t = el("span", "zs-app-tile", appMonogram(app.label || app.name));
+  const t = el(
+    "span",
+    "zs-app-tile",
+    appMonogram(app.label || app.name, app.monogram),
+  );
   t.setAttribute("aria-hidden", "true");
   return t;
 }
@@ -103,15 +109,25 @@ function row(app, ctx, said = ["running"]) {
   );
   text.title = `${app.label}: ${app.tagline}`;
   li.append(tile(app), text);
-  if (app.state === "running" || app.state === "asleep") {
+  if (ctx.remote) {
+    // Another device: the app listens on the main machine's own 127.0.0.1, and only the
+    // main machine may start one, so the row says where it is instead of offering a
+    // button that cannot work here.
+    const up = app.state === "running" || app.state === "asleep";
+    li.append(
+      el("span", "z-meta zs-row-note", up ? "On main machine" : "Stopped"),
+    );
+  } else if (app.state === "running" || app.state === "asleep") {
     const open = el("button", "z-btn zs-row-btn", "Open");
     open.type = "button";
+    open.dataset.act = "open";
     open.setAttribute("aria-label", `Open ${app.label}`);
     open.addEventListener("click", () => ctx.openApp(app));
     li.append(open);
   } else if (app.state === "stopped" || app.state === "unknown") {
     const start = el("button", "z-btn zs-row-btn", "Start");
     start.type = "button";
+    start.dataset.act = "start";
     start.setAttribute("aria-label", `Start ${app.label} in Forge`);
     start.dataset.tip = "Start in Forge";
     start.addEventListener("click", async () => {
@@ -206,14 +222,105 @@ export async function runningOn(section, ctx) {
 
 let framed = null;
 
+// How long an app has to answer "unsaved?"; an app that does not answer by then (most
+// Forge apps hold nothing unsaved and never will) is left at once. A local frame that
+// speaks the handshake answers in a few milliseconds, so 180 ms still feels instant.
+const UNSAVED_WAIT_MS = 180;
+// The questions waiting for an answer: ask id to the function that takes it.
+const asking = new Map();
+let asks = 0;
+
+/** Ask a framed app whether it holds unsaved work: true, false, or null with no answer. */
+function askUnsaved(f) {
+  return new Promise((resolve) => {
+    const ask = `zenith-${Date.now().toString(36)}-${++asks}`;
+    const done = (on) => {
+      clearTimeout(timer);
+      asking.delete(ask);
+      resolve(on);
+    };
+    const timer = setTimeout(() => done(null), UNSAVED_WAIT_MS);
+    asking.set(ask, done);
+    try {
+      f.frame.contentWindow.postMessage(unsavedAsk(ask), f.origin);
+    } catch {
+      done(null);
+    }
+  });
+}
+
+let dialog = null;
+
+/** The one unsaved-work dialog, made on first use. */
+function unsavedDialog() {
+  if (dialog) return dialog;
+  dialog = document.createElement("dialog");
+  dialog.className = "z-dialog zs-dialog";
+  dialog.setAttribute("role", "alertdialog");
+  dialog.setAttribute("aria-labelledby", "zs-unsaved-title");
+  dialog.setAttribute("aria-describedby", "zs-unsaved-body");
+  dialog.innerHTML = `
+    <form method="dialog" class="zs-dialog-form">
+      <h2 class="zs-dialog-title" id="zs-unsaved-title"></h2>
+      <p class="zs-dialog-body" id="zs-unsaved-body"></p>
+      <div class="zs-dialog-actions">
+        <button class="z-btn zs-dialog-discard" value="discard"></button>
+        <button class="z-btn z-btn-primary zs-dialog-stay" value="stay" autofocus></button>
+      </div>
+    </form>`;
+  document.body.append(dialog);
+  return dialog;
+}
+
+/** Ask whether to discard an app's unsaved work; Stay, Esc and closing all keep it. */
+function confirmDiscard(label, verb) {
+  const d = unsavedDialog();
+  // One ask at a time: a second leave while the first is asking stays.
+  if (d.open) return Promise.resolve(false);
+  const words = unsavedCopy(label, verb);
+  d.querySelector(".zs-dialog-title").textContent = words.title;
+  d.querySelector(".zs-dialog-body").textContent = words.body;
+  d.querySelector(".zs-dialog-discard").textContent = words.discard;
+  d.querySelector(".zs-dialog-stay").textContent = words.stay;
+  d.returnValue = "";
+  return new Promise((resolve) => {
+    d.addEventListener("close", () => resolve(d.returnValue === "discard"), {
+      once: true,
+    });
+    d.showModal();
+    d.querySelector(".zs-dialog-stay").focus();
+  });
+}
+
+/**
+ * Whether the pane may leave (or with `verb`, reload or close) the framed app: it asks the
+ * app "unsaved?" and, only when the app says it holds unsaved work, asks the person. An app
+ * that does not answer within 180 ms, or says no, is left at once, so this never hangs.
+ */
+export async function mayLeaveApp(verb = "leave") {
+  const f = framed;
+  if (!f?.frame?.contentWindow) return true;
+  const on = await askUnsaved(f);
+  // The pane moved on while the app was answering: nothing of it is left to keep.
+  if (on !== true || framed !== f) return true;
+  return confirmDiscard(f.app.label, verb);
+}
+
+/** Whether a Forge app is framed in the pane now. */
+export function hasApp() {
+  return Boolean(framed);
+}
+
 /**
  * Load the framed app's start page again. The address goes without its #tab, so this is
  * always a whole new load, never a jump inside the page that fires no load event; a page
  * that still has not loaded after 4 s is shown as it is.
  */
-export function reloadApp() {
+export async function reloadApp() {
   if (!framed) return;
-  const { frame, box } = framed;
+  const f = framed;
+  if (!(await mayLeaveApp("reload")) || framed !== f) return;
+  const { frame, box } = f;
   box.dataset.frame = "loading";
   frame.setAttribute("src", String(frame.getAttribute("src")).split("#")[0]);
   setTimeout(() => {
@@ -232,7 +339,9 @@ export function listen(ctx) {
     if (!framed) return;
     const what = frameMessage(e, framed.frame.contentWindow, framed.origin);
     if (!what) return;
-    if (what === "ready") {
+    if (what.type === "unsaved") {
+      asking.get(what.ask)?.(what.on);
+    } else if (what === "ready") {
       if (framed.box.dataset.frame === "loading") {
         framed.box.dataset.frame = "ready";
       }
@@ -241,7 +350,11 @@ export function listen(ctx) {
     } else if (what === "painted") {
       framed.box.dataset.frame = "painted";
     } else if (what === "close") {
-      ctx.go("apps");
+      // The app asked to close; it is asked about unsaved work all the same.
+      const f = framed;
+      mayLeaveApp("close").then((ok) => {
+        if (ok && framed === f) ctx.go("apps", { asked: true });
+      });
     }
   });
 }

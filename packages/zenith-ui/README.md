@@ -22,9 +22,8 @@ framework, no build step for the shell. Brief: `DESIGN.md`.
   `icon`, `glyph`, `statusChip`, `openChangeThis`, `openMenu`, `roving`, `showTip`, `QuietLine`.
 - `src/tokens-core.js`: `resolveTheme` and `cssVariables` (what is tested is
   drawn); `src/wallpaper.js`: `analyseWallpaper(pixels, width, height, prev)`.
-- Shell events: `z-focuschange`, `z-drawerchange`, `z-layout`, `z-place`,
-  `z-navigate` (after a step in the focused pane's history: `{pane, direction,
-  entry}`), `z-ask`, `z-pane-action`, `z-pane-settings`, `z-change-this`.
+- Shell events: `z-focuschange`, `z-drawerchange`, `z-layout`, `z-place`, `z-navigate`,
+  `z-ask`, `z-pane-action`, `z-pane-settings`, `z-change-this`, `z-devices` (cancelable), `z-sound-toggle`.
 
 ## Key files
 
