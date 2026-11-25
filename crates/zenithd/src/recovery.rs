@@ -10,8 +10,8 @@ use crate::signin;
 use crate::util::{html, utc_minute};
 
 const STYLE: &str = "
-:root{color-scheme:light dark;--bg:#f6f7f9;--ink:#1d2330;--ink2:#4d5566;--line:#c9ced6;--card:#fff;--btn:#f1f3f6;--edge:#7d8796;--accent:#2f5fb3}
-@media (prefers-color-scheme:dark){:root{--bg:#14171d;--ink:#e6e9ef;--ink2:#a7afbd;--line:#3d4553;--card:#1b1f27;--btn:#262c36;--edge:#6b7688;--accent:#8fb0f0}}
+:root{color-scheme:light dark;--bg:#f6f7f9;--ink:#1d2330;--ink2:#4d5566;--line:#c9ced6;--card:#fff;--btn:#f1f3f6;--edge:#7d8796;--accent:#2f5fb3;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--ink:#e6e9ef;--ink2:#a7afbd;--line:#3d4553;--card:#1b1f27;--btn:#262c36;--edge:#6b7688;--accent:#8fb0f0;--warn:#e0b25c}}
 @font-face{font-family:'Adwaita Sans';src:url(/ui/zenith-ui/fonts/AdwaitaSans.ttf)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Adwaita Sans',system-ui,sans-serif}
 main{max-width:680px;margin:0 auto;padding:40px 24px 64px}
@@ -23,16 +23,21 @@ th{color:var(--ink2);font-weight:600;border-top:0}.now td{font-weight:600}.now t
 td.t{font-variant-numeric:tabular-nums;white-space:nowrap}.s{text-align:right;white-space:nowrap;color:var(--ink2)}
 form{display:inline}button{font:inherit;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--edge);background:var(--btn);color:var(--ink);cursor:pointer;margin:8px 8px 0 0}
 button:hover{border-color:var(--accent)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.msg{border-left:4px solid var(--accent)}ul{margin:0;padding-left:20px}a{color:var(--accent)}
+.msg{border-left:4px solid var(--accent)}.msg.wait{border-left-color:var(--warn)}ul{margin:0;padding-left:20px}a{color:var(--accent)}
 label{display:block;font-weight:600;margin:0 0 6px}form.unlock{display:block}
+form.unlock button{background:var(--accent);border-color:var(--accent);color:var(--bg)}.card p:last-child{margin-bottom:0}
 input[type=password]{font:inherit;box-sizing:border-box;width:100%;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--edge);background:var(--bg);color:var(--ink)}
 input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 code{font:14px ui-monospace,monospace;padding:1px 6px;border:1px solid var(--line);border-radius:5px;white-space:nowrap}
 ";
 
-/// The page's head and the start of its body, under `title`.
-fn open(b: &mut String, title: &str) {
+/// The page's head and the start of its body, under `title`; `reload`
+/// seconds later the page loads itself again (no script needed).
+fn open(b: &mut String, title: &str, reload: Option<u64>) {
     b.push_str("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\">");
+    if let Some(secs) = reload {
+        b.push_str(&format!("<meta http-equiv=\"refresh\" content=\"{secs}\">"));
+    }
     b.push_str("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
     b.push_str(&format!("<title>{}</title><style>", html(title)));
     b.push_str(STYLE);
@@ -44,29 +49,35 @@ fn open(b: &mut String, title: &str) {
 /// the lock opens even when the shell's scripts are broken. `signin` is
 /// `signin::Gate::status`.
 pub fn locked_page(token: &str, message: Option<&str>, signin: &Value) -> String {
+    let wait = signin
+        .get("waitSeconds")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0) as u64;
     let mut b = String::new();
-    open(&mut b, "Zenith is locked");
+    // While a wait runs the page comes back by itself just after it ends.
+    let damaged = signin.str_of("damaged").is_some();
+    open(
+        &mut b,
+        "Zenith is locked",
+        (wait > 0 && !damaged).then_some(wait + 1),
+    );
     b.push_str("<div class=\"top\"><h1>Zenith is locked</h1></div>");
-    if let Some(m) = message {
-        b.push_str(&format!(
-            "<div class=\"card msg\" role=\"status\"><p>{}</p></div>",
-            html(m)
-        ));
-    }
     if let Some(d) = signin.str_of("damaged") {
         b.push_str(&format!("<div class=\"card\"><p>{}</p></div>", html(d)));
+    } else if wait > 0 {
+        // While a wait runs, one line says so: a form now would only be refused.
+        b.push_str(&format!(
+            "<div class=\"card msg wait\" role=\"status\"><p>Too many wrong tries. This page reloads in {}, then you can try again.</p></div>",
+            html(&signin::how_long(wait))
+        ));
     } else {
-        b.push_str("<p>Type your passcode to unlock Zenith. This page works without scripts.</p>");
-        let wait = signin
-            .get("waitSeconds")
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0) as u64;
-        if wait > 0 {
+        if let Some(m) = message {
             b.push_str(&format!(
-                "<p>Too many wrong tries: try again in {}, then reload this page.</p>",
-                html(&signin::how_long(wait))
+                "<div class=\"card msg\" role=\"status\"><p>{}</p></div>",
+                html(m)
             ));
         }
+        b.push_str("<p>Type your passcode to unlock Zenith.</p>");
         b.push_str(&format!(
             "<div class=\"card\"><form method=\"post\" action=\"/recovery/unlock\" class=\"unlock\">\
 <input type=\"hidden\" name=\"token\" value=\"{}\">\
@@ -103,7 +114,7 @@ fn button(action: &str, token: &str, fields: &[(&str, &str)], label: &str) -> St
 /// The page, with an optional message from the last action.
 pub fn page(core: &Core, token: &str, message: Option<&str>) -> String {
     let mut b = String::new();
-    open(&mut b, "Zenith recovery");
+    open(&mut b, "Zenith recovery", None);
     b.push_str(
         "<div class=\"top\"><h1>Zenith recovery</h1><a href=\"/\">Return to Zenith</a></div>",
     );

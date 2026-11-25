@@ -121,14 +121,41 @@ fn import_dry_run(config: Config) -> ExitCode {
     }
 }
 
-/// Forgets the passcode and unlocks Zenith: through the running zenithd
-/// (it keeps the sign-in in memory), or in the file when none runs. A
-/// damaged sign-in file is set aside, never deleted.
+/// Forgets the passcode and unlocks Zenith for this home: through the
+/// zenithd running for it (it keeps the sign-in in memory, and takes the
+/// reset only with the key it wrote into this home at start), or in the
+/// file when none runs for it. A damaged sign-in file is set aside, never
+/// deleted.
 fn signin_reset(config: Config) -> ExitCode {
-    let done = if running(config.port) {
-        reset_running(config.port)
-    } else {
-        zenithd::signin::SignIn::load(&config.home).0.reset()
+    let live = zenithd::signin::read_reset_key(&config.home)
+        .filter(|k| zenithd_pid(k.port) == Some(k.pid));
+    let offline = || zenithd::signin::SignIn::load(&config.home).0.reset();
+    let done = match &live {
+        Some(key) => reset_running(key),
+        // No zenithd answers by this home's key. One may still answer on the
+        // configured port: for another home it is left alone; for this home
+        // (or one that cannot say) a reset of the file alone would be undone
+        // by its next save, so nothing is changed.
+        None => match health(config.port) {
+            None => offline(),
+            Some(h) => {
+                let mine = zenithd::signin::home_id(&config.home);
+                match h.str_of("home") {
+                    Some(theirs) if theirs != mine => {
+                        println!(
+                            "The zenithd answering on port {} runs for another home, so it was left alone.",
+                            config.port
+                        );
+                        offline()
+                    }
+                    _ => Err(format!(
+                        "the zenithd on port {} runs for {} but left no reset key that matches it; restart zenithd (that writes a new key), then run zenithd signin-reset again",
+                        config.port,
+                        config.home.display()
+                    )),
+                }
+            }
+        },
     };
     match done {
         Ok(said) => {
@@ -142,17 +169,18 @@ fn signin_reset(config: Config) -> ExitCode {
     }
 }
 
-/// One request to the zenithd on 127.0.0.1:`port` (a change when `token`
-/// is given, with no Origin: a terminal, not a page): its status and body.
-fn ask(port: u16, path: &str, token: Option<&str>) -> Result<(u16, String), String> {
+/// One request to the zenithd on 127.0.0.1:`port`: a change when `post`
+/// gives the token and the reset key, with no Origin (a terminal, not a
+/// page). Its status and body.
+fn ask(port: u16, path: &str, post: Option<(&str, &str)>) -> Result<(u16, String), String> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
         .map_err(|e| format!("zenithd did not answer ({e})"))?;
     let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
     let host = format!("Host: 127.0.0.1:{port}\r\nConnection: close\r\n");
-    let req = match token {
-        Some(t) => format!(
-            "POST {path} HTTP/1.1\r\n{host}X-Zenith-Token: {t}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}"
+    let req = match post {
+        Some((t, k)) => format!(
+            "POST {path} HTTP/1.1\r\n{host}X-Zenith-Token: {t}\r\nX-Zenith-Reset: {k}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}"
         ),
         None => format!("GET {path} HTTP/1.1\r\n{host}\r\n"),
     };
@@ -168,19 +196,32 @@ fn ask(port: u16, path: &str, token: Option<&str>) -> Result<(u16, String), Stri
     Ok((status, body.to_string()))
 }
 
-fn reset_running(port: u16) -> Result<String, String> {
-    let (_, session) = ask(port, "/api/session", None)?;
+fn reset_running(key: &zenithd::signin::ResetKey) -> Result<String, String> {
+    let (_, session) = ask(key.port, "/api/session", None)?;
     let token = zenithd::json::parse(&session)
         .ok()
         .and_then(|v| v.str_of("token").map(str::to_string))
         .ok_or("zenithd gave no token")?;
-    let (status, body) = ask(port, "/api/signin/reset", Some(&token))?;
+    let (status, body) = ask(key.port, "/api/signin/reset", Some((&token, &key.secret)))?;
     let v = zenithd::json::parse(&body).map_err(|e| e.to_string())?;
     if status == 200 {
         Ok(v.str_of("said").unwrap_or("Done.").to_string())
     } else {
         Err(v.str_of("error").unwrap_or("zenithd refused").to_string())
     }
+}
+
+/// The health of the zenithd answering on `port`, if one does.
+fn health(port: u16) -> Option<zenithd::json::Value> {
+    let (status, body) = ask(port, "/api/health", None).ok()?;
+    let v = zenithd::json::parse(&body).ok()?;
+    (status == 200 && v.str_of("name") == Some(zenithd::NAME)).then_some(v)
+}
+
+/// The process id the zenithd on `port` gives in its health, if one answers there.
+fn zenithd_pid(port: u16) -> Option<u64> {
+    let pid = health(port)?.get("pid")?.as_f64()?;
+    (pid > 0.0 && pid.fract() == 0.0).then_some(pid as u64)
 }
 
 /// Whether a zenithd answers on the configured port.

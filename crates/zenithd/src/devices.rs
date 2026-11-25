@@ -248,6 +248,43 @@ impl DeviceStore {
     /// up and the new credential (64 hex digits) is returned, once.
     pub fn pair(&mut self, code: &str, name: &str) -> Result<(String, Device), PairError> {
         let now = Instant::now();
+        let name = self.admit(code, name, now)?;
+        if self.locked.is_some() {
+            return Err(PairError::Unsaved);
+        }
+        let token = hex(&random_bytes::<32>().map_err(|_| PairError::NoRandom)?);
+        let id = hex(&random_bytes::<8>().map_err(|_| PairError::NoRandom)?);
+        let at = now_ms();
+        let device = Device {
+            id,
+            name,
+            token_sha256: sha256_hex(token.as_bytes()),
+            paired_at: at,
+            last_seen: at,
+        };
+        self.devices.push(device.clone());
+        if self.save().is_err() {
+            self.devices.pop();
+            return Err(PairError::Unsaved);
+        }
+        self.pairing = None;
+        Ok((token, device))
+    }
+
+    /// A pairing try while Zenith is locked: every check `pair` makes (a
+    /// wrong code counts toward the limit), yet nothing pairs and the code
+    /// is not used up. The right code hears `Locked`; anything else the
+    /// error it would have had.
+    pub fn try_code(&mut self, code: &str, name: &str) -> PairError {
+        match self.admit(code, name, Instant::now()) {
+            Ok(_) => PairError::Locked,
+            Err(e) => e,
+        }
+    }
+
+    /// The checks every pairing try passes first: the limit on wrong codes,
+    /// a name, the code, its five minutes. Returns the cleaned name.
+    fn admit(&mut self, code: &str, name: &str, now: Instant) -> Result<String, PairError> {
         self.fails.retain(|t| now.duration_since(*t) < FAIL_WINDOW);
         if self.fails.len() >= MAX_FAILS {
             return Err(PairError::RateLimited);
@@ -272,26 +309,7 @@ impl DeviceStore {
             self.pairing = None;
             return Err(PairError::Expired);
         }
-        if self.locked.is_some() {
-            return Err(PairError::Unsaved);
-        }
-        let token = hex(&random_bytes::<32>().map_err(|_| PairError::NoRandom)?);
-        let id = hex(&random_bytes::<8>().map_err(|_| PairError::NoRandom)?);
-        let at = now_ms();
-        let device = Device {
-            id,
-            name,
-            token_sha256: sha256_hex(token.as_bytes()),
-            paired_at: at,
-            last_seen: at,
-        };
-        self.devices.push(device.clone());
-        if self.save().is_err() {
-            self.devices.pop();
-            return Err(PairError::Unsaved);
-        }
-        self.pairing = None;
-        Ok((token, device))
+        Ok(name)
     }
 
     /// The id of the device this credential belongs to. Marks it seen; the

@@ -5,6 +5,7 @@
 // does nothing here, and a dialog the browser closes anyway opens again at once. On another
 // device (the reach port) there is no passcode field: Zenith unlocks on the main machine.
 
+import { glyph } from "../../zenith-ui/src/index.js";
 import { lockLine, secondsLeft, waitLine } from "./logic/signin.js";
 
 const LOCKED_TITLE = "Zenith is locked";
@@ -36,10 +37,11 @@ function build() {
         <button type="button" class="z-btn z-btn-secondary zs-lock-check">Check again</button>
       </div>
       <p class="zs-lock-line" role="status" aria-live="polite"></p>
+      <p class="zs-lock-damaged" hidden>To unlock, run <code>zenithd signin-reset</code> in&nbsp;a&nbsp;terminal on this machine. The old file is kept.</p>
     </div>
     <footer class="zs-lock-foot">
       <p>This locks Zenith, not the whole desktop.</p>
-      <p class="zs-lock-forgot">Forgot it? Run <code>zenithd signin-reset</code> in a terminal on this machine.</p>
+      <p class="zs-lock-forgot">Forgot the passcode? Run <code>zenithd signin-reset</code> in&nbsp;a&nbsp;terminal on this machine.</p>
     </footer>`;
   document.body.append(d);
   const q = (s) => d.querySelector(s);
@@ -55,6 +57,7 @@ function build() {
     away: q(".zs-lock-away"),
     check: q(".zs-lock-check"),
     line: q(".zs-lock-line"),
+    damaged: q(".zs-lock-damaged"),
     forgot: q(".zs-lock-forgot"),
     ctx: null,
     status: null,
@@ -67,6 +70,8 @@ function build() {
     ticker: 0,
     clock: 0,
     poll: 0,
+    // A question to zenithd is out: the polls ask one at a time.
+    asking: false,
     title0: "",
     resolve: null,
     done: null,
@@ -75,6 +80,10 @@ function build() {
 
 function tell(text, tone = "info", kind = "info") {
   view.line.textContent = text ?? "";
+  // An error is marked by a shape too, not by its colour alone.
+  if (text && tone === "error") {
+    view.line.insertAdjacentHTML("afterbegin", glyph("error"));
+  }
   view.line.dataset.tone = text ? tone : "";
   view.said = text ? kind : null;
 }
@@ -120,6 +129,7 @@ function startWait(secs, wrong) {
     clearInterval(view.ticker);
     view.ticker = 0;
     tell("");
+    view.input.removeAttribute("aria-invalid");
     controls(true);
     view.input.focus();
   };
@@ -136,7 +146,9 @@ function draw(status) {
     : LOCKED_TITLE;
   view.form.hidden = remote || damaged;
   view.away.hidden = !remote;
-  view.forgot.hidden = remote;
+  view.damaged.hidden = remote || !damaged;
+  // The damage line already names the reset, so the foot does not say it twice.
+  view.forgot.hidden = remote || damaged;
   const line = lockLine(view.status);
   if (!remote && !damaged && Number(view.status.waitSeconds) > 0) {
     startWait(Number(view.status.waitSeconds), false);
@@ -172,6 +184,7 @@ function finish() {
   view.poll = 0;
   view.input.value = "";
   view.input.type = "password";
+  view.input.removeAttribute("aria-invalid");
   view.show.textContent = "Show";
   tell("");
   view.dialog.close();
@@ -205,6 +218,8 @@ async function submit(e) {
     const wait = Number(s?.waitSeconds ?? 0);
     if (err.status === 401) {
       view.input.value = "";
+      // Marked wrong (a red edge, and said to screen readers) until something is typed.
+      view.input.setAttribute("aria-invalid", "true");
       shake();
       if (wait > 0) startWait(wait, true);
       else tell(err.message, "error", "error");
@@ -230,8 +245,10 @@ async function submit(e) {
   }
 }
 
-/** On another device: is the main machine unlocked yet? */
+/** On another device: is the main machine unlocked yet? The poll asks one question at a time. */
 async function checkAway(said) {
+  if (view.asking && !said) return;
+  view.asking = true;
   try {
     const health = await view.ctx.core.get("/api/health");
     if (health.locked === false) {
@@ -241,6 +258,8 @@ async function checkAway(said) {
     if (said) tell("Still locked on the main machine", "warn", "info");
   } catch (err) {
     if (said) tell(err.message, "error", "error");
+  } finally {
+    view.asking = false;
   }
 }
 
@@ -250,6 +269,18 @@ function wire() {
   d.addEventListener("cancel", (e) => e.preventDefault());
   d.addEventListener("close", () => {
     if (view.open && !view.leaving) d.showModal();
+  });
+  // Tab and Shift Tab go round the lock screen's own controls and never out of it.
+  d.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const list = [...d.querySelectorAll("input, button")].filter((el) =>
+      !el.disabled && el.offsetParent !== null
+    );
+    const at = list.indexOf(document.activeElement);
+    const edge = e.shiftKey ? at <= 0 : at === -1 || at === list.length - 1;
+    if (!edge) return;
+    e.preventDefault();
+    (e.shiftKey ? list.at(-1) : list[0])?.focus();
   });
   view.form.addEventListener("submit", submit);
   view.show.addEventListener("click", () => {
@@ -267,9 +298,17 @@ function wire() {
   view.input.addEventListener("keydown", caps);
   view.input.addEventListener("keyup", caps);
   view.input.addEventListener("input", () => {
+    view.input.removeAttribute("aria-invalid");
     if (view.said === "error" || view.said === "info") tell("");
   });
   view.check.addEventListener("click", () => checkAway(true));
+  // Back in view or in focus while it shows: ask at once whether it may go (a terminal
+  // reset, another window), rather than wait for the poll. The shell's own listeners
+  // start only once it is unlocked, so the lock screen keeps these itself.
+  globalThis.addEventListener("focus", () => recheckLock());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") recheckLock();
+  });
 }
 
 /**
@@ -305,12 +344,15 @@ export function showLock(ctx, status) {
   draw(status);
   view.dialog.showModal();
   focusFirst();
-  if (ctx.remote) {
-    clearInterval(view.poll);
-    view.poll = setInterval(() => {
-      if (document.visibilityState === "visible") checkAway(false);
-    }, 5000);
-  }
+  // While it shows, zenithd is asked now and then whether Zenith is still locked, so an
+  // unlock no word reached (the terminal reset, the main machine for a phone) ends it
+  // within five seconds.
+  clearInterval(view.poll);
+  view.poll = setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    if (ctx.remote) checkAway(false);
+    else recheckLock();
+  }, 5000);
   return view.done;
 }
 
@@ -319,15 +361,21 @@ export function isLocked() {
   return Boolean(view?.open);
 }
 
-/** Ask zenithd again (another window unlocked): the lock screen goes if Zenith is open. */
+/**
+ * Ask zenithd again (another window unlocked, the window came back, the poll): the lock
+ * screen goes if Zenith is open. One question at a time, never during a passcode check.
+ */
 export async function recheckLock() {
-  if (!view?.open) return;
+  if (!view?.open || view.asking || view.busy) return;
+  view.asking = true;
   try {
     const s = view.ctx.remote
       ? await view.ctx.core.get("/api/health")
       : await view.ctx.core.get("/api/signin");
-    if (s.locked === false) finish();
+    if (s.locked === false && view.open && !view.busy) finish();
   } catch {
     // zenithd did not answer: the lock screen stays.
+  } finally {
+    view.asking = false;
   }
 }

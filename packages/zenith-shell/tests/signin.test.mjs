@@ -22,9 +22,9 @@ test("a wait reads as a clock and counts whole seconds up", () => {
   assert.equal(secondsLeft(10_000, 20_000), 0);
   assert.equal(
     waitLine(15, true),
-    "That passcode is not right. Try again in 0:15",
+    "That passcode is not right. Try again in 0:15.",
   );
-  assert.equal(waitLine(120), "Too many wrong tries. Try again in 2:00");
+  assert.equal(waitLine(120), "Too many wrong tries. Try again in 2:00.");
 });
 
 test("the lock screen's line says the damage, then the wait, then Caps Lock", () => {
@@ -35,12 +35,12 @@ test("the lock screen's line says the damage, then the wait, then Caps Lock", ()
     tone: "warn",
   });
   assert.deepEqual(lockLine({ waitSeconds: 30 }, { capsLock: true }), {
-    text: "Too many wrong tries. Try again in 0:30",
+    text: "Too many wrong tries. Try again in 0:30.",
     tone: "warn",
   });
   const damaged = "Zenith's sign-in file is damaged, so Zenith stays locked.";
   assert.deepEqual(lockLine({ damaged, waitSeconds: 30 }), {
-    text: damaged,
+    text: "The sign-in file is damaged or cannot be read.",
     tone: "error",
   });
 });
@@ -48,14 +48,14 @@ test("the lock screen's line says the damage, then the wait, then Caps Lock", ()
 test("Sign-in says where things stand", () => {
   assert.equal(
     signinSummary({ passcode: false }),
-    "No passcode yet. Set one, then lock Zenith whenever you step away.",
+    "No passcode yet.",
   );
   assert.equal(signinSummary(null), signinSummary({ passcode: false }));
   assert.equal(signinSummary({ passcode: true }), "A passcode is set.");
   const at = Date.UTC(2026, 10, 25, 12);
   assert.equal(
     signinSummary({ passcode: true, since: at }),
-    "A passcode is set, since 25 November 2026.",
+    "Passcode set on 25 November 2026.",
   );
 });
 

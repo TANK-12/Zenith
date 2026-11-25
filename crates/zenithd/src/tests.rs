@@ -5,6 +5,7 @@ use crate::config::Config;
 use crate::core::Core;
 use crate::json::{self, Value};
 use crate::server::Server;
+use crate::signin;
 use crate::util::random_token;
 use std::fs;
 use std::io::{Read, Write};
@@ -126,6 +127,14 @@ impl Scratch {
         std::thread::spawn(move || server.run());
         client
     }
+}
+
+/// The reset key the zenithd started last for this scratch home wrote, as
+/// `zenithd signin-reset` reads it.
+fn reset_key(scratch: &Scratch) -> String {
+    signin::read_reset_key(&scratch.root.join("home"))
+        .expect("zenithd writes its reset key at start")
+        .secret
 }
 
 impl Drop for Scratch {
@@ -847,6 +856,15 @@ fn a_passcode_locks_zenith_and_only_the_lock_screen_is_answered() {
     );
     let long = format!(r#"{{"passcode":"{}"}}"#, "x".repeat(5000));
     assert_eq!(c.post("/api/signin/unlock", &long).status, 413);
+    // Health names its notices while unlocked, and is never cached.
+    let h = c.get("/api/health");
+    assert!(h.json().get("notices").is_some());
+    assert!(h
+        .head
+        .to_ascii_lowercase()
+        .contains("cache-control: no-store"));
+    // What the recovery page last said does not stay for whoever comes to the lock.
+    assert_eq!(c.form("/recovery/repair", "").status, 303);
     // Lock: locking again changes nothing, not even when.
     let r = c.post("/api/signin/lock", "{}");
     assert_eq!(r.status, 200, "{}", r.text());
@@ -867,9 +885,15 @@ fn a_passcode_locks_zenith_and_only_the_lock_screen_is_answered() {
         assert_eq!(c.get(p).status, 200, "{p}");
     }
     assert_eq!(c.get("/").status, 302);
+    let h = c.get("/api/health");
+    assert_eq!(h.json().get("locked"), Some(&Value::Bool(true)));
+    assert!(
+        h.json().get("notices").is_none(),
+        "notices name files and settings"
+    );
     assert_eq!(
-        c.get("/api/health").json().get("locked"),
-        Some(&Value::Bool(true))
+        h.json().str_of("home"),
+        Some(signin::home_id(&scratch.root.join("home")).as_str())
     );
     // ... with the look, and nothing else of the settings.
     let look = signin(&c).get("look").cloned().unwrap();
@@ -924,6 +948,12 @@ fn a_passcode_locks_zenith_and_only_the_lock_screen_is_answered() {
     assert!(page.contains("action=\"/recovery/unlock\""));
     assert!(page.contains(&format!("name=\"token\" value=\"{}\"", c.token)));
     assert!(!page.contains("Zenith recovery</h1>") && !page.contains("<script"));
+    assert!(
+        !page.contains("card msg"),
+        "the repair's message went with the lock: {page}"
+    );
+    let long = format!("passcode={}", "x".repeat(5000));
+    assert_eq!(c.form("/recovery/unlock", &long).status, 413);
     // A wrong passcode is told plainly; the right one opens everything again.
     let r = c.post("/api/signin/unlock", r#"{"passcode":"tulip 4"}"#);
     assert_eq!(r.status, 401);
@@ -997,6 +1027,16 @@ fn wrong_passcodes_earn_a_wait_that_a_restart_keeps_and_the_terminal_resets() {
         r.json().str_of("error"),
         Some("That passcode is not right. Try again in 15 seconds.")
     );
+    // The plain page says the wait once, with no form that would only be refused.
+    let page = c.get("/recovery").text();
+    assert!(
+        page.contains(
+            "Too many wrong tries. This page reloads in 15 seconds, then you can try again."
+        ),
+        "{page}"
+    );
+    assert!(page.contains("<meta http-equiv=\"refresh\" content=\"16\">"));
+    assert!(!page.contains("action=\"/recovery/unlock\""));
     // While the wait runs even the right passcode is refused, unchecked.
     assert_eq!(
         c.post("/api/signin/unlock", r#"{"passcode":"tulip 42"}"#)
@@ -1016,10 +1056,30 @@ fn wrong_passcodes_earn_a_wait_that_a_restart_keeps_and_the_terminal_resets() {
             .status,
         429
     );
-    // The terminal reset: refused to any page, and to anyone without the token.
+    // The terminal reset: refused to any page, to anyone without the token, and to
+    // anyone without the key this zenithd wrote into its home.
     assert_eq!(c2.post("/api/signin/reset", "{}").status, 403);
     assert_eq!(c2.post_with("/api/signin/reset", "{}", "").status, 403);
-    let terminal = format!("X-Zenith-Token: {}\r\n", c2.token);
+    let token_only = format!("X-Zenith-Token: {}\r\n", c2.token);
+    assert_eq!(
+        c2.post_with("/api/signin/reset", "{}", &token_only).status,
+        403
+    );
+    let wrong_key = format!("{token_only}X-Zenith-Reset: {}\r\n", "0".repeat(64));
+    assert_eq!(
+        c2.post_with("/api/signin/reset", "{}", &wrong_key).status,
+        403
+    );
+    let terminal = format!("{token_only}X-Zenith-Reset: {}\r\n", reset_key(&scratch));
+    let from_a_page = format!(
+        "{terminal}Origin: http://127.0.0.1:{}\r\nSec-Fetch-Site: same-origin\r\n",
+        c2.port
+    );
+    assert_eq!(
+        c2.post_with("/api/signin/reset", "{}", &from_a_page).status,
+        403
+    );
+    assert!(c2.get("/api/signin").json().get("locked") == Some(&Value::Bool(true)));
     let r = c2.post_with("/api/signin/reset", "{}", &terminal);
     assert_eq!(r.status, 200, "{}", r.text());
     assert!(r
@@ -1048,7 +1108,11 @@ fn wrong_passcodes_earn_a_wait_that_a_restart_keeps_and_the_terminal_resets() {
             .status,
         423
     );
-    let terminal = format!("X-Zenith-Token: {}\r\n", c3.token);
+    let terminal = format!(
+        "X-Zenith-Token: {}\r\nX-Zenith-Reset: {}\r\n",
+        c3.token,
+        reset_key(&scratch)
+    );
     let r = c3.post_with("/api/signin/reset", "{}", &terminal);
     assert_eq!(r.status, 200, "{}", r.text());
     assert!(r.json().str_of("said").unwrap().contains("kept as"));
@@ -1512,11 +1576,22 @@ Content-Length: 4\r\n\r\ncode",
         Some(&Value::Bool(false))
     );
     assert_eq!(get("/api/signin", &cookie).status, 403);
+    assert!(get("/api/health", &cookie)
+        .head
+        .to_ascii_lowercase()
+        .contains("cache-control: no-store"));
     assert_eq!(
         c.post("/api/signin/set", r#"{"passcode":"tulip 42"}"#)
             .status,
         200
     );
+    let waiting_code = c
+        .post("/api/devices/code", "{}")
+        .json()
+        .get("pairing")
+        .and_then(|p| p.str_of("code"))
+        .unwrap()
+        .to_string();
     assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
     assert_eq!(
         get("/api/health", &cookie).json().get("locked"),
@@ -1549,20 +1624,44 @@ Content-Length: 4\r\n\r\ncode",
     );
     assert_eq!(tries.status, 403);
     assert!(c.get("/api/signin").json().get("locked") == Some(&Value::Bool(true)));
+    // A wrong code fails as it always does, without a word of the lock ...
+    let wrong_code = if waiting_code == "123456" {
+        "654321"
+    } else {
+        "123456"
+    };
     let pair = post(
         "/pair",
-        "application/x-www-form-urlencoded",
-        "code=123456&device_name=x",
+        FORM,
+        &format!("code={wrong_code}&device_name=x"),
+        "",
+    );
+    assert_eq!(pair.status, 400);
+    assert!(!pair.text().contains("locked"), "{}", pair.text());
+    // ... and the right one hears why, pairs nothing and is not used up.
+    let pair = post(
+        "/pair",
+        FORM,
+        &format!("code={waiting_code}&device_name=x"),
         "",
     );
     assert_eq!(pair.status, 423);
     assert!(pair.text().contains("Zenith is locked on the main machine"));
+    assert!(!pair.head.contains("Set-Cookie"));
     assert_eq!(
         c.post("/api/signin/unlock", r#"{"passcode":"tulip 42"}"#)
             .status,
         200
     );
     assert_eq!(get("/api/wishes", &cookie).status, 200);
+    assert_eq!(
+        c.get("/api/devices")
+            .json()
+            .get("pairing")
+            .and_then(|p| p.str_of("code")),
+        Some(waiting_code.as_str()),
+        "the code tried while locked is still there"
+    );
     assert_eq!(
         c.post("/api/signin/clear", r#"{"current":"tulip 42"}"#)
             .status,

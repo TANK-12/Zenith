@@ -18,11 +18,14 @@
 //! Honest limits: this locks Zenith, not the whole desktop, and a program
 //! running as this account can still read Zenith's files. A forgotten
 //! passcode is reset from a terminal on this machine (`zenithd
-//! signin-reset`), which no web page can reach.
+//! signin-reset`), which no web page can reach: a running zenithd takes
+//! the reset only with the key it wrote into its own home at start, so
+//! nothing that cannot read this account's files can reset it.
 //!
-//! File: `signin/signin.json` under zenithd's home (0600, its folder 0700).
-//! One that cannot be read keeps Zenith locked until that reset, which sets
-//! it aside rather than deleting it.
+//! Files: `signin/signin.json` and `signin/reset-key.json` under zenithd's
+//! home (0600, their folder 0700, never through a symbolic link). A sign-in
+//! file that cannot be read keeps Zenith locked until that reset, which
+//! sets it aside rather than deleting it.
 
 use crate::crypto::{hex, pbkdf2_sha256, unhex};
 use crate::devices::{random_bytes, write_private};
@@ -88,6 +91,129 @@ const COMMON: [&str; 24] = [
 /// The sign-in file under zenithd's home.
 pub fn file(home: &Path) -> PathBuf {
     home.join("signin").join("signin.json")
+}
+
+/// The reset key's file under zenithd's home: which zenithd runs for this
+/// home (its port and pid) and the key `zenithd signin-reset` must show it.
+/// Made anew at each start, 0600 like the sign-in.
+pub fn reset_key_file(home: &Path) -> PathBuf {
+    home.join("signin").join("reset-key.json")
+}
+
+/// The reset key a running zenithd wrote into its home.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResetKey {
+    /// The port that zenithd listens on.
+    pub port: u16,
+    /// Its process id, as its health says it.
+    pub pid: u64,
+    /// The key, 64 hex digits.
+    pub secret: String,
+}
+
+/// Makes this start's reset key and writes it where only this account can
+/// read it; returns the key. Only a program that can read zenithd's home
+/// (so already this account's) can then reset a running zenithd.
+pub fn write_reset_key(home: &Path, port: u16) -> io::Result<String> {
+    let secret = hex(&random_bytes::<32>()?);
+    let path = reset_key_file(home);
+    if let Some(dir) = path.parent() {
+        private_dir(dir)?;
+    }
+    let doc = json::obj([
+        (
+            "about",
+            Value::from(
+                "The key zenithd signin-reset shows the zenithd running for this home. Made anew at each start; nothing else reads it.",
+            ),
+        ),
+        ("port", Value::Num(f64::from(port))),
+        ("pid", Value::Num(f64::from(std::process::id()))),
+        ("secret", Value::from(secret.as_str())),
+    ]);
+    write_private(&path, doc.to_pretty().as_bytes())?;
+    Ok(secret)
+}
+
+/// The reset key in `home`, when one was written and makes sense.
+pub fn read_reset_key(home: &Path) -> Option<ResetKey> {
+    let path = reset_key_file(home);
+    // Never through a link: it could lead to another home's key.
+    let linked = |p: &Path| {
+        fs::symlink_metadata(p)
+            .ok()
+            .is_none_or(|m| m.file_type().is_symlink())
+    };
+    if linked(path.parent()?) || linked(&path) {
+        return None;
+    }
+    let doc = json::parse(&fs::read_to_string(&path).ok()?).ok()?;
+    let secret = doc
+        .str_of("secret")
+        .filter(|k| k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit()))?
+        .to_string();
+    Some(ResetKey {
+        port: u16::try_from(whole(doc.get("port"))?)
+            .ok()
+            .filter(|p| *p > 0)?,
+        pid: whole(doc.get("pid")).filter(|p| *p > 0)?,
+        secret,
+    })
+}
+
+/// Names the home a zenithd runs for without saying where it is: 16 hex
+/// digits of the SHA-256 of its full path. The terminal reset compares it
+/// with what a running zenithd's health says.
+pub fn home_id(home: &Path) -> String {
+    let full = fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
+    let mut id = hex(&crate::crypto::sha256(full.to_string_lossy().as_bytes()));
+    id.truncate(16);
+    id
+}
+
+/// A saved count or time: a whole number, not negative. Anything else
+/// (missing, text, a fraction) is damage.
+fn whole(v: Option<&Value>) -> Option<u64> {
+    let n = v?.as_f64()?;
+    (n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n < 9.0e15).then_some(n as u64)
+}
+
+/// Makes `dir` (and any folder above it) only this account can open, or
+/// tightens it to that: refused when it is a symbolic link, which would put
+/// the sign-in somewhere else.
+pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(dir) {
+        Ok(m) if m.file_type().is_symlink() => {
+            return Err(io::Error::other(format!(
+                "{} is a symbolic link",
+                dir.display()
+            )))
+        }
+        Ok(m) if !m.is_dir() => {
+            return Err(io::Error::other(format!(
+                "{} is not a folder",
+                dir.display()
+            )))
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let mut b = fs::DirBuilder::new();
+            b.recursive(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                b.mode(0o700);
+            }
+            b.create(dir)?;
+        }
+        Err(e) => return Err(e),
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
 }
 
 /// Whether `text` may be a passcode; the message says why not.
@@ -224,8 +350,9 @@ impl Refusal {
             Refusal::Waiting(s) => {
                 format!("Too many wrong tries. Try again in {}.", how_long(*s))
             }
-            Refusal::Wrong { wait: 0, fails } => match FREE_TRIES.saturating_sub(*fails) {
-                1 => "That passcode is not right. One more wrong try starts a wait.".into(),
+            // The wait starts on the try after the free ones, so the last two say so.
+            Refusal::Wrong { wait: 0, fails } => match (FREE_TRIES + 1).saturating_sub(*fails) {
+                1 => "That passcode is not right. The next wrong try starts a wait.".into(),
                 2 => "That passcode is not right. Two more wrong tries start a wait.".into(),
                 _ => "That passcode is not right.".into(),
             },
@@ -287,29 +414,21 @@ impl Passcode {
     fn from_json(v: &Value) -> Option<Passcode> {
         let salt = unhex(v.str_of("salt")?).filter(|s| s.len() == 16)?;
         let hash: [u8; 32] = unhex(v.str_of("hash")?)?.try_into().ok()?;
-        let rounds = v.get("rounds")?.as_f64()?;
-        if rounds.fract() != 0.0 || rounds < 0.0 || rounds > f64::from(u32::MAX) {
-            return None;
-        }
-        let rounds = rounds as u32;
+        let rounds = u32::try_from(whole(v.get("rounds"))?).ok()?;
         if !ROUNDS_OK.contains(&rounds) {
             return None;
         }
-        let set = v.get("set").and_then(Value::as_f64).unwrap_or(0.0);
         Some(Passcode {
             salt,
             rounds,
             hash,
-            set: if set.is_finite() && set > 0.0 {
-                set as u64
-            } else {
-                0
-            },
+            set: whole(v.get("set"))?,
         })
     }
 }
 
 /// The sign-in as loaded or last saved.
+#[derive(Clone)]
 pub struct SignIn {
     path: PathBuf,
     passcode: Option<Passcode>,
@@ -334,17 +453,13 @@ impl SignIn {
     /// passcode; one that cannot be read or makes no sense keeps Zenith
     /// locked, and the returned notice says how to reset it.
     pub fn load(home: &Path) -> (SignIn, Option<String>) {
-        let mut s = SignIn {
-            path: file(home),
-            passcode: None,
-            locked: false,
-            locked_at: 0,
-            reason: None,
-            fails: 0,
-            wait_until: 0,
-            wait_steady: None,
-            damaged: None,
-        };
+        let mut s = SignIn::blank(file(home));
+        // A link in place of the folder or the file would read the sign-in from
+        // (and write the lock to) somewhere else: that fails closed too.
+        let linked = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+        if s.path.parent().is_some_and(linked) || linked(&s.path) {
+            return s.fail_closed("or its folder is a symbolic link");
+        }
         let text = match fs::read_to_string(&s.path) {
             Ok(t) => t,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return (s, None),
@@ -361,13 +476,31 @@ impl SignIn {
         }
     }
 
-    /// Takes in the saved state; false when it makes no sense.
+    /// No passcode, unlocked, no wait: what a missing file means, and what
+    /// the terminal reset leaves.
+    fn blank(path: PathBuf) -> SignIn {
+        SignIn {
+            path,
+            passcode: None,
+            locked: false,
+            locked_at: 0,
+            reason: None,
+            fails: 0,
+            wait_until: 0,
+            wait_steady: None,
+            damaged: None,
+        }
+    }
+
+    /// Takes in the saved state; false when it makes no sense. Zenith always
+    /// writes every field, so one missing is damage too.
     fn read(&mut self, doc: &Value, now: u64) -> bool {
         if doc.get("version").and_then(Value::as_f64) != Some(VERSION) {
             return false;
         }
         self.passcode = match doc.get("passcode") {
-            None | Some(Value::Null) => None,
+            None => return false,
+            Some(Value::Null) => None,
             Some(p) => match Passcode::from_json(p) {
                 Some(p) => Some(p),
                 None => return false,
@@ -376,11 +509,12 @@ impl SignIn {
         let Some(Value::Bool(locked)) = doc.get("locked") else {
             return false;
         };
-        let num = |k: &str| {
-            doc.get(k)
-                .and_then(Value::as_f64)
-                .filter(|n| n.is_finite() && *n >= 0.0)
-                .unwrap_or(0.0)
+        let (Some(locked_at), Some(fails), Some(wait_until)) = (
+            whole(doc.get("lockedAt")),
+            whole(doc.get("fails")),
+            whole(doc.get("waitUntil")),
+        ) else {
+            return false;
         };
         // Zenith never writes a lock with no passcode: one that could never be
         // opened is someone else's doing, and keeps Zenith locked like damage.
@@ -388,11 +522,7 @@ impl SignIn {
             return false;
         }
         self.locked = *locked;
-        self.locked_at = if self.locked {
-            num("lockedAt") as u64
-        } else {
-            0
-        };
+        self.locked_at = if self.locked { locked_at } else { 0 };
         self.reason = if self.locked {
             Some(
                 doc.str_of("lockReason")
@@ -403,10 +533,14 @@ impl SignIn {
         } else {
             None
         };
-        self.fails = num("fails").min(1e6) as u32;
+        self.fails = u32::try_from(fails.min(1_000_000)).unwrap_or(1_000_000);
         // A clock set back cannot stretch a wait past the longest one.
         let longest = WAITS[WAITS.len() - 1] * 1000;
-        self.wait_until = (num("waitUntil") as u64).min(now + longest);
+        self.wait_until = wait_until.min(now.saturating_add(longest));
+        // From here on the wait runs on the steady clock, so moving the clock
+        // ahead after a restart does not shorten it either.
+        self.wait_steady = (self.wait_until > now)
+            .then(|| Instant::now() + Duration::from_millis(self.wait_until - now));
         true
     }
 
@@ -512,23 +646,38 @@ impl SignIn {
         ]);
         let unsaved =
             |e: io::Error| Refusal::Unsaved(format!("Could not save {}: {e}", self.path.display()));
+        // Only this account reads the sign-in: the folder 0700, the file 0600.
         if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir).map_err(unsaved)?;
-            // Only this account reads the sign-in (the file itself is 0600).
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
-            }
+            private_dir(dir).map_err(unsaved)?;
         }
         write_private(&self.path, doc.to_pretty().as_bytes()).map_err(unsaved)
     }
 
     /// The terminal reset: no passcode, unlocked, no wait. A damaged file is
     /// set aside first (never deleted). Says what it did.
+    /// Nothing changes unless the fresh state is saved: a reset that fails
+    /// leaves Zenith as locked as it was.
     pub fn reset(&mut self) -> Result<String, String> {
+        // A linked folder is refused before anything is touched: setting the file
+        // aside would rename what the link leads to, outside zenithd's home.
+        if let Some(dir) = self.path.parent() {
+            if let Ok(m) = fs::symlink_metadata(dir) {
+                if m.file_type().is_symlink() || !m.is_dir() {
+                    return Err(format!(
+                        "the sign-in folder {} is a symbolic link or not a folder; put a plain folder there (or remove it), then run zenithd signin-reset again",
+                        dir.display()
+                    ));
+                }
+            }
+        }
+        // A link counts as there, even one that leads nowhere.
+        let there = fs::symlink_metadata(&self.path).is_ok();
+        let had = self.passcode.is_some() || self.damaged.is_some() || self.fails > 0;
+        if !had && !there {
+            return Ok("There was no passcode, so there was nothing to reset.".into());
+        }
         let mut said = Vec::new();
-        if self.damaged.is_some() && self.path.exists() {
+        if self.damaged.is_some() && there {
             let aside = self
                 .path
                 .with_file_name(format!("signin.json.damaged-{}", now_ms()));
@@ -539,17 +688,17 @@ impl SignIn {
                 aside.display()
             ));
         }
-        let had = self.passcode.is_some() || self.damaged.is_some() || self.fails > 0;
-        self.passcode = None;
-        self.locked = false;
-        self.locked_at = 0;
-        self.reason = None;
-        self.end_wait();
-        self.damaged = None;
-        if !had && !self.path.exists() {
-            return Ok("There was no passcode, so there was nothing to reset.".into());
+        let fresh = SignIn::blank(self.path.clone());
+        if let Err(e) = fresh.save() {
+            return Err(match said.first() {
+                Some(kept) => format!(
+                    "{kept} Yet the fresh sign-in could not be saved, so Zenith stays locked: {}",
+                    e.message()
+                ),
+                None => e.message(),
+            });
         }
-        self.save().map_err(|e| e.message())?;
+        *self = fresh;
         said.push(
             "The passcode is removed and Zenith is unlocked. Set a new one in Sign-in.".into(),
         );
@@ -603,11 +752,17 @@ impl Gate {
         hold(&self.state).status(now_ms())
     }
 
-    /// Checks `given` against the passcode: refused unchecked while a wait
-    /// runs; a wrong one counts, and from the fifth on starts a wait. Call
-    /// with the turn held.
-    fn check(&self, given: &str) -> Result<(), Refusal> {
-        let ticket = {
+    /// Counts a try before the slow hash. The count is saved at once, so
+    /// stopping zenithd in the middle of a check cannot take a try back, but
+    /// it reaches what zenithd says only once the passcode proves wrong: no
+    /// one sees a wait that a right passcode is about to end. Refused
+    /// uncounted while a wait runs; from the fifth wrong try on, a wrong try
+    /// starts the next wait. Returns the passcode to check, the count with
+    /// this try, and the wait in seconds a wrong one starts (0: none). Call
+    /// with the turn held: it keeps every other change and save out until
+    /// the try is settled.
+    fn count_try(&self) -> Result<(Passcode, u32, u64), Refusal> {
+        let (p, mut ahead) = {
             let s = hold(&self.state);
             if let Some(d) = &s.damaged {
                 return Err(Refusal::Damaged(d.clone()));
@@ -619,31 +774,50 @@ impl Gate {
             if left > 0 {
                 return Err(Refusal::Waiting(left));
             }
-            p
+            (p, s.clone())
         };
+        ahead.fails = ahead.fails.saturating_add(1);
+        let mut started = 0;
+        if ahead.fails > FREE_TRIES {
+            let i = ((ahead.fails - FREE_TRIES - 1) as usize).min(WAITS.len() - 1);
+            started = WAITS[i];
+            ahead.start_wait(started, now_ms());
+        }
+        // Written outside the state's lock, so nothing that only reads waits on the disk.
+        let _ = ahead.save();
+        Ok((p, ahead.fails, started))
+    }
+
+    /// Checks `given` against the passcode (`count_try`, then the hash). A
+    /// right one ends the count and any wait in memory only: the caller
+    /// saves once, with its own change. Call with the turn held.
+    fn check(&self, given: &str) -> Result<(), Refusal> {
+        let (ticket, fails, started) = self.count_try()?;
         // Longer than any passcode can be: wrong without the slow hash.
         let ok = given.chars().count() <= LONGEST && ticket.matches(given);
         let mut s = hold(&self.state);
-        let now = now_ms();
         if ok {
-            if s.fails > 0 || s.wait_until > 0 {
-                s.end_wait();
-                // The right passcode was typed: a count that is not saved only errs on the safe side.
-                let _ = s.save();
-            }
+            // The disk still holds the counted try: the caller's save ends it there.
+            s.end_wait();
             return Ok(());
         }
-        s.fails = s.fails.saturating_add(1);
-        if s.fails > FREE_TRIES {
-            let i = ((s.fails - FREE_TRIES - 1) as usize).min(WAITS.len() - 1);
-            s.start_wait(WAITS[i], now);
+        // The count holds in memory even when the disk refused it.
+        s.fails = fails;
+        if started > 0 {
+            // The whole wait counts from this answer, however slow the hash was
+            // (the saved end, a moment earlier, only matters after a restart).
+            s.start_wait(started, now_ms());
         }
-        // The count holds in memory even when the disk refuses it.
-        let _ = s.save();
         Err(Refusal::Wrong {
             fails: s.fails,
-            wait: s.wait_left(now),
+            wait: s.wait_left(now_ms()),
         })
+    }
+
+    /// Saves the state as it stands: a right passcode ended the count, yet
+    /// the step it was for went no further.
+    fn settle(&self) {
+        let _ = hold(&self.state).save();
     }
 
     /// Locks Zenith (a passcode must be set), saying why: "manual" or
@@ -652,6 +826,8 @@ impl Gate {
     /// stops, and the answer's `warning` says so. It waits for a check in
     /// progress rather than refusing: a lock always happens.
     pub fn lock(&self, reason: &str) -> Result<Value, Refusal> {
+        // The turn first: a lock that comes while a passcode is checked waits
+        // for that check (a moment), so an unlock in flight cannot undo it.
         let _turn = hold(&self.turn);
         let mut s = hold(&self.state);
         let now = now_ms();
@@ -680,19 +856,23 @@ impl Gate {
     /// Unlocks Zenith with the passcode. When Zenith is not locked nothing
     /// is checked, so this is never a way to test guesses.
     pub fn unlock(&self, given: &str) -> Result<Value, Refusal> {
-        {
-            let s = hold(&self.state);
-            if let Some(d) = &s.damaged {
-                return Err(Refusal::Damaged(d.clone()));
-            }
-            if !s.locked {
-                return Ok(s.status(now_ms()));
-            }
+        let open = |s: &SignIn| match &s.damaged {
+            Some(d) => Some(Err(Refusal::Damaged(d.clone()))),
+            None => (!s.locked).then(|| Ok(s.status(now_ms()))),
+        };
+        let early = open(&hold(&self.state));
+        if let Some(answer) = early {
+            return answer;
         }
         if given.is_empty() {
             return Err(Refusal::Empty);
         }
         let _turn = try_turn(&self.turn)?;
+        // Unlocked or reset while this try waited for its turn: still nothing to check.
+        let early = open(&hold(&self.state));
+        if let Some(answer) = early {
+            return answer;
+        }
         self.check(given)?;
         let mut s = hold(&self.state);
         s.locked = false;
@@ -710,18 +890,18 @@ impl Gate {
     /// Sets the passcode, or changes it: then `current` must be right, and
     /// a wrong one counts as a try. Only while unlocked.
     pub fn set(&self, new: &str, current: Option<&str>) -> Result<Value, Refusal> {
+        let unlocked = |s: &SignIn| match &s.damaged {
+            Some(d) => Err(Refusal::Damaged(d.clone())),
+            None if s.locked => Err(Refusal::Locked),
+            None => Ok(s.passcode.is_some()),
+        };
+        // Locked or damaged is said before any rule is checked.
+        let first = unlocked(&hold(&self.state));
+        first?;
         rules(new).map_err(Refusal::Rule)?;
         let _turn = try_turn(&self.turn)?;
-        let had = {
-            let s = hold(&self.state);
-            if let Some(d) = &s.damaged {
-                return Err(Refusal::Damaged(d.clone()));
-            }
-            if s.locked {
-                return Err(Refusal::Locked);
-            }
-            s.passcode.is_some()
-        };
+        let had = unlocked(&hold(&self.state));
+        let had = had?;
         if had {
             let current = current
                 .filter(|c| !c.is_empty())
@@ -729,10 +909,19 @@ impl Gate {
             self.check(current)?;
             // Only once the current one is proven, so this is never a way to test guesses.
             if new == current {
+                self.settle();
                 return Err(Refusal::Same);
             }
         }
-        let fresh = Passcode::new(new, now_ms())?;
+        let fresh = match Passcode::new(new, now_ms()) {
+            Ok(p) => p,
+            Err(e) => {
+                if had {
+                    self.settle();
+                }
+                return Err(e);
+            }
+        };
         let mut s = hold(&self.state);
         let old = s.passcode.replace(fresh);
         if let Err(e) = s.save() {
@@ -1060,6 +1249,276 @@ mod tests {
             s.status(now_ms()).get("lockReason").and_then(Value::as_str),
             Some("damaged")
         );
+    }
+
+    #[test]
+    fn the_last_free_tries_say_a_wait_is_coming() {
+        let said = |fails| Refusal::Wrong { fails, wait: 0 }.message();
+        assert_eq!(said(1), "That passcode is not right.");
+        assert_eq!(said(2), "That passcode is not right.");
+        assert_eq!(
+            said(3),
+            "That passcode is not right. Two more wrong tries start a wait."
+        );
+        assert_eq!(
+            said(4),
+            "That passcode is not right. The next wrong try starts a wait."
+        );
+        // ... and the next one does.
+        let home = Home::new();
+        let g = home.gate();
+        g.set("tulip 42", None).unwrap();
+        g.lock("manual").unwrap();
+        for _ in 0..FREE_TRIES {
+            g.unlock("wrong").unwrap_err();
+        }
+        assert_eq!(
+            g.unlock("wrong"),
+            Err(Refusal::Wrong {
+                fails: FREE_TRIES + 1,
+                wait: WAITS[0]
+            })
+        );
+    }
+
+    #[test]
+    fn a_try_is_counted_before_the_slow_hash() {
+        let home = Home::new();
+        let g = home.gate();
+        g.set("tulip 42", None).unwrap();
+        g.lock("manual").unwrap();
+        // zenithd stopped while the hash ran: the try is on disk already, yet
+        // zenithd does not say so until the passcode proves wrong.
+        g.count_try().unwrap();
+        assert_eq!(SignIn::load(&home.0).0.fails, 1);
+        assert_eq!(g.status().get("fails").and_then(Value::as_f64), Some(0.0));
+        // The right passcode as the fifth try: the wait it would have started is saved
+        // ahead of the hash, never shown, and unlocking saves the ended count once.
+        for _ in 0..FREE_TRIES {
+            g.unlock("wrong").unwrap_err();
+        }
+        g.unlock("tulip 42").unwrap();
+        let s = g.status();
+        assert_eq!(s.get("waitSeconds").and_then(Value::as_f64), Some(0.0));
+        assert_eq!(s.get("fails").and_then(Value::as_f64), Some(0.0));
+        let saved = SignIn::load(&home.0).0;
+        assert!(!saved.locked && saved.fails == 0 && saved.wait_until == 0);
+        // A right current passcode that changes nothing still saves the ended count.
+        assert_eq!(g.set("tulip 42", Some("tulip 42")), Err(Refusal::Same));
+        assert_eq!(SignIn::load(&home.0).0.fails, 0);
+    }
+
+    #[test]
+    fn a_saved_file_missing_a_field_or_holding_a_fraction_fails_closed() {
+        let home = Home::new();
+        let g = home.gate();
+        g.set("tulip 42", None).unwrap();
+        drop(g);
+        let good = json::parse(&fs::read_to_string(file(&home.0)).unwrap()).unwrap();
+        let without = |doc: &Value, key: &str| {
+            Value::Obj(
+                doc.as_object()
+                    .unwrap()
+                    .iter()
+                    .filter(|(k, _)| k != key)
+                    .cloned()
+                    .collect(),
+            )
+        };
+        for key in ["passcode", "locked", "lockedAt", "fails", "waitUntil"] {
+            home.write(&without(&good, key).to_pretty());
+            assert!(SignIn::load(&home.0).0.damaged.is_some(), "no {key}");
+        }
+        for (key, bad) in [
+            ("fails", Value::Num(1.5)),
+            ("fails", Value::Num(-1.0)),
+            ("waitUntil", Value::from("soon")),
+            ("lockedAt", Value::Null),
+        ] {
+            let mut doc = good.clone();
+            doc.set(key, bad.clone());
+            home.write(&doc.to_pretty());
+            assert!(SignIn::load(&home.0).0.damaged.is_some(), "{key} {bad:?}");
+        }
+        let pass = good.get("passcode").unwrap().clone();
+        for p in [without(&pass, "set"), {
+            let mut p = pass.clone();
+            p.set("rounds", Value::Num(600_000.5));
+            p
+        }] {
+            let mut doc = good.clone();
+            doc.set("passcode", p);
+            home.write(&doc.to_pretty());
+            assert!(SignIn::load(&home.0).0.damaged.is_some());
+        }
+        // The file as Zenith wrote it still reads.
+        home.write(&good.to_pretty());
+        assert!(SignIn::load(&home.0).1.is_none());
+    }
+
+    #[test]
+    fn a_wait_keeps_to_the_steady_clock_after_a_restart() {
+        let home = Home::new();
+        let g = home.gate();
+        g.set("tulip 42", None).unwrap();
+        g.lock("manual").unwrap();
+        for _ in 0..=FREE_TRIES {
+            let _ = g.unlock("wrong");
+        }
+        drop(g);
+        let g = home.gate();
+        // The clock jumps ahead after the restart ...
+        hold(&g.state).wait_until = 1;
+        // ... yet the wait still holds.
+        assert!(matches!(g.unlock("tulip 42"), Err(Refusal::Waiting(s)) if s > 10));
+    }
+
+    #[test]
+    fn a_link_in_place_of_the_sign_in_fails_closed() {
+        let home = Home::new();
+        home.gate().set("tulip 42", None).unwrap();
+        let elsewhere = home.0.join("elsewhere");
+        fs::create_dir_all(&elsewhere).unwrap();
+        let dir = file(&home.0).parent().unwrap().to_path_buf();
+        fs::rename(&dir, elsewhere.join("signin")).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(elsewhere.join("signin"), &dir).unwrap();
+            let (s, note) = SignIn::load(&home.0);
+            assert!(s.locked() && s.damaged.is_some() && note.is_some());
+            fs::remove_file(&dir).unwrap();
+            fs::create_dir_all(&dir).unwrap();
+            std::os::unix::fs::symlink(elsewhere.join("signin/signin.json"), file(&home.0))
+                .unwrap();
+            assert!(SignIn::load(&home.0).0.damaged.is_some());
+            // The reset sets the link aside (never what it leads to) and starts afresh.
+            let (mut s, _) = SignIn::load(&home.0);
+            assert!(s.reset().unwrap().contains("kept as"));
+            assert!(elsewhere.join("signin/signin.json").exists());
+            assert!(SignIn::load(&home.0).1.is_none());
+        }
+    }
+
+    #[test]
+    fn a_lock_waits_for_a_check_in_flight_so_an_unlock_cannot_undo_it() {
+        let home = Home::new();
+        let g = std::sync::Arc::new(home.gate());
+        g.set("tulip 42", None).unwrap();
+        g.lock("manual").unwrap();
+        // A right passcode is being checked: the turn is held, and the unlock
+        // lands before the turn is given back.
+        let turn = hold(&g.turn);
+        let locker = {
+            let g = std::sync::Arc::clone(&g);
+            std::thread::spawn(move || g.lock("manual"))
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!locker.is_finished(), "the lock waits for the check");
+        {
+            let mut s = hold(&g.state);
+            s.locked = false;
+            s.locked_at = 0;
+            s.reason = None;
+        }
+        drop(turn);
+        locker.join().unwrap().unwrap();
+        assert!(g.locked(), "the lock that came during the check holds");
+    }
+
+    #[test]
+    fn a_reset_never_touches_what_a_linked_folder_leads_to() {
+        let home = Home::new();
+        home.gate().set("tulip 42", None).unwrap();
+        let dir = file(&home.0).parent().unwrap().to_path_buf();
+        let elsewhere = home.0.join("elsewhere");
+        fs::rename(&dir, &elsewhere).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&elsewhere, &dir).unwrap();
+            let (mut s, _) = SignIn::load(&home.0);
+            assert!(s.damaged.is_some());
+            let said = s.reset().unwrap_err();
+            assert!(said.contains("symbolic link"), "{said}");
+            assert!(
+                elsewhere.join("signin.json").exists(),
+                "what it leads to is left alone"
+            );
+            assert!(s.locked());
+            // Nor is a key read through such a folder.
+            let other = home.0.join("other");
+            write_reset_key(&other, 47650).unwrap();
+            fs::copy(reset_key_file(&other), elsewhere.join("reset-key.json")).unwrap();
+            assert!(read_reset_key(&other).is_some());
+            assert_eq!(read_reset_key(&home.0), None);
+        }
+    }
+
+    #[test]
+    fn a_reset_that_cannot_be_saved_changes_nothing() {
+        let home = Home::new();
+        let g = home.gate();
+        g.set("tulip 42", None).unwrap();
+        g.lock("manual").unwrap();
+        // The folder turns into a link: the fresh state cannot be saved there.
+        let dir = file(&home.0).parent().unwrap().to_path_buf();
+        let moved = home.0.join("moved");
+        fs::rename(&dir, &moved).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&moved, &dir).unwrap();
+            assert!(g.reset().is_err());
+            assert!(g.locked() && g.has_passcode());
+            fs::remove_file(&dir).unwrap();
+            fs::rename(&moved, &dir).unwrap();
+        }
+        // A damaged file in a folder that refuses changes: not even set aside.
+        home.write("{damaged");
+        let (s, _) = SignIn::load(&home.0);
+        let g = Gate::new(s);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o500)).unwrap();
+            // Root ignores the mode; then there is nothing to show here.
+            let root = fs::write(dir.join("probe"), "").is_ok();
+            if !root {
+                let said = g.reset().unwrap_err();
+                assert!(said.contains("could not set the damaged"), "{said}");
+                assert!(g.locked() && g.status().get("damaged") != Some(&Value::Null));
+                assert_eq!(fs::read_to_string(file(&home.0)).unwrap(), "{damaged");
+            }
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        assert!(g.reset().unwrap().contains("kept as"));
+        assert!(!g.locked());
+    }
+
+    #[test]
+    fn the_reset_key_is_read_back_only_when_it_makes_sense() {
+        let home = Home::new();
+        let secret = write_reset_key(&home.0, 47650).unwrap();
+        let key = read_reset_key(&home.0).unwrap();
+        assert_eq!(key.port, 47650);
+        assert_eq!(key.pid, u64::from(std::process::id()));
+        assert_eq!(key.secret, secret);
+        assert_eq!(secret.len(), 64);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&reset_key_file(&home.0)), 0o600);
+            assert_eq!(mode(reset_key_file(&home.0).parent().unwrap()), 0o700);
+        }
+        // A new start makes a new key.
+        assert_ne!(write_reset_key(&home.0, 47650).unwrap(), secret);
+        for bad in [
+            r#"{"port":0,"pid":1,"secret":"00"}"#,
+            "{not json",
+            r#"{"port":47650,"pid":1.5,"secret":"0000000000000000000000000000000000000000000000000000000000000000"}"#,
+        ] {
+            fs::write(reset_key_file(&home.0), bad).unwrap();
+            assert_eq!(read_reset_key(&home.0), None, "{bad}");
+        }
     }
 
     #[test]

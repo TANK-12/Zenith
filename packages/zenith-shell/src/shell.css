@@ -1224,6 +1224,17 @@ html[data-z-mode="light"] .z-dialog.zs-dialog::backdrop {
   }
 }
 
+/* While locked the shell is not drawn at all, so neither printing nor find in page can
+   reach text the lock screen covers. */
+html[data-locked] z-shell {
+  visibility: hidden;
+}
+
+/* ... and nor is anything else on the page, such as a dialog or a note left behind it. */
+html[data-locked] body > :not(.zs-lock) {
+  visibility: hidden;
+}
+
 /* The lock screen (lock.js): opaque over everything, never a blur over private content, its
    backdrop opaque from the first frame. A centred column (clock, date, the passcode), the
    honest lines at the foot; with the wallpaper look on, the blurred wallpaper under a heavy
@@ -1241,20 +1252,22 @@ html[data-z-mode="light"] .z-dialog.zs-dialog::backdrop {
   overflow-y: auto;
   background:
     radial-gradient(
-      60% 45% at 50% 0%,
-      color-mix(in oklab, var(--z-accent) 9%, var(--z-bg)) 0%,
-      var(--z-bg) 70%
-    ),
+    60% 45% at 50% 0%,
+    color-mix(in oklab, var(--z-accent) 9%, var(--z-bg)) 0%,
+    var(--z-bg) 70%
+  ),
     var(--z-bg);
   color: var(--z-ink);
   font-family: var(--z-font);
 }
 
+/* The column starts at a fixed height, so the clock stays put whatever the state shows
+   under it (a wrong try, a wait, the damage, a phone). */
 .zs-lock[open] {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   animation: zs-lock-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -1262,12 +1275,19 @@ html[data-z-mode="light"] .z-dialog.zs-dialog::backdrop {
   background: var(--z-bg);
 }
 
-html[data-z-wall] .zs-lock {
+/* In the light look the accent glow reads as a smudge: a lift of the surface instead. */
+html[data-z-mode="light"] .zs-lock {
+  background:
+    radial-gradient(60% 45% at 50% 0%, var(--z-surface) 0%, var(--z-bg) 70%),
+    var(--z-bg);
+}
+
+html[data-z-wall][data-z-mode] .zs-lock {
   background:
     linear-gradient(
-      color-mix(in oklab, var(--z-bg) 74%, transparent),
-      color-mix(in oklab, var(--z-bg) 74%, transparent)
-    ),
+    color-mix(in oklab, var(--z-bg) 74%, transparent),
+    color-mix(in oklab, var(--z-bg) 74%, transparent)
+  ),
     var(--z-wall-blurred) center / cover no-repeat,
     var(--z-bg);
 }
@@ -1293,6 +1313,7 @@ html[data-z-wall] .zs-lock {
   flex-direction: column;
   align-items: center;
   width: min(360px, calc(100% - 48px));
+  margin-top: 22vh;
   padding-bottom: 6vh;
   text-align: center;
 }
@@ -1316,8 +1337,8 @@ html[data-z-wall] .zs-lock {
 .zs-lock-title {
   margin: 28px 0 0;
   color: var(--z-ink);
-  font-size: 17px;
-  font-weight: 500;
+  font-size: 18px;
+  font-weight: 600;
   line-height: 1.3;
 }
 
@@ -1346,7 +1367,26 @@ html[data-z-wall] .zs-lock {
 
 .z-input.zs-lock-input:focus-visible {
   outline: 3px solid var(--z-focus);
-  outline-offset: 1px;
+  outline-offset: 0;
+}
+
+/* A wrong try marks the field until something new is typed (lock.js); the error colour
+   wins over the focus ring too. */
+.zs-lock .z-input[aria-invalid="true"] {
+  border-color: var(--z-danger);
+}
+
+.zs-lock .z-input[aria-invalid="true"]:focus-visible {
+  outline-color: var(--z-danger);
+}
+
+/* Off while a wait runs: plainly off, not a faded copy of the field. */
+.zs-lock .z-input:disabled,
+.zs-signin-dialog .z-input:disabled {
+  border-color: var(--z-border);
+  background: transparent;
+  color: var(--z-ink-3);
+  cursor: not-allowed;
 }
 
 .zs-lock-show {
@@ -1359,7 +1399,7 @@ html[data-z-wall] .zs-lock {
   border-radius: 7px;
   background: transparent;
   color: var(--z-ink-2);
-  font: 500 13px / 1 var(--z-font);
+  font: 500 14px / 1 var(--z-font);
   cursor: pointer;
   transform: translateY(-50%);
 }
@@ -1367,6 +1407,11 @@ html[data-z-wall] .zs-lock {
 .zs-lock-show:hover {
   background: var(--z-surface-2);
   color: var(--z-ink);
+}
+
+.zs-lock-show:disabled {
+  background: transparent;
+  color: var(--z-ink-3);
 }
 
 .zs-lock-show:focus-visible {
@@ -1377,7 +1422,7 @@ html[data-z-wall] .zs-lock {
 .z-btn.zs-lock-unlock {
   justify-content: center;
   width: 100%;
-  height: 42px;
+  height: 44px;
   border-radius: 10px;
   font-size: 15px;
   font-weight: 500;
@@ -1391,12 +1436,26 @@ html[data-z-wall] .zs-lock {
   min-height: 22px;
   margin: 12px 0 0;
   color: var(--z-ink-2);
-  font-size: 13.5px;
+  font-size: 15px;
   line-height: 1.4;
 }
 
 .zs-lock-line[data-tone="error"] {
   color: var(--z-danger);
+}
+
+.zs-lock-line .z-glyph {
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+
+/* What a damaged sign-in file means, under the red line that names it. */
+.zs-lock-damaged {
+  margin: 6px 0 0;
+  color: var(--z-ink-2);
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: balance;
 }
 
 .zs-lock-line[data-tone="warn"] {
@@ -1421,9 +1480,9 @@ html[data-z-wall] .zs-lock {
   position: fixed;
   bottom: 24px;
   left: 50%;
-  width: min(440px, calc(100% - 32px));
+  width: min(600px, calc(100% - 32px));
   color: var(--z-ink-2);
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.5;
   text-align: center;
   transform: translateX(-50%);
@@ -1431,9 +1490,11 @@ html[data-z-wall] .zs-lock {
 
 .zs-lock-foot p {
   margin: 0;
+  text-wrap: balance;
 }
 
 .zs-lock-foot code,
+.zs-lock-damaged code,
 .zs-signin-help code {
   white-space: nowrap;
   padding: 1px 6px;
@@ -1498,15 +1559,37 @@ html[data-z-motion="off"] :is(.zs-lock[open], .zs-lock-shake) {
     font-size: 48px;
   }
 
+  .zs-lock-body {
+    margin-block: 10vh auto;
+  }
+
   .zs-lock-foot {
     position: static;
     margin-top: 24px;
     transform: none;
   }
+
+  .zs-lock-foot p {
+    text-wrap: balance;
+  }
 }
 
 /* Sign-in (signin.js), in the Devices dialog's frame: the passcode card, then one form
-   (set) or two sections that open one at a time (change, remove). */
+   (set) or two sections that open one at a time (change, remove). It sits higher than a
+   centred dialog, so opening a section grows it downwards instead of both ways. */
+.z-dialog.zs-signin-dialog {
+  max-height: calc(100dvh - 6vh - 16px);
+  margin-block: 6vh auto;
+}
+
+.zs-signin-status {
+  text-wrap: pretty;
+}
+
+.zs-signin-help {
+  text-wrap: balance;
+}
+
 .zs-signin-first {
   margin: 0 0 var(--z-space-3);
   padding: var(--z-space-2) var(--z-space-3);
@@ -1552,6 +1635,7 @@ html[data-z-motion="off"] :is(.zs-lock[open], .zs-lock-shake) {
 
 .zs-signin-form .z-btn {
   align-self: start;
+  height: 40px;
 }
 
 .zs-signin-more {
@@ -1565,10 +1649,38 @@ html[data-z-motion="off"] :is(.zs-lock[open], .zs-lock-shake) {
 }
 
 .zs-signin-more summary {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
   color: var(--z-ink);
   font-size: var(--z-text-help);
-  font-weight: 600;
+  font-weight: 500;
+  list-style: none;
   cursor: pointer;
+}
+
+.zs-signin-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.zs-signin-chevron {
+  flex: none;
+  color: var(--z-ink-2);
+  transition: transform 120ms ease-out;
+}
+
+.zs-signin-more[open] .zs-signin-chevron {
+  transform: rotate(90deg);
+}
+
+html[data-z-motion="off"] .zs-signin-chevron {
+  transition: none;
+}
+
+.zs-signin-hint {
+  color: var(--z-ink-2);
+  font-size: var(--z-text-help);
+  text-wrap: pretty;
 }
 
 .zs-signin-more summary:focus-visible {
@@ -1583,6 +1695,17 @@ html[data-z-motion="off"] :is(.zs-lock[open], .zs-lock-shake) {
 
 .zs-signin-help {
   margin-top: var(--z-space-5);
+}
+
+/* Under the card: what just happened, at the help size, with its glyph. */
+.zs-signin-dialog .zs-devices-note {
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+}
+
+.zs-signin-dialog .zs-devices-note .z-glyph {
+  margin-right: 6px;
+  vertical-align: -3px;
 }
 
 .zs-signin-dialog .zs-devices-note[data-tone="error"] {

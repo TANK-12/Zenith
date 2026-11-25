@@ -410,10 +410,22 @@ impl Core {
     }
 
     /// The look the lock screen draws in, and nothing else of the settings:
-    /// the `look.*` values that are switches, numbers or short plain words,
-    /// never a path or free text. Kept in code, like the local-only
-    /// settings, so no registry change can widen what shows while locked.
+    /// the nine values the shell's `lookFrom` reads, each a switch, a number
+    /// or a short plain word, never a path or free text. Named here in code,
+    /// like the local-only settings, so no registry change can widen what
+    /// shows while locked.
     pub fn lock_look(&self) -> Value {
+        const LOOK: [&str; 9] = [
+            "look.mode",
+            "look.tint",
+            "look.hueSource",
+            "look.hue",
+            "look.glass",
+            "look.text",
+            "look.motion",
+            "look.style",
+            "look.arrangement",
+        ];
         let Some(s) = self.settings.as_ref() else {
             return Value::Obj(Vec::new());
         };
@@ -428,7 +440,7 @@ impl Core {
             values
                 .into_iter()
                 .filter(|(k, v)| {
-                    k.starts_with("look.")
+                    LOOK.contains(&k.as_str())
                         && match v {
                             Value::Bool(_) => true,
                             Value::Num(n) => n.is_finite(),

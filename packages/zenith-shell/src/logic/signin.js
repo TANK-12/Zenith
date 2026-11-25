@@ -16,7 +16,7 @@ export function secondsLeft(until, now = Date.now()) {
 /** A line that counts down: "That passcode is not right. Try again in 0:14". */
 export function waitLine(left, wrong = false) {
   const head = wrong ? "That passcode is not right." : "Too many wrong tries.";
-  return `${head} Try again in ${clockFor(left)}`;
+  return `${head} Try again in ${clockFor(left)}.`;
 }
 
 /**
@@ -24,7 +24,13 @@ export function waitLine(left, wrong = false) {
  * or nothing. Returns { text, tone } (tone "warn" or "error"), or null.
  */
 export function lockLine(status, { capsLock = false } = {}) {
-  if (status?.damaged) return { text: String(status.damaged), tone: "error" };
+  // zenithd's own words say which file and why; the lock screen says what it means.
+  if (status?.damaged) {
+    return {
+      text: "The sign-in file is damaged or cannot be read.",
+      tone: "error",
+    };
+  }
   const wait = Number(status?.waitSeconds ?? 0);
   if (wait > 0) return { text: waitLine(wait), tone: "warn" };
   if (capsLock) return { text: "Caps Lock is on", tone: "warn" };
@@ -34,7 +40,7 @@ export function lockLine(status, { capsLock = false } = {}) {
 /** The Sign-in dialog's line on where things stand. */
 export function signinSummary(status, locale = "en-GB") {
   if (!status?.passcode) {
-    return "No passcode yet. Set one, then lock Zenith whenever you step away.";
+    return "No passcode yet.";
   }
   const at = Number(status.since);
   if (!at) return "A passcode is set.";
@@ -43,7 +49,7 @@ export function signinSummary(status, locale = "en-GB") {
     month: "long",
     year: "numeric",
   });
-  return `A passcode is set, since ${day}.`;
+  return `Passcode set on ${day}.`;
 }
 
 /**

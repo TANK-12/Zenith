@@ -387,15 +387,78 @@ Item 1 of the ranked list in `~/Forge/docs/library/zenith/2026-11-25-best-deskto
   `~/Forge/outputs/1462/shots/` (the before and after sheet there: before, drak, calnder and 18% of
   240 found only the Ask row).
 
+## Behaviour sign-in, slice A: the passcode lock (task 1462, 2026-11-25)
+Item 2 of the ranked list, first slice: a passcode and a lock that zenithd holds. The
+behaviour model (slice B) is not built yet. What there is:
+- **zenithd holds the lock** (`crates/zenithd/src/signin.rs`). The passcode is kept only as a
+  PBKDF2-HMAC-SHA256 hash (600,000 rounds, a 16-byte salt, compared in constant time) in
+  signin/signin.json under zenithd's home (0600 in a 0700 folder, never through a symbolic
+  link). Four free wrong tries, then waits of 15 s, 30 s, 2, 5, 15 and 30 minutes, saved (a
+  restart keeps them) and timed on the steady clock (changing the clock does not shorten
+  them). A try is saved as counted before the slow hash (killing zenithd mid-check cannot
+  take it back) but shows only once it proves wrong. One check at a time: a second try
+  meanwhile is told to wait a moment (429, not counted); a lock that comes during a check
+  waits for it, so an unlock in flight cannot undo it. A sign-in file that cannot be read,
+  lacks a field or holds a strange value keeps Zenith locked, with no passcode field, until
+  the terminal reset, which sets the file aside (never deletes it).
+- **While locked** (`locked_gate` in `crates/zenithd/src/server.rs`) everything private
+  answers 423: settings, search, wishes, asks, music, devices, notices, units. Only the
+  shell's own files, health (without notices), the session token, `GET /api/signin` (with
+  just the nine look values the lock screen draws in), the plain recovery page with its
+  no-script unlock form, and the sign-in steps stay open. Other devices (the reach port) never
+  see the sign-in (403) and learn of the lock only when paired; a pairing try while locked
+  fails as usual for a wrong code and gets 423 only for the right one, which is not used up.
+- **A forgotten passcode**: `zenithd signin-reset` in a terminal on this machine. A running
+  zenithd writes signin/reset-key.json in its home at each start (its port, pid and a 64-hex
+  key, 0600).
+  The command resets that zenithd live with the key; with no zenithd running for the home it
+  resets the file; when this home's zenithd runs without a usable key it refuses and changes
+  nothing (health carries a home id, 16 hex digits of a SHA-256 of the home path, so another
+  home's zenithd on the same port is left alone). Web pages can never reset (any Origin or
+  Sec-Fetch header is refused), nor can anything without the key.
+- **Shell**: `packages/zenith-shell/src/lock.js` is an opaque modal over everything: the shell
+  behind it is inert and not drawn (find in page and print reach nothing), the window title
+  says only that Zenith is locked, Esc does nothing, Tab stays inside; Caps Lock line, Show, a
+  wrong try shakes and marks the field (red edge and an error glyph), a countdown while a wait
+  runs, the clock at one height in every state; it asks zenithd every 5 s and on focus
+  whether it may go (so a terminal reset ends it by itself). A phone shows "Zenith is locked
+  on the main machine" with Check again and never a field.
+  `packages/zenith-shell/src/signin.js` is the Sign-in dialog (set, change, remove, Lock now;
+  `/?open=signin`); `packages/zenith-shell/src/app.js` asks nothing private before the
+  lock check, and a 423 anywhere, another window, the window's focus or a 5 s poll shows a lock
+  made elsewhere. Ctrl+Alt+L and Ask's Lock Zenith lock. The recovery page reloads itself
+  when a wait ends.
+- Honest limits: this locks Zenith, not the desktop; a program running as this account can
+  still read Zenith's files; behaviour may lock but will never unlock, pair or delete.
+- Reviews: Gemini 4 Neon designed with Opus (turn 4) and reviewed twice (turns 5 and 6; turn 6
+  found that a fast path in lock() let an unlock in flight undo a lock, that the reset could
+  rename a file through a linked folder, and that the early count showed a wait a right
+  passcode was about to end, all fixed with tests). Two fresh Opus code critics on a real
+  zenithd and Chrome: the first found 7 issues, none past the gate (696 locked requests); the
+  second could not break the lock and found 2 reset-command issues, fixed. Visual critic
+  (Opus, DESIGN.md section 6), three rounds on the real shots: average 8.15, then 8.59, then
+  all 11 screens at 8.5 or more (about 8.62).
+- Verified: `bin/zenith-dev check --tests`: check: 0 problems (24 fine), zenithd 107 tests
+  (21 sign-in unit tests, end-to-end tests for the lock, the reset key, pairing and health
+  while locked), zenith-shell 48. `/tmp/z1462/check_lock.py` (a real zenithd in headless
+  Chrome, re-runnable: `python3 check_lock.py PORT`): 69 of 69 checks, among them nothing
+  private fetched while locked, opacity read through a canvas, Tab, a lock by plain HTTP
+  shown in about 4 s, a phone paired over the reach port, and a damaged file reset from the
+  terminal. Release build: set 0.32 s, a wrong try 0.27 s, lock 1 ms, health 0.4 ms; a lock
+  sent 50 ms into a right unlock waited 0.25 s and Zenith stayed locked. Shots in
+  `~/Forge/outputs/1462/shots/` (after-lock-*, after-signin-*, after-recovery-*). Reasoned,
+  not run: a real phone over Wi-Fi.
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
 (ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and
 aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
-0. Task 1462 carries on with items 2 to 4 of the ranked list: behaviour sign-in (passcode lock
-   first, then the behaviour model and its see-and-delete page), wishes that come true (first
-   rung) and history you can restore. The design is in section 5 of the ranked list.
+0. Task 1462 carries on with the ranked list: behaviour sign-in slice B (the behaviour model,
+   opt-in and local, with its see-and-delete page; the passcode lock of slice A is built),
+   then wishes that come true (first rung) and history you can restore. The design is in
+   section 5 of the ranked list.
 1. Native window-close (`CloseRequested`) unsaved-work prompt in `crates/zenith-host` and
    network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
 2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked

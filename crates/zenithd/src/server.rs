@@ -75,6 +75,11 @@ struct Shared {
     devices: Mutex<DeviceStore>,
     /// The passcode and the lock (signin.rs).
     signin: Gate,
+    /// The key `zenithd signin-reset` must show (written to this home's
+    /// signin/reset-key.json at start); none when it could not be written.
+    reset_secret: Option<String>,
+    /// Which home this zenithd runs for, as `signin::home_id` names it.
+    home_id: String,
     /// The reach port asked for (0: any free port).
     reach_cfg: u16,
     reach: Mutex<Option<ReachHandle>>,
@@ -112,10 +117,20 @@ impl Server {
         if let Some(note) = note {
             core.notice(note);
         }
+        let home = core.config.home.clone();
         let (signin, note) = SignIn::load(&core.config.home);
         if let Some(note) = note {
             core.notice(note);
         }
+        let reset_secret = match signin::write_reset_key(&core.config.home, port) {
+            Ok(k) => Some(k),
+            Err(e) => {
+                core.notice(format!(
+                    "Could not write the sign-in reset key ({e}), so zenithd signin-reset works only while zenithd is stopped."
+                ));
+                None
+            }
+        };
         let shared = Arc::new_cyclic(|me| Shared {
             me: me.clone(),
             core: Mutex::new(core),
@@ -128,6 +143,8 @@ impl Server {
             remote_active: AtomicUsize::new(0),
             devices: Mutex::new(devices),
             signin: Gate::new(signin),
+            reset_secret,
+            home_id: signin::home_id(&home),
             reach_cfg,
             reach: Mutex::new(None),
             reach_ips: Mutex::new(Vec::new()),
@@ -503,20 +520,20 @@ fn locked_gate(shared: &Shared, m: &str, p: &str) -> Option<Response> {
                     "/api/health" | "/api/session" | "/api/signin" | "/recovery" | "/pair"
                 )
         }
+        // A pairing try is answered as if unlocked, unless its code is right
+        // (pair_post): only who holds the code learns that Zenith is locked.
         "POST" => matches!(
             p,
-            "/api/signin/unlock" | "/api/signin/lock" | "/api/signin/reset" | "/recovery/unlock"
+            "/api/signin/unlock"
+                | "/api/signin/lock"
+                | "/api/signin/reset"
+                | "/recovery/unlock"
+                | "/pair"
         ),
         _ => false,
     };
     if open {
         return None;
-    }
-    if m == "POST" && p == "/pair" {
-        return Some(html_page(
-            423,
-            devices::pair_page("", Some(devices::PairError::Locked)),
-        ));
     }
     Some(
         Response::json(
@@ -626,38 +643,42 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             if paired {
                 v.set("locked", Value::Bool(shared.signin.locked()));
             }
-            Response::json(200, &v)
+            Response::json(200, &v).with("Cache-Control", "no-store")
         }
         ("GET", "/api/health") => {
             let core = lock(&shared.core);
-            Response::json(
-                200,
-                &json::obj([
-                    ("name", Value::from(crate::NAME)),
-                    ("version", Value::from(env!("CARGO_PKG_VERSION"))),
-                    // The window asks so it can tell the zenithd it started from another.
-                    ("pid", Value::from(u64::from(std::process::id()))),
-                    (
-                        "store",
-                        Value::from(if core.store_error.is_none() {
-                            "open"
-                        } else {
-                            "not open"
-                        }),
-                    ),
-                    (
-                        "settings",
-                        Value::from(if core.settings.is_some() {
-                            "available"
-                        } else {
-                            "not available"
-                        }),
-                    ),
-                    ("notices", core.notices_json()),
-                    ("locked", Value::Bool(shared.signin.locked())),
-                    ("passcode", Value::Bool(shared.signin.has_passcode())),
-                ]),
-            )
+            let locked = shared.signin.locked();
+            let mut v = json::obj([
+                ("name", Value::from(crate::NAME)),
+                ("version", Value::from(env!("CARGO_PKG_VERSION"))),
+                // The window asks so it can tell the zenithd it started from another.
+                ("pid", Value::from(u64::from(std::process::id()))),
+                // The terminal reset asks which home this is (a hash, not the path).
+                ("home", Value::from(shared.home_id.as_str())),
+                (
+                    "store",
+                    Value::from(if core.store_error.is_none() {
+                        "open"
+                    } else {
+                        "not open"
+                    }),
+                ),
+                (
+                    "settings",
+                    Value::from(if core.settings.is_some() {
+                        "available"
+                    } else {
+                        "not available"
+                    }),
+                ),
+                ("locked", Value::Bool(locked)),
+                ("passcode", Value::Bool(shared.signin.has_passcode())),
+            ]);
+            // Notices name files and settings: none while Zenith is locked.
+            if !locked {
+                v.set("notices", core.notices_json());
+            }
+            Response::json(200, &v).with("Cache-Control", "no-store")
         }
         ("GET", "/api/session") => Response::json(
             200,
@@ -805,6 +826,17 @@ fn pair_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) -
             .map_or("", |(_, v)| v.as_str())
     };
     let code = field("code");
+    if shared.signin.locked() {
+        // Nothing pairs while locked. A wrong code fails as it always does; only
+        // the right one hears why, and it is not used up.
+        let e = lock(&shared.devices).try_code(code, field("device_name"));
+        let keep = if matches!(e, devices::PairError::NoName | devices::PairError::Locked) {
+            code
+        } else {
+            ""
+        };
+        return html_page(e.status(), devices::pair_page(keep, Some(e)));
+    }
     match lock(&shared.devices).pair(code, field("device_name")) {
         Ok((token, _)) => Response::see_other("/")
             .with(
@@ -1072,7 +1104,13 @@ fn signin_post(shared: &Shared, req: &Request, step: &str, body: &Value) -> Resp
             let from_a_page = ["origin", "sec-fetch-site", "sec-fetch-mode"]
                 .iter()
                 .any(|h| req.header(h).is_some());
-            if from_a_page {
+            // ... and only with the key this zenithd wrote into its own home,
+            // which nothing that cannot read this account's files can show.
+            let key_ok = match (&shared.reset_secret, req.header("x-zenith-reset")) {
+                (Some(k), Some(given)) => same_secret(given, k),
+                _ => false,
+            };
+            if from_a_page || !key_ok {
                 return Response::error(
                     403,
                     "A forgotten passcode is reset in a terminal on this machine: zenithd signin-reset",
@@ -1088,6 +1126,11 @@ fn signin_post(shared: &Shared, req: &Request, step: &str, body: &Value) -> Resp
         }
         _ => return Response::text(404, "not found"),
     };
+    // What the recovery page last said is not for whoever comes next: a lock,
+    // an unlock or a reset that went through clears it.
+    if done.is_ok() && matches!(step, "lock" | "unlock" | "reset") {
+        *lock(&shared.flash) = None;
+    }
     let resp = match done {
         Ok(v) => Response::json(200, &v),
         Err(r) => {
@@ -1108,6 +1151,9 @@ fn signin_post(shared: &Shared, req: &Request, step: &str, body: &Value) -> Resp
 }
 
 fn recovery_action(shared: &Shared, req: &Request, origins: &[String]) -> Response {
+    if req.path == "/recovery/unlock" && req.body.len() > SIGNIN_BODY {
+        return Response::text(413, "That is far longer than any passcode");
+    }
     let ct = req.header("content-type").unwrap_or("");
     if !ct.starts_with("application/x-www-form-urlencoded") {
         return Response::text(415, "send a form");

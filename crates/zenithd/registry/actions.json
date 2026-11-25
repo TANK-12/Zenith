@@ -75,7 +75,7 @@
     {
       "id": "lock",
       "title": "Lock Zenith",
-      "detail": "Hide everything until your passcode is typed",
+      "detail": "Hide Zenith behind your passcode",
       "words": [],
       "names": [
         "lock"
@@ -88,7 +88,7 @@
     {
       "id": "signin",
       "title": "Sign-in and passcode",
-      "detail": "Set, change or remove the passcode that locks Zenith",
+      "detail": "Set, change or remove the passcode",
       "words": [
         "passcode",
         "password",

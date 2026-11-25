@@ -259,7 +259,10 @@ exceeds C 0.02.
   lines that carry meaning (ink-2) and drawer list items (`--z-text-help`); 16 body; 18 strip,
   drawer and card titles; 20 section headings inside panes (`--z-text-section`); 22, 28, 36
   display; line height 1.5 body, 1.25 headings; weights 400, 500, 600; tabular numbers. Field
-  values are ink; placeholders ink-2. Intro paragraphs use `text-wrap: pretty`.
+  values are ink; placeholders ink-2. Intro paragraphs use `text-wrap: pretty`. One exception
+  to the scale: the lock screen's clock (`.zs-lock-time` in `packages/zenith-shell/src/shell.css`)
+  is 64px at weight 300 (48px on a phone or a short window), the time read at a glance as
+  lock screens show it, and used nowhere else.
 - Motion: fast 120ms, medium 180ms, slow 240ms; ease cubic-bezier(0.2, 0, 0, 1); exit ease
   cubic-bezier(0.3, 0, 1, 1) for closing only. Drawers slide by transform over 180ms, then the
   pane layout commits once. Reduced motion sets every duration to 0.01ms; a "Motion: system /

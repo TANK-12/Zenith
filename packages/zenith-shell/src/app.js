@@ -368,15 +368,25 @@ async function locked(status, { refresh = false } = {}) {
   if (refresh && settings && !pane.dataset.app) await show(current);
 }
 
-/** Ask zenithd whether Zenith is locked, and show the lock screen when it is. */
+/** Whether a question to zenithd about the lock is out (checkLock asks one at a time). */
+let checking = false;
+
+/**
+ * Ask zenithd whether Zenith is locked, and show the lock screen when it is. One question
+ * at a time: a zenithd that stalls never collects a queue of them.
+ */
 async function checkLock(opts) {
-  if (isLocked()) return;
+  if (isLocked() || checking) return;
+  checking = true;
+  let s = null;
   try {
-    const s = await core.get(core.remote ? "/api/health" : "/api/signin");
-    if (s.locked) await locked(s, opts);
+    s = await core.get(core.remote ? "/api/health" : "/api/signin");
   } catch {
     // zenithd did not answer: the places say so where it matters.
+  } finally {
+    checking = false;
   }
+  if (s?.locked) await locked(s, opts);
 }
 
 /** Lock now (Ask, Ctrl Alt L, Sign-in's Lock now); with no passcode yet, Sign-in opens. */
@@ -754,9 +764,20 @@ async function start() {
     if (e.data?.type === "locked") checkLock({ refresh: false });
     if (e.data?.type === "unlocked") recheckLock();
   });
+  // Back in view or in focus: is Zenith locked now? (While the lock screen shows, it asks
+  // whether it may go by itself: lock.js.)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") checkLock({ refresh: true });
   });
+  // A lock no message reached (a terminal, the native window, a window that missed the
+  // channel) shows within five seconds while this window is in view, and at once when the
+  // window gets the focus back.
+  setInterval(() => {
+    if (document.visibilityState === "visible" && !isLocked()) {
+      checkLock({ refresh: true });
+    }
+  }, 5000);
+  globalThis.addEventListener("focus", () => checkLock({ refresh: true }));
   if (refused.length) {
     say(
       `Some saved settings are not offered by this screen yet (${

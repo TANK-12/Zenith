@@ -5,7 +5,7 @@
 // this dialog only catches a mistyped repeat before it is sent. Passcodes are never kept on
 // the page: each field is emptied once zenithd has answered.
 
-import { icon } from "../../zenith-ui/src/index.js";
+import { glyph, icon } from "../../zenith-ui/src/index.js";
 import {
   newPasscodeProblem,
   secondsLeft,
@@ -15,11 +15,29 @@ import {
 
 let view = null;
 
-function field(name, label) {
-  return `<label class="zs-signin-field"><span class="zs-signin-label">${label}</span>
+/** The rule a new passcode must keep, said under its field. */
+const ruleText = "At least 4 characters. Avoid easy ones like 1111 or 1234.";
+
+/**
+ * A passcode field; `hint` (with its id) is said under it and read as its description,
+ * outside the label so a screen reader says it once.
+ */
+function field(name, label, hint = null) {
+  const said = hint ? ` aria-describedby="${hint.id}"` : "";
+  const box =
+    `<label class="zs-signin-field"><span class="zs-signin-label">${label}</span>
     <input class="z-input zs-signin-input" data-field="${name}" type="password"
       autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore
-      data-lpignore="true"></label>`;
+      data-lpignore="true"${said}></label>`;
+  if (!hint) return box;
+  return `<div class="zs-signin-field">${box}<span class="zs-signin-hint" id="${hint.id}">${hint.text}</span></div>`;
+}
+
+/** A section that opens: its title after a chevron that turns as it opens. */
+function summary(text) {
+  return `<summary>${
+    icon("chevron-right", { size: 16, className: "zs-signin-chevron" })
+  }<span>${text}</span></summary>`;
 }
 
 /** The dialog and its parts, made once. */
@@ -40,37 +58,43 @@ function build() {
     <section class="zs-reach-card" aria-labelledby="zs-signin-label">
       <div class="zs-reach-row">
         <span class="zs-reach-label" id="zs-signin-label">Passcode</span>
-        <span class="zs-signin-lockrow">
+        <span class="zs-signin-lockrow" hidden>
           <kbd class="z-kbd zs-signin-key">Ctrl Alt L</kbd>
           <button type="button" class="z-btn zs-quiet-btn zs-signin-lock">Lock now</button>
         </span>
       </div>
       <p class="zs-reach-status zs-signin-status"></p>
     </section>
-    <form class="zs-signin-form zs-signin-new" novalidate aria-labelledby="zs-signin-new-title">
-      <h3 class="zs-devices-heading" id="zs-signin-new-title">Set a passcode</h3>
-      ${field("next", "New passcode")}
+    <p class="zs-devices-note" role="status" aria-live="polite"></p>
+    <form class="zs-signin-form zs-signin-new" novalidate aria-label="Set a passcode">
+      ${
+    field("next", "New passcode", { id: "zs-signin-rule-new", text: ruleText })
+  }
       ${field("again", "Type it again")}
       <button type="submit" class="z-btn z-btn-primary zs-signin-go">Set passcode</button>
     </form>
     <details class="zs-signin-more zs-signin-change">
-      <summary>Change the passcode</summary>
+      ${summary("Change the passcode")}
       <form class="zs-signin-form" novalidate>
         ${field("current", "Current passcode")}
-        ${field("next", "New passcode")}
+        ${
+    field("next", "New passcode", {
+      id: "zs-signin-rule-change",
+      text: ruleText,
+    })
+  }
         ${field("again", "Type the new one again")}
         <button type="submit" class="z-btn zs-quiet-btn zs-signin-go">Change passcode</button>
       </form>
     </details>
     <details class="zs-signin-more zs-signin-remove">
-      <summary>Remove the passcode</summary>
+      ${summary("Remove the passcode")}
       <form class="zs-signin-form" novalidate>
         ${field("current", "Current passcode")}
         <button type="submit" class="z-btn zs-quiet-btn zs-forget zs-signin-go zs-signin-clear">Remove passcode</button>
       </form>
     </details>
-    <p class="zs-devices-help zs-signin-help">At least 4 characters, and nothing as easy to guess as 1111 or 1234. This locks Zenith, not the whole desktop; phones paired with Zenith cannot unlock it. Forgot it? Run <code>zenithd signin-reset</code> in a terminal on this machine.</p>
-    <p class="zs-devices-note" role="status" aria-live="polite"></p>`;
+    <p class="zs-devices-help zs-signin-help">This locks Zenith, not the whole desktop. Paired phones cannot unlock it. Forgot the passcode? Run <code>zenithd signin-reset</code> in&nbsp;a&nbsp;terminal on this machine.</p>`;
   document.body.append(d);
   const q = (s) => d.querySelector(s);
   return {
@@ -78,7 +102,7 @@ function build() {
     close: q(".zs-devices-close"),
     first: q(".zs-signin-first"),
     lock: q(".zs-signin-lock"),
-    key: q(".zs-signin-key"),
+    lockrow: q(".zs-signin-lockrow"),
     status: q(".zs-signin-status"),
     setForm: q(".zs-signin-new"),
     change: q(".zs-signin-change"),
@@ -87,6 +111,8 @@ function build() {
     ctx: null,
     signin: null,
     busy: false,
+    // Whether the last thing done in the dialog was a click or tap (not a key).
+    byPointer: false,
     waitUntil: 0,
     ticker: 0,
   };
@@ -94,9 +120,16 @@ function build() {
 
 const input = (form, name) => form.querySelector(`[data-field="${name}"]`);
 
+/** The dialog's line under its card: what just happened, marked by a glyph as well. */
 function tell(text, opts) {
   view.note.textContent = text;
-  view.note.dataset.tone = opts?.error ? "error" : "";
+  view.note.dataset.tone = opts?.error ? "error" : opts?.ok ? "ok" : "";
+  if (text && (opts?.error || opts?.ok)) {
+    view.note.insertAdjacentHTML(
+      "afterbegin",
+      glyph(opts.error ? "error" : "verified"),
+    );
+  }
 }
 
 function draw(signin) {
@@ -104,8 +137,9 @@ function draw(signin) {
   const s = view.signin ?? {};
   const set = Boolean(s.passcode);
   view.status.textContent = signinSummary(s);
-  view.lock.disabled = !set || view.busy;
-  view.key.hidden = !set;
+  // Lock now only once there is a passcode to lock with.
+  view.lockrow.hidden = !set;
+  view.lock.disabled = view.busy;
   view.setForm.hidden = set;
   view.change.hidden = !set;
   view.remove.hidden = !set;
@@ -178,6 +212,8 @@ async function send(form, path, body, done) {
 function wire() {
   const d = view.dialog;
   view.close.addEventListener("click", () => d.close());
+  d.addEventListener("pointerdown", () => (view.byPointer = true));
+  d.addEventListener("keydown", () => (view.byPointer = false));
   // Esc closes here and goes no further, so it never closes a drawer behind the dialog too.
   d.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
@@ -223,9 +259,10 @@ function wire() {
     if (passcode === null) return;
     send(view.setForm, "/api/signin/set", { passcode }, () => {
       view.first.hidden = true;
-      tell("Passcode set. Lock Zenith with Ctrl Alt L, or Lock now.");
-      view.ctx.say?.("Passcode set");
-      view.lock.focus();
+      tell("Lock Zenith whenever you step away.", { ok: true });
+      // Lock now is next for the keyboard; after a click the focus rests on the dialog,
+      // so no ring is drawn where nobody tabbed.
+      (view.byPointer ? view.dialog : view.lock).focus();
     });
   });
   const changeForm = view.change.querySelector("form");
@@ -243,7 +280,6 @@ function wire() {
     send(changeForm, "/api/signin/set", { passcode, current }, () => {
       view.change.open = false;
       tell("Passcode changed");
-      view.ctx.say?.("Passcode changed");
     });
   });
   const removeForm = view.remove.querySelector("form");
@@ -259,7 +295,6 @@ function wire() {
     send(removeForm, "/api/signin/clear", { current }, () => {
       view.remove.open = false;
       tell("Passcode removed. Zenith can no longer lock until you set one.");
-      view.ctx.say?.("Passcode removed");
       input(view.setForm, "next").focus();
     });
   });
