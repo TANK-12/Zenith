@@ -449,16 +449,70 @@ behaviour model (slice B) is not built yet. What there is:
   `~/Forge/outputs/1462/shots/` (after-lock-*, after-signin-*, after-recovery-*). Reasoned,
   not run: a real phone over Wi-Fi.
 
+## Behaviour sign-in, slice B: the behaviour model (task 1462, 2026-11-25)
+Item 2 of the ranked list, second slice, on top of slice A's passcode lock. Off by default,
+local, see-and-delete; it can lock Zenith, never unlock it, pair a device or delete
+anything.
+- **Capture** (`packages/zenith-shell/src/behaviour.js`, rules in
+  `packages/zenith-shell/src/logic/behaviour.js`): inside Zenith's own window only, keys
+  become one of six zones with press and release times (never which key), pointer moves
+  become steps over the window's diagonal (never a position), thinned to 60 a second, sent
+  in batches of at most 64 events. Nothing is captured while off, paused, locked, in
+  password or code fields, the lock screen, the passcode check, or while an input method
+  composes.
+- **zenithd** (`crates/zenithd/src/behaviour/`): windows of 24 keys or 12 strokes become 24
+  or 16 numbers (`features.rs`); from 10 windows a shrinkage-covariance distance model
+  scores (made at once, so the 11th window and the first after a restart are scored); from
+  30 a small denoising neural net (24-8-24, 16-6-16) is tried and used only when it
+  separates simulated other people better and is no harsher on the owner (`model.rs`).
+  Scores move one trust number: under 0.65 careful actions
+  (`crates/zenithd/registry/careful.json`, plus its own off, pause, Test mode, reset,
+  delete) answer 428 and the shell asks for the passcode; three windows under 0.55 show the
+  banner; three under 0.35 lock. After a behaviour lock the prompt offers to learn that
+  keyboard (with the passcode again); "That was me" does the same from the banner. Up to
+  three keyboards and pointers. One file, signin/behaviour.json in zenithd's home (0600):
+  numbers only; models are rebuilt from it at start, never loaded.
+- **Pages**: the see-and-delete page (`packages/zenith-shell/src/behaviour-page.js`,
+  `/?open=behaviour`, Ask "behaviour sign-in", the Sign-in card), the header dot (only for
+  test, paused, unfamiliar), the banner, the passcode check (names the action), the lock
+  screen's reason line, and on `/recovery` a passcode form while trust is low (careful undo,
+  redo and settings rollback wait for it). Paired phones never see any of it.
+- **Found and fixed by this session's tests** (simulated typists): a model from only 10
+  windows gave one owner a median score of 0.58 (now a wide spread floor narrowing to 30
+  windows: owner medians 0.86 to 0.96, hunt-and-peck 0.00 to 0.08); a 150-window owner day
+  locked the owner 6 times (the calibration cut into the owner's own odd windows and the net
+  was calibrated on 11 windows; now the 0.5 point is at least the owner's 95th percentile
+  and the net has a 4-fold out-of-fold calibration: ten 150-window owner days, no banner, no
+  lock); Learn it after a lock could learn nothing while saying it did (fixed, and the shell
+  now says learning only when zenithd shows it).
+- Reviews: Neon design (turn 7) and review (turn 8, all ten items fixed); Opus code critic 1
+  (nine items, all fixed: Learn without the passcode, recovery past the careful gate, phone
+  answers carrying behaviour data, unscored windows after a restart, a check stuck after a
+  lock, and four lower); visual critic round 1 (mean 8.0) and round 2 (mean 8.48, 5 of 12
+  screens at 8.5; its findings are the next step, see `docs/STATUS.json`).
+- Verified: `cargo test -q -p zenithd` 134 passed (three runs in a row); zenith-shell 56
+  node tests; release budget: a 64-event batch 0.06 ms, training 500 + 500 windows 186 ms;
+  `~/Forge/outputs/1462/check_behaviour.py` (a real zenithd and the real shell in headless
+  Chrome): 60 of 60, among them nothing but zones, times and steps on the wire, a 0600 file
+  of numbers, the careful gate and its passcode check, the lock and its reason, Learn it
+  with the passcode, a lock closing the check, restart scoring, the recovery form, a phone
+  refused, Delete. Shots in `~/Forge/outputs/1462/shots/` (after-behaviour-*,
+  before-after-behaviour.jpg).
+- Honest limits: only Zenith's own window counts; behaviour can be imitated, so it only adds
+  to the passcode; a typist much like the owner is not told apart in 24-key windows; every
+  figure comes from simulated typists, not real people; one odd window can make a careful
+  action ask for the passcode.
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
 (ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and
 aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
-0. Task 1462 carries on with the ranked list: behaviour sign-in slice B (the behaviour model,
-   opt-in and local, with its see-and-delete page; the passcode lock of slice A is built),
-   then wishes that come true (first rung) and history you can restore. The design is in
-   section 5 of the ranked list.
+0. Task 1462 carries on: the visual critic's round-2 findings for behaviour sign-in
+   (`~/Forge/outputs/1462/visual-critic-behaviour-r2.md`) and a second code critic's report
+   (`~/Forge/outputs/1462/code-critic-behaviour-r2.md` when it is there), then wishes that
+   come true (first rung) and history you can restore (ranked list, section 5).
 1. Native window-close (`CloseRequested`) unsaved-work prompt in `crates/zenith-host` and
    network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
 2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked

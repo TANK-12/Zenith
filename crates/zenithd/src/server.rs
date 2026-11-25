@@ -22,6 +22,7 @@
 //! the token, the sign-in and a plain unlock page); every other request,
 //! from here or another device, gets 423.
 
+use crate::behaviour::{self, Behaviour};
 use crate::config::Config;
 use crate::core::Core;
 use crate::devices::{self, DeviceStore};
@@ -75,6 +76,8 @@ struct Shared {
     devices: Mutex<DeviceStore>,
     /// The passcode and the lock (signin.rs).
     signin: Gate,
+    /// Behaviour sign-in (behaviour/): may lock, never unlock.
+    behaviour: Behaviour,
     /// The key `zenithd signin-reset` must show (written to this home's
     /// signin/reset-key.json at start); none when it could not be written.
     reset_secret: Option<String>,
@@ -122,6 +125,11 @@ impl Server {
         if let Some(note) = note {
             core.notice(note);
         }
+        let gate = Gate::new(signin);
+        let (behaviour, note) = Behaviour::load(&core.config.home, gate.has_passcode());
+        if let Some(note) = note {
+            core.notice(note);
+        }
         let reset_secret = match signin::write_reset_key(&core.config.home, port) {
             Ok(k) => Some(k),
             Err(e) => {
@@ -142,7 +150,8 @@ impl Server {
             active: AtomicUsize::new(0),
             remote_active: AtomicUsize::new(0),
             devices: Mutex::new(devices),
-            signin: Gate::new(signin),
+            signin: gate,
+            behaviour,
             reset_secret,
             home_id: signin::home_id(&home),
             reach_cfg,
@@ -598,6 +607,9 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
     if remote && (p == "/api/signin" || p.starts_with("/api/signin/")) {
         return Response::error(403, "Sign-in is only on the main machine");
     }
+    if remote && (p == "/api/behaviour" || p.starts_with("/api/behaviour/")) {
+        return Response::error(403, "Behaviour sign-in is only on the main machine");
+    }
     if let Some(r) = locked_gate(shared, m, p) {
         return r;
     }
@@ -694,6 +706,10 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             v.set("look", lock(&shared.core).lock_look());
             Response::json(200, &v).with("Cache-Control", "no-store")
         }
+        ("GET", "/api/behaviour") => {
+            Response::json(200, &shared.behaviour.status(shared.signin.has_passcode()))
+                .with("Cache-Control", "no-store")
+        }
         ("GET", "/api/settings") => match lock(&shared.core).settings_json() {
             Ok(v) => Response::json(200, &v),
             Err(e) => Response::error(503, &e),
@@ -749,11 +765,12 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
                 )
                 .with("Cache-Control", "no-store");
             }
+            let careful = shared.behaviour.careful();
             let core = lock(&shared.core);
             Response::new(
                 200,
                 "text/html; charset=utf-8",
-                recovery::page(&core, &shared.token, flash.as_deref()),
+                recovery::page(&core, &shared.token, flash.as_deref(), careful),
             )
             .with("Cache-Control", "no-store")
         }
@@ -778,7 +795,8 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/music"
             | "/api/forge/apps"
             | "/api/devices"
-            | "/api/signin",
+            | "/api/signin"
+            | "/api/behaviour",
         )
         | (_, "/api/wishes" | "/api/asks" | "/recovery" | "/pair") => {
             Response::text(405, "method not allowed")
@@ -968,6 +986,16 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     if req.path.starts_with("/api/signin/") && req.body.len() > SIGNIN_BODY {
         return Response::error(413, "That is far longer than any passcode");
     }
+    if let Some(step) = req.path.strip_prefix("/api/behaviour/") {
+        let most = if step == "batch" {
+            behaviour::MAX_BODY
+        } else {
+            SIGNIN_BODY
+        };
+        if req.body.len() > most {
+            return Response::error(413, "That is more than behaviour sign-in takes at once");
+        }
+    }
     let body = match json_body(req) {
         Ok(b) => b,
         Err(r) => return r,
@@ -975,6 +1003,15 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     let p = req.path.as_str();
     if let Some(step) = p.strip_prefix("/api/signin/") {
         return signin_post(shared, req, step, &body);
+    }
+    if let Some(step) = p.strip_prefix("/api/behaviour/") {
+        return behaviour_post(shared, step, &body);
+    }
+    // The careful gate is for this machine's keyboard and pointer: a paired
+    // device is let in by its own pairing, and what is careful here is
+    // local-only for it anyway (it learns nothing of behaviour sign-in).
+    if !remote && shared.behaviour.careful() && is_careful(&lock(&shared.core), p, &body) {
+        return careful_refused(shared);
     }
     if p == "/api/forge/start" {
         return forge_start(shared, &body);
@@ -1089,12 +1126,140 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     }
 }
 
+/// Whether a change is a careful action (registry/careful.json): a listed
+/// route, or a change, undo or redo that touches a listed setting.
+fn is_careful(core: &Core, p: &str, body: &Value) -> bool {
+    let listed = |key: &str, what: &str| {
+        core.careful
+            .get(key)
+            .and_then(Value::as_array)
+            .is_some_and(|l| l.iter().any(|x| x.as_str() == Some(what)))
+    };
+    if listed("routes", p) {
+        return true;
+    }
+    match p {
+        "/api/settings" => body
+            .get("changes")
+            .and_then(Value::as_object)
+            .is_some_and(|c| c.iter().any(|(id, _)| listed("settings", id))),
+        "/api/settings/undo" | "/api/settings/redo" => core
+            .settings
+            .as_ref()
+            .and_then(|s| {
+                if p.ends_with("redo") {
+                    s.redo_next()
+                } else {
+                    s.undo_next()
+                }
+            })
+            .is_some_and(|c| c.set.iter().any(|(id, _, _)| listed("settings", id))),
+        _ => false,
+    }
+}
+
+/// A careful action while trust is low: the passcode first.
+fn careful_refused(shared: &Shared) -> Response {
+    Response::json(
+        428,
+        &json::obj([
+            (
+                "error",
+                Value::from(
+                    "Typing or mouse rhythm looks unfamiliar. Confirm your passcode to continue.",
+                ),
+            ),
+            ("code", Value::from("passcode")),
+            (
+                "behaviour",
+                shared.behaviour.status(shared.signin.has_passcode()),
+            ),
+        ]),
+    )
+    .with("Cache-Control", "no-store")
+}
+
+/// A sign-in refusal as a face reads it: the message, the sign-in as it
+/// stands, and how long to wait when there is a wait.
+fn signin_refused(gate: &Gate, r: signin::Refusal) -> Response {
+    let resp = Response::json(
+        r.status(),
+        &json::obj([
+            ("error", Value::from(r.message())),
+            ("signin", gate.status()),
+        ]),
+    );
+    match r.retry_after() {
+        Some(secs) => resp.with("Retry-After", &secs.to_string()),
+        None => resp,
+    }
+}
+
+/// Behaviour sign-in's steps (only this machine, only while unlocked: the
+/// gates before this one see to both). It can lock Zenith, never unlock it.
+fn behaviour_post(shared: &Shared, step: &str, body: &Value) -> Response {
+    let b = &shared.behaviour;
+    let gate = &shared.signin;
+    let has = gate.has_passcode();
+    let done = match step {
+        "batch" => b.batch(body, has).map(|out| {
+            let mut v = out.value;
+            if out.lock {
+                if gate.lock("behaviour").is_ok() {
+                    b.on_lock();
+                    *lock(&shared.flash) = None;
+                } else {
+                    v.set("locked", Value::Bool(false));
+                }
+            }
+            v
+        }),
+        "confirm" => {
+            let known = body
+                .as_object()
+                .is_some_and(|o| o.iter().all(|(k, _)| k == "passcode" || k == "learn"));
+            if !known {
+                return Response::error(400, "send {\"passcode\": \"...\", \"learn\": false}");
+            }
+            let learn = matches!(body.get("learn"), Some(Value::Bool(true)));
+            match gate.confirm(body.str_of("passcode").unwrap_or("")) {
+                Ok(()) => Ok(b.confirmed(learn, has)),
+                Err(r) => return signin_refused(gate, r).with("Cache-Control", "no-store"),
+            }
+        }
+        "settings" => b.settings(body, has),
+        "dismiss" => Ok(b.dismiss(has)),
+        "remove" => b.remove(body, has),
+        "reset" => b.reset(has),
+        "delete" => b.delete(has),
+        _ => return Response::text(404, "not found"),
+    };
+    let resp = match done {
+        Ok(v) => Response::json(200, &v),
+        Err((status, message)) => {
+            let mut v = json::obj([
+                ("error", Value::from(message)),
+                ("behaviour", b.status(has)),
+            ]);
+            if status == 428 {
+                v.set("code", Value::from("passcode"));
+            }
+            Response::json(status, &v)
+        }
+    };
+    resp.with("Cache-Control", "no-store")
+}
+
 /// The sign-in's steps (only this machine gets here). The terminal reset is
 /// refused to every web page: a browser always says where a change comes
 /// from, and `zenithd signin-reset` never does.
 fn signin_post(shared: &Shared, req: &Request, step: &str, body: &Value) -> Response {
     let s = |k: &str| body.str_of(k).unwrap_or("");
     let gate = &shared.signin;
+    // An unlock counts for behaviour sign-in only when Zenith was locked: an
+    // unlock sent while unlocked checks nothing and must not raise trust.
+    let was_locked = gate.locked();
+    let was_behaviour = gate.status().str_of("lockReason") == Some("behaviour");
     let done = match step {
         "lock" => gate.lock("manual"),
         "unlock" => gate.unlock(s("passcode")),
@@ -1131,27 +1296,43 @@ fn signin_post(shared: &Shared, req: &Request, step: &str, body: &Value) -> Resp
     if done.is_ok() && matches!(step, "lock" | "unlock" | "reset") {
         *lock(&shared.flash) = None;
     }
+    if done.is_ok() {
+        match step {
+            "lock" => shared.behaviour.on_lock(),
+            "unlock" if was_locked && !gate.locked() => shared.behaviour.on_unlock(was_behaviour),
+            "clear" | "reset" if !gate.has_passcode() => shared.behaviour.passcode_removed(),
+            _ => {}
+        }
+    }
     let resp = match done {
         Ok(v) => Response::json(200, &v),
-        Err(r) => {
-            let resp = Response::json(
-                r.status(),
-                &json::obj([
-                    ("error", Value::from(r.message())),
-                    ("signin", gate.status()),
-                ]),
-            );
-            match r.retry_after() {
-                Some(secs) => resp.with("Retry-After", &secs.to_string()),
-                None => resp,
-            }
-        }
+        Err(r) => signin_refused(gate, r),
     };
     resp.with("Cache-Control", "no-store")
 }
 
+/// Whether a recovery step changes a careful setting: undoing or redoing a
+/// change of one, or moving the settings unit back or forward (which may).
+fn recovery_careful(core: &Core, path: &str, unit: &str) -> bool {
+    match path {
+        "/recovery/settings-undo" => is_careful(core, "/api/settings/undo", &Value::Null),
+        "/recovery/settings-redo" => is_careful(core, "/api/settings/redo", &Value::Null),
+        "/recovery/rollback" | "/recovery/roll-forward" => {
+            unit == crate::core::SETTINGS_UNIT
+                && core
+                    .careful
+                    .get("settings")
+                    .and_then(Value::as_array)
+                    .is_some_and(|l| !l.is_empty())
+        }
+        _ => false,
+    }
+}
+
 fn recovery_action(shared: &Shared, req: &Request, origins: &[String]) -> Response {
-    if req.path == "/recovery/unlock" && req.body.len() > SIGNIN_BODY {
+    if matches!(req.path.as_str(), "/recovery/unlock" | "/recovery/confirm")
+        && req.body.len() > SIGNIN_BODY
+    {
         return Response::text(413, "That is far longer than any passcode");
     }
     let ct = req.header("content-type").unwrap_or("");
@@ -1169,16 +1350,45 @@ fn recovery_action(shared: &Shared, req: &Request, origins: &[String]) -> Respon
     // The plain unlock form: the same gate, waits and count as the shell's,
     // and always a redirect, so reloading the page never sends a try again.
     if req.path == "/recovery/unlock" {
+        let was_locked = shared.signin.locked();
+        let was_behaviour = shared.signin.status().str_of("lockReason") == Some("behaviour");
         let said = match shared.signin.unlock(field("passcode").unwrap_or("")) {
-            Ok(_) => "Zenith is unlocked.".to_string(),
+            Ok(_) => {
+                if was_locked && !shared.signin.locked() {
+                    shared.behaviour.on_unlock(was_behaviour);
+                }
+                "Zenith is unlocked.".to_string()
+            }
+            Err(r) => r.message(),
+        };
+        *lock(&shared.flash) = Some(said);
+        return Response::see_other("/recovery").with("Cache-Control", "no-store");
+    }
+    // While behaviour sign-in's trust is low: the passcode, with the same
+    // count and waits as the shell's check, makes trust full again.
+    if req.path == "/recovery/confirm" {
+        let said = match shared.signin.confirm(field("passcode").unwrap_or("")) {
+            Ok(()) => {
+                shared
+                    .behaviour
+                    .confirmed(false, shared.signin.has_passcode());
+                "Thanks. Careful changes work again.".to_string()
+            }
             Err(r) => r.message(),
         };
         *lock(&shared.flash) = Some(said);
         return Response::see_other("/recovery").with("Cache-Control", "no-store");
     }
     let unit = field("unit").unwrap_or("");
+    let careful = shared.behaviour.careful();
     let message = {
         let mut core = lock(&shared.core);
+        if careful && recovery_careful(&core, req.path.as_str(), unit) {
+            *lock(&shared.flash) = Some(
+                "Nothing changed: typing or mouse rhythm looks unfamiliar, and this changes a careful setting. Confirm your passcode first.".into(),
+            );
+            return Response::see_other("/recovery").with("Cache-Control", "no-store");
+        }
         match req.path.as_str() {
             "/recovery/rollback" => core
                 .rollback(unit)

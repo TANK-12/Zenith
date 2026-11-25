@@ -12,6 +12,7 @@ import {
   signinSummary,
   waitLine,
 } from "./logic/signin.js";
+import { pillText, summaryLine } from "./logic/behaviour.js";
 
 let view = null;
 
@@ -65,6 +66,13 @@ function build() {
       </div>
       <p class="zs-reach-status zs-signin-status"></p>
     </section>
+    <section class="zs-reach-card zs-signin-bh" aria-labelledby="zs-signin-bh-label">
+      <div class="zs-reach-row">
+        <span class="zs-reach-label" id="zs-signin-bh-label">Behaviour sign-in</span>
+        <button type="button" class="z-btn zs-quiet-btn zs-signin-bh-open" aria-describedby="zs-signin-bh-status">Review</button>
+      </div>
+      <p class="zs-reach-status zs-signin-bh-status" id="zs-signin-bh-status"></p>
+    </section>
     <p class="zs-devices-note" role="status" aria-live="polite"></p>
     <form class="zs-signin-form zs-signin-new" novalidate aria-label="Set a passcode">
       ${
@@ -108,6 +116,8 @@ function build() {
     change: q(".zs-signin-change"),
     remove: q(".zs-signin-remove"),
     note: q(".zs-devices-note"),
+    bhStatus: q(".zs-signin-bh-status"),
+    bhOpen: q(".zs-signin-bh-open"),
     ctx: null,
     signin: null,
     busy: false,
@@ -174,6 +184,15 @@ async function refresh() {
   } catch (err) {
     tell(`Could not read the sign-in: ${err.message}`, { error: true });
   }
+  drawBehaviour(await view.ctx.behaviour?.());
+}
+
+/** Behaviour sign-in's line in its card: where it stands, or what it would do. */
+function drawBehaviour(s) {
+  const on = Boolean(s?.enabled);
+  view.bhStatus.textContent = on || s?.damaged?.length
+    ? [pillText(s), summaryLine(s)].filter(Boolean).join(". ")
+    : "Off. Learns how you type and point, and locks Zenith if someone else seems to be using it.";
 }
 
 function clearFields(form) {
@@ -237,6 +256,10 @@ function wire() {
     d.close();
     view.ctx.lock();
   });
+  view.bhOpen.addEventListener("click", () => {
+    d.close();
+    view.ctx.openBehaviour();
+  });
   const newOne = (form) => {
     const next = input(form, "next");
     const again = input(form, "again");
@@ -292,9 +315,11 @@ function wire() {
       input(removeForm, "current").focus();
       return;
     }
-    send(removeForm, "/api/signin/clear", { current }, () => {
+    send(removeForm, "/api/signin/clear", { current }, async () => {
       view.remove.open = false;
       tell("Passcode removed. Zenith can no longer lock until you set one.");
+      // zenithd turned behaviour sign-in off with it.
+      drawBehaviour(await view.ctx.behaviour?.());
       input(view.setForm, "next").focus();
     });
   });
@@ -311,7 +336,8 @@ function wire() {
 }
 
 /**
- * Open Sign-in. ctx: core, say and lock (Lock now) from the shell (app.js). first: opened
+ * Open Sign-in. ctx: core, say, lock (Lock now), behaviour (its status, a promise) and
+ * openBehaviour (its page) from the shell (app.js). first: opened
  * by Lock Zenith while no passcode is set, so it says why and puts the focus on the new one.
  */
 export async function openSignin(ctx, { first = false } = {}) {

@@ -11,6 +11,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 const SETTINGS: &str = r#"{"settings":[
   {"id":"look.mode","group":"Look","label":"Mode","type":"choice","default":"auto","help":"Light or dark.","options":[{"value":"auto"},{"value":"light","alone":["light"]},{"value":"dark","words":["night"],"alone":["dark"]}]},
@@ -66,6 +67,10 @@ impl Scratch {
         w(
             "crates/zenithd/registry/actions.json",
             include_str!("../registry/actions.json"),
+        );
+        w(
+            "crates/zenithd/registry/careful.json",
+            include_str!("../registry/careful.json"),
         );
         w("packages/zenith-ui/src/settings.json", SETTINGS);
         w(
@@ -1726,4 +1731,301 @@ fn reach_says_so_when_its_port_cannot_open() {
         Some(&Value::Null)
     );
     drop(taken);
+}
+
+/// Posts typing in batches of 64 events, as the shell does; the answers.
+fn send_typing(c: &Client, seq: &mut u64, events: Vec<Value>) -> Vec<Reply> {
+    events
+        .chunks(64)
+        .map(|chunk| {
+            *seq += 1;
+            let b = json::obj([
+                ("seq", Value::from(*seq)),
+                ("sid", Value::from("e2e")),
+                ("events", Value::Arr(chunk.to_vec())),
+            ]);
+            c.post("/api/behaviour/batch", &b.to_json())
+        })
+        .collect()
+}
+
+#[test]
+fn behaviour_sign_in_is_off_strict_and_can_only_lock() {
+    use crate::behaviour::tests::{typed, HUNTER, OWNER};
+    let scratch = Scratch::new();
+    let server = std::sync::Arc::new(Server::bind(scratch.config()).unwrap());
+    let c = Client {
+        port: server.port(),
+        token: server.token(),
+    };
+    let running = std::sync::Arc::clone(&server);
+    std::thread::spawn(move || running.run());
+    // Off by default; never on without a passcode; off refuses batches.
+    let st = c.get("/api/behaviour").json();
+    assert_eq!(st.str_of("stage"), Some("off"));
+    assert_eq!(
+        st.get("rawKeystrokesStored").and_then(Value::as_f64),
+        Some(0.0)
+    );
+    assert_eq!(
+        c.post("/api/behaviour/settings", r#"{"enabled":true}"#)
+            .status,
+        409
+    );
+    let one = r#"{"seq":1,"sid":"t","events":[{"k":"k","z":0,"d":10,"u":90}]}"#;
+    assert_eq!(c.post("/api/behaviour/batch", one).status, 403);
+    assert_eq!(
+        c.post("/api/signin/set", r#"{"passcode":"tulip-7"}"#)
+            .status,
+        200
+    );
+    let on = c.post("/api/behaviour/settings", r#"{"enabled":true}"#);
+    assert_eq!(on.status, 200, "{}", on.text());
+    assert_eq!(on.json().str_of("stage"), Some("learning"));
+    assert_eq!(c.post("/api/behaviour/batch", one).status, 200);
+    // Strict: a key name, too many events, too big a body, an unknown field.
+    let named = r#"{"seq":2,"sid":"t","events":[{"k":"k","z":0,"d":10,"u":90,"key":"a"}]}"#;
+    assert_eq!(c.post("/api/behaviour/batch", named).status, 400);
+    let blurs = vec![r#"{"k":"b","r":"blur"}"#; 65].join(",");
+    let many = format!(r#"{{"seq":3,"sid":"t","events":[{blurs}]}}"#);
+    assert_eq!(c.post("/api/behaviour/batch", &many).status, 400);
+    let big = format!(
+        r#"{{"seq":4,"sid":"t","events":[],"pad":"{}"}}"#,
+        "x".repeat(9000)
+    );
+    assert_eq!(c.post("/api/behaviour/batch", &big).status, 413);
+    assert_eq!(
+        c.post("/api/behaviour/settings", r#"{"enabled":true,"x":1}"#)
+            .status,
+        400
+    );
+    assert_eq!(
+        c.post("/api/behaviour/confirm", r#"{"passcode":"tulip-7","x":1}"#)
+            .status,
+        400
+    );
+    // The owner types until Zenith knows them.
+    let mut seq = 10;
+    for r in send_typing(&c, &mut seq, typed(OWNER, 40, 7, 1000.0)) {
+        assert_eq!(r.status, 200, "{}", r.text());
+    }
+    let until = Instant::now() + Duration::from_secs(60);
+    while c
+        .get("/api/behaviour")
+        .json()
+        .get("typing")
+        .and_then(|t| t.str_of("stage").map(str::to_string))
+        != Some("active".into())
+    {
+        assert!(Instant::now() < until, "never learnt");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // A paired phone, to show it never hears of behaviour sign-in.
+    assert_eq!(
+        c.post("/api/settings", r#"{"changes":{"reach.lan":true}}"#)
+            .status,
+        200
+    );
+    let rport = server.reach_port().expect("reach opens");
+    let r = Client {
+        port: rport,
+        token: String::new(),
+    };
+    let host = format!("192.168.1.50:{rport}");
+    let phone = |method: &str, path: &str, ct: &str, body: &str, extra: &str| {
+        r.raw(
+            format!(
+                "{method} {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\n\
+Sec-Fetch-Site: same-origin\r\nContent-Type: {ct}\r\nContent-Length: {}\r\n{extra}\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+    };
+    let code = c
+        .post("/api/devices/code", "{}")
+        .json()
+        .get("pairing")
+        .and_then(|p| p.str_of("code"))
+        .unwrap()
+        .to_string();
+    let paired = phone(
+        "POST",
+        "/pair",
+        FORM,
+        &format!("code={code}&device_name=Pixel"),
+        "",
+    );
+    assert_eq!(paired.status, 303, "{}", paired.text());
+    let device = paired
+        .head
+        .lines()
+        .find_map(|l| l.strip_prefix("Set-Cookie: Zenith-Device="))
+        .and_then(|v| v.split(';').next())
+        .unwrap()
+        .to_string();
+    let cookie = format!("Cookie: Zenith-Device={device}\r\n");
+    let zt = phone("GET", "/api/session", JSON, "", &cookie)
+        .json()
+        .str_of("token")
+        .unwrap()
+        .to_string();
+    let mine = format!("{cookie}X-Zenith-Token: {zt}\r\n");
+    // Someone else types: careful actions want the passcode first.
+    let mut hunter = typed(HUNTER, 14, 8, 1e7).into_iter();
+    let mut careful = false;
+    for _ in 0..14 {
+        send_typing(&c, &mut seq, hunter.by_ref().take(24).collect());
+        if c.get("/api/behaviour").json().get("careful") == Some(&Value::Bool(true)) {
+            careful = true;
+            break;
+        }
+    }
+    assert!(careful, "trust never fell");
+    let r = c.post("/api/devices/code", "{}");
+    assert_eq!(r.status, 428, "{}", r.text());
+    assert_eq!(r.json().str_of("code"), Some("passcode"));
+    assert_eq!(
+        c.post("/api/settings", r#"{"changes":{"reach.lan":true}}"#)
+            .status,
+        428
+    );
+    assert_eq!(
+        c.post("/api/behaviour/settings", r#"{"paused":true}"#)
+            .status,
+        428
+    );
+    assert_eq!(c.post("/api/behaviour/delete", "{}").status, 428);
+    // A setting that is not careful still changes.
+    assert_eq!(
+        c.post("/api/settings", r#"{"changes":{"look.mode":"light"}}"#)
+            .status,
+        200
+    );
+    // The phone is refused what it may never do, and hears nothing of the rhythm here.
+    for (path, body) in [
+        ("/api/settings", r#"{"changes":{"reach.lan":false}}"#),
+        ("/api/search/forget", "{}"),
+    ] {
+        let refused = phone("POST", path, JSON, body, &mine);
+        assert_eq!(refused.status, 403, "{path}: {}", refused.text());
+        assert!(
+            refused.json().get("behaviour").is_none(),
+            "{path} told the phone"
+        );
+    }
+    let dark = phone(
+        "POST",
+        "/api/settings",
+        JSON,
+        r#"{"changes":{"look.mode":"dark"}}"#,
+        &mine,
+    );
+    assert_eq!(dark.status, 200, "{}", dark.text());
+    // Learning a keyboard is never one step without the passcode.
+    assert_eq!(c.post("/api/behaviour/learn", "{}").status, 404);
+    // The recovery page's careful steps want the passcode too, and it takes it there.
+    let page = c.get("/recovery").text();
+    assert!(
+        page.contains("action=\"/recovery/confirm\""),
+        "no passcode form"
+    );
+    assert_eq!(c.form("/recovery/rollback", "unit=settings").status, 303);
+    let page = c.get("/recovery").text();
+    assert!(
+        page.contains("Nothing changed: typing or mouse rhythm looks unfamiliar"),
+        "{page}"
+    );
+    assert!(server.reach_port().is_some(), "the rollback went through");
+    // An unlock sent while unlocked checks nothing and raises nothing.
+    assert_eq!(
+        c.post("/api/signin/unlock", r#"{"passcode":"wrong"}"#)
+            .status,
+        200
+    );
+    assert_eq!(c.post("/api/devices/code", "{}").status, 428);
+    // A wrong passcode counts as a try; the right one makes trust full again.
+    assert_eq!(
+        c.post("/api/behaviour/confirm", r#"{"passcode":"nope"}"#)
+            .status,
+        401
+    );
+    let ok = c.post("/api/behaviour/confirm", r#"{"passcode":"tulip-7"}"#);
+    assert_eq!(ok.status, 200, "{}", ok.text());
+    assert_eq!(ok.json().get("trust").and_then(Value::as_f64), Some(1.0));
+    assert_eq!(c.post("/api/devices/code", "{}").status, 200);
+    // They keep typing: Zenith locks, for behaviour, and only the lock screen is answered.
+    let mut locked = false;
+    let mut recovered = false;
+    for _ in 0..20 {
+        let chunk: Vec<Value> = hunter.by_ref().take(24).collect();
+        let chunk = if chunk.is_empty() {
+            typed(HUNTER, 2, 9, 3e7 + seq as f64 * 1e5)
+        } else {
+            chunk
+        };
+        let replies = send_typing(&c, &mut seq, chunk);
+        // Once trust is low again, the recovery page's form makes it full.
+        if !recovered && c.get("/api/behaviour").json().get("careful") == Some(&Value::Bool(true)) {
+            assert_eq!(c.form("/recovery/confirm", "passcode=tulip-7").status, 303);
+            let st = c.get("/api/behaviour").json();
+            assert_eq!(st.get("trust").and_then(Value::as_f64), Some(1.0));
+            assert!(c
+                .get("/recovery")
+                .text()
+                .contains("Careful changes work again"));
+            recovered = true;
+        }
+        if replies
+            .iter()
+            .any(|r| r.status == 200 && r.json().get("locked") == Some(&Value::Bool(true)))
+        {
+            locked = true;
+            break;
+        }
+    }
+    assert!(locked, "never locked");
+    assert!(
+        recovered,
+        "the recovery page's passcode form was never needed"
+    );
+    let s = c.get("/api/signin").json();
+    assert_eq!(s.get("locked"), Some(&Value::Bool(true)));
+    assert_eq!(s.str_of("lockReason"), Some("behaviour"));
+    assert_eq!(c.get("/api/behaviour").status, 423);
+    assert_eq!(c.post("/api/behaviour/batch", one).status, 423);
+    assert_eq!(
+        c.post("/api/behaviour/settings", r#"{"enabled":false}"#)
+            .status,
+        423
+    );
+    // Behaviour can never unlock: only the passcode does, and then Zenith offers to learn.
+    assert_eq!(
+        c.post("/api/signin/unlock", r#"{"passcode":"tulip-7"}"#)
+            .status,
+        200
+    );
+    let st = c.get("/api/behaviour").json();
+    assert_eq!(st.get("postLockPrompt"), Some(&Value::Bool(true)));
+    assert_eq!(st.get("trust").and_then(Value::as_f64), Some(1.0));
+    assert_eq!(c.post("/api/behaviour/dismiss", "{}").status, 200);
+    // Removing the passcode turns it off; Delete removes the file.
+    assert_eq!(
+        c.post("/api/signin/clear", r#"{"current":"tulip-7"}"#)
+            .status,
+        200
+    );
+    assert_eq!(
+        c.get("/api/behaviour").json().get("enabled"),
+        Some(&Value::Bool(false))
+    );
+    let file = crate::behaviour::file(&scratch.config().home);
+    assert!(file.exists());
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(
+        !text.contains("\"k\"") && !text.contains("\"z\""),
+        "events on disk"
+    );
+    assert_eq!(c.post("/api/behaviour/delete", "{}").status, 200);
+    assert!(!file.exists());
 }

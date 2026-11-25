@@ -5,7 +5,6 @@ everything kept by zenithd. Served by zenithd at /ui/zenith-shell/. Phase 1
 (tasks 1394, 1435, 1445, 1456). Design brief: `DESIGN.md` (Gemini).
 
 ## What it owns
-
 - `index.html`: the shell page (one pane, both drawers, one audio player) and
   `manifest.webmanifest` (fetched with credentials, so a paired phone can add it).
 - The places it has built, the only ones in its rail: Home, Apps, Music and
@@ -30,22 +29,25 @@ everything kept by zenithd. Served by zenithd at /ui/zenith-shell/. Phase 1
 - `src/settings.json`: the settings the shell owns (music.folders, reach.lan).
 
 ## Public entry points
-
 - `src/app.js`: the page's module; `?place=music` opens a place first,
-  `?app=calendar` opens a running Forge app.
-- `src/api.js`: `Core` (session token and `remote`, refetched on
-  `zenith:core-restarted` and once on a refused change, get, post, plain errors).
-- `src/logic/sync.js`, `src/logic/frame.js`, `src/logic/music.js`,
-  `src/logic/reach.js` and `src/logic/qr.js`: pure helpers tested in node.
+  `?app=calendar` opens a running Forge app, `?ask=` types into Ask, `?open=`
+  opens `learned`, `signin` or `behaviour`.
+- `src/api.js`: `Core` (session token and `remote`, refetched on a restart or a
+  refused change; get, post, plain errors; a 423 tells the page Zenith locked; a
+  428 asks `onCareful` for the passcode and tries once more).
+- `src/logic/` (sync, frame, music, reach, qr, signin, behaviour): pure helpers
+  tested in node.
 
 ## Key files
-
 - `src/places.js` (Home, Settings), `src/apps.js`, `src/music.js`,
-  `src/devices.js` (the Devices and reach dialog).
+  `src/devices.js` (the Devices and reach dialog), `src/learned.js` (What
+  Zenith learnt from Ask).
+- `src/lock.js` (lock screen), `src/signin.js` (Sign-in dialog), `src/behaviour.js`
+  (behaviour sign-in: zone-and-time capture, header dot, banner, passcode check),
+  `src/behaviour-page.js` (its see-and-delete page).
 - `src/shell.css`: layout only; every colour and size is a zenith-ui token.
 
 ## Tests & checks
-
 - `node --test` here: search, greetings, wishes, the settings filter, value
   sync, the API client (a token that changes mid-request), the frame contract,
   apps, track titles, the Settings stacks, the QR encoder and the dialog's words.
@@ -53,7 +55,6 @@ everything kept by zenithd. Served by zenithd at /ui/zenith-shell/. Phase 1
   zenithd up; `?app=NAME --dom` reads data-frame (painted: the theme took).
 
 ## Boundaries
-
 - Uses zenith-ui only, by relative imports; talks to zenithd over HTTP.
 - No localStorage for anything that matters: zenithd keeps it all.
 - Never starts a Forge app itself.

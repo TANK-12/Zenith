@@ -1718,3 +1718,591 @@ html[data-z-motion="off"] .zs-signin-chevron {
   background: color-mix(in oklab, var(--z-danger) 10%, transparent);
   color: var(--z-danger);
 }
+
+/* Behaviour sign-in (behaviour.js, behaviour-page.js): the header's dot, the banner under
+   the header, the passcode check and its own page. Colours are the theme's roles only. */
+.z-icon-btn.zs-bh-dot {
+  display: inline-grid;
+  place-items: center;
+}
+
+.z-icon-btn.zs-bh-dot[hidden] {
+  display: none;
+}
+
+.zs-bh-dot-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--z-ink-3);
+  opacity: 0.8;
+  transition: opacity var(--z-dur-fast) var(--z-ease);
+}
+
+.zs-bh-dot:hover .zs-bh-dot-mark {
+  opacity: 1;
+}
+
+.zs-bh-dot[data-stage="active"] .zs-bh-dot-mark {
+  background: var(--z-ok);
+}
+
+.zs-bh-dot[data-stage="test"] .zs-bh-dot-mark {
+  background: var(--z-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--z-accent) 28%, transparent);
+}
+
+.zs-bh-dot[data-stage="paused"] .zs-bh-dot-mark,
+.zs-bh-dot[data-stage="damaged"] .zs-bh-dot-mark {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--z-ink-2);
+}
+
+.zs-bh-dot[data-stage="unfamiliar"] .zs-bh-dot-mark {
+  width: 10px;
+  height: 10px;
+  background: var(--z-warn);
+  opacity: 1;
+}
+
+.zs-bh-banner {
+  position: fixed;
+  z-index: 3;
+  bottom: var(--z-space-5);
+  left: calc(var(--z-rail-w, 0px) + var(--z-space-4));
+  right: var(--z-space-4);
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 760px;
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-3);
+  padding: 10px 12px 10px 14px;
+  border: 1px solid color-mix(in oklab, var(--z-warn) 45%, var(--z-border));
+  border-radius: var(--z-radius-m);
+  background: color-mix(in oklab, var(--z-warn) 10%, var(--z-surface));
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  line-height: 1.4;
+  box-shadow: 0 8px 28px color-mix(in oklab, var(--z-bg) 55%, transparent);
+}
+
+.zs-bh-banner[hidden] {
+  display: none;
+}
+
+/* Behaviour sign-in's own page says it all while open: the banner waits behind it. */
+body:has(.zs-bh-dialog[open]) .zs-bh-banner {
+  display: none;
+}
+
+.zs-bh-banner[data-kind="test"] {
+  border-color: color-mix(in oklab, var(--z-accent) 45%, var(--z-border));
+  background: color-mix(in oklab, var(--z-accent) 10%, var(--z-surface));
+}
+
+.zs-bh-banner[data-kind="prompt"] {
+  border-color: var(--z-border-strong);
+  background: var(--z-surface);
+}
+
+.zs-bh-banner-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--z-warn);
+}
+
+.zs-bh-banner[data-kind="test"] .zs-bh-banner-mark {
+  background: var(--z-accent);
+}
+
+/* After the unlock nothing is wrong any more: a neutral mark, not an amber one. */
+.zs-bh-banner[data-kind="prompt"] .zs-bh-banner-mark {
+  background: var(--z-ink-3);
+}
+
+.zs-bh-banner-text {
+  margin: 0;
+  min-width: 0;
+}
+
+.zs-bh-banner-score {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: var(--z-pill);
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.zs-bh-banner-score[data-tone="warn"] {
+  background: color-mix(in oklab, var(--z-warn) 22%, var(--z-surface));
+  color: var(--z-ink);
+  font-weight: 600;
+}
+
+.zs-bh-banner-actions {
+  flex: none;
+  display: flex;
+  gap: var(--z-space-2);
+}
+
+.zs-bh-banner-actions .z-btn {
+  min-height: 32px;
+}
+
+.z-btn.zs-bh-banner-plain {
+  border: 1px solid var(--z-border-strong);
+  background: transparent;
+  color: var(--z-ink);
+}
+
+.z-btn.zs-bh-banner-main {
+  background: var(--z-ink);
+  color: var(--z-bg);
+  font-weight: 600;
+}
+
+.zs-bh-banner[data-kind="unfamiliar"] .z-btn.zs-bh-banner-main {
+  background: var(--z-warn);
+  color: var(--z-bg);
+}
+
+@media (max-width: 640px) {
+  .zs-bh-banner {
+    flex-wrap: wrap;
+    left: var(--z-space-3);
+    right: var(--z-space-3);
+    width: auto;
+  }
+
+  .zs-bh-banner-text {
+    flex: 1 1 calc(100% - 24px);
+  }
+
+  .zs-bh-banner-actions {
+    flex: 1 1 100%;
+  }
+
+  .zs-bh-banner-actions .z-btn {
+    flex: 1;
+    min-height: 36px;
+  }
+}
+
+.z-dialog.zs-bh-check {
+  width: min(380px, calc(100vw - 32px));
+  padding: var(--z-space-5);
+}
+
+.z-dialog.zs-bh-check:focus {
+  outline: none;
+}
+
+.zs-bh-check-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-3);
+}
+
+.zs-bh-check-title {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.zs-bh-check-why {
+  margin: 0;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+}
+
+.z-input.zs-bh-check-input {
+  height: 40px;
+}
+
+.zs-bh-check-learn {
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+}
+
+.zs-bh-check-learn[hidden] {
+  display: none;
+}
+
+.zs-bh-check-field {
+  position: relative;
+  display: block;
+}
+
+.z-input.zs-bh-check-input {
+  padding-right: 64px;
+}
+
+.zs-bh-check-error:empty {
+  display: none;
+}
+
+.zs-bh-check-error {
+  margin: 0;
+  color: var(--z-danger);
+  font-size: var(--z-text-xs);
+}
+
+.zs-bh-check-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--z-space-2);
+}
+
+.zs-bh-status {
+  display: flex;
+  align-items: baseline;
+  gap: var(--z-space-2);
+}
+
+.zs-bh-line {
+  min-width: 0;
+}
+
+.zs-bh-line:empty {
+  display: none;
+}
+
+/* Under the Ask box, not over it, with room to breathe; its own thin scrollbar. */
+.z-dialog.zs-bh-dialog {
+  margin-top: 48px;
+  max-height: calc(100dvh - 96px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--z-border) transparent;
+}
+
+@media (max-width: 640px) {
+  /* Above the phone's bottom bar (56px and the safe area), never under it. */
+  .z-dialog.zs-bh-dialog {
+    margin: 12px auto calc(68px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.zs-bh-pill {
+  padding: 2px 9px;
+  border-radius: var(--z-pill);
+  background: var(--z-surface);
+  color: var(--z-ink);
+  font-size: var(--z-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.zs-bh-pill[data-stage="active"] {
+  background: color-mix(in oklab, var(--z-ok) 16%, var(--z-surface));
+}
+
+.zs-bh-pill[data-stage="unfamiliar"],
+.zs-bh-pill[data-stage="damaged"] {
+  background: color-mix(in oklab, var(--z-warn) 20%, var(--z-surface));
+}
+
+.zs-bh-pill[data-stage="test"] {
+  background: color-mix(in oklab, var(--z-accent) 18%, var(--z-surface));
+}
+
+.zs-bh-trust {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--z-space-3);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+}
+
+.zs-bh-trust[hidden],
+.zs-bh-actions[hidden],
+.zs-bh-sure[hidden],
+.zs-bh-needs[hidden],
+.zs-bh-damaged[hidden],
+.zs-bh-learnt[hidden],
+.zs-bh-keyboards[hidden],
+.zs-bh-traits[hidden],
+.zs-bh-proof[hidden],
+.zs-bh-score[hidden] {
+  display: none;
+}
+
+.zs-bh-meter {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--z-surface);
+  overflow: hidden;
+}
+
+.zs-bh-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--z-ok);
+}
+
+.zs-bh-fill[data-tone="warn"] {
+  background: var(--z-warn);
+}
+
+.zs-bh-trust-value {
+  color: var(--z-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.zs-bh-score {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.zs-bh-score[data-tone="warn"] {
+  font-weight: 600;
+}
+
+.zs-bh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--z-space-2);
+  margin-top: var(--z-space-1);
+}
+
+.zs-bh-data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--z-space-2);
+  margin: 0 0 var(--z-space-3);
+}
+
+.zs-bh-data-actions[hidden] {
+  display: none;
+}
+
+.zs-bh-sure {
+  margin: 0 0 var(--z-space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-2) var(--z-space-3);
+  padding: var(--z-space-2) var(--z-space-3);
+  border-radius: var(--z-radius-s);
+  background: color-mix(in oklab, var(--z-danger) 8%, var(--z-surface));
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+}
+
+.zs-bh-sure-buttons {
+  display: flex;
+  gap: var(--z-space-2);
+}
+
+/* The answer that removes something looks like it: filled with the danger role. */
+.z-btn.zs-bh-yes {
+  border-color: var(--z-danger);
+  background: var(--z-danger);
+  color: var(--z-bg);
+  font-weight: 600;
+}
+
+.zs-bh-what {
+  margin: var(--z-space-3) 0 0;
+}
+
+.zs-bh-needs,
+.zs-bh-damaged {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2) var(--z-space-3);
+  margin: var(--z-space-3) 0 0;
+  padding: var(--z-space-3);
+  border-radius: var(--z-radius-m);
+  background: color-mix(in oklab, var(--z-warn) 10%, var(--z-surface-2));
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+}
+
+.zs-bh-damaged p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.zs-bh-learnt,
+.zs-bh-privacy {
+  margin-top: var(--z-space-5);
+}
+
+.zs-bh-privacy > .zs-devices-help {
+  margin: 0;
+}
+
+.zs-bh-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--z-space-3);
+  margin-top: var(--z-space-2);
+}
+
+@media (max-width: 560px) {
+  .zs-bh-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.zs-bh-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--z-space-3);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface-2);
+}
+
+.zs-bh-side p,
+.zs-bh-side-title {
+  margin: 0;
+}
+
+.zs-bh-side-title {
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  font-weight: 600;
+}
+
+.zs-bh-model {
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+}
+
+.zs-bh-model[data-ready="false"] {
+  color: var(--z-ink-2);
+}
+
+.zs-bh-count,
+.zs-bh-traits {
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+}
+
+.zs-bh-proof {
+  margin-top: 4px;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-xs);
+  line-height: 1.45;
+}
+
+.zs-bh-keyboards {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zs-bh-keyboard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-2);
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+}
+
+.zs-bh-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+  margin: var(--z-space-2) 0 var(--z-space-3);
+}
+
+.zs-bh-facts > div {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: var(--z-space-3);
+  font-size: var(--z-text-s);
+}
+
+.zs-bh-facts dt {
+  color: var(--z-ink-2);
+}
+
+.zs-bh-facts dd {
+  margin: 0;
+  color: var(--z-ink);
+  overflow-wrap: anywhere;
+}
+
+.zs-bh-none {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.zs-bh-none .z-glyph {
+  color: var(--z-ok);
+}
+
+/* The path on its own line, broken anywhere rather than run past the edge; the size
+   after it, whole. */
+.zs-bh-path {
+  display: block;
+  font-family: var(--z-font-mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.zs-bh-path[hidden] {
+  display: none;
+}
+
+.zs-bh-size {
+  color: var(--z-ink-2);
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .zs-bh-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .zs-bh-actions .z-btn {
+    flex: 1 1 calc(50% - var(--z-space-2));
+    min-height: 36px;
+  }
+}
+
+.zs-lock-reason {
+  margin: 10px auto 0;
+  padding: 6px 12px;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid color-mix(in oklab, var(--z-warn) 45%, transparent);
+  border-radius: var(--z-radius-m);
+  background: color-mix(in oklab, var(--z-warn) 12%, transparent);
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  line-height: 1.4;
+}
+
+.zs-lock-reason[hidden] {
+  display: none;
+}
+
+.zs-signin-bh {
+  margin-top: var(--z-space-3);
+}

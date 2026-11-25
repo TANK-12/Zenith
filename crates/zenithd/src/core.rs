@@ -63,6 +63,9 @@ pub struct Core {
     pub calc_units: calc::Units,
     /// `registry/actions.json`: what search can do besides settings.
     pub actions: Value,
+    /// `registry/careful.json`: what wants the passcode while behaviour
+    /// sign-in's trust is low.
+    pub careful: Value,
     /// Which results were picked for which searches (`learned/search.json`).
     pub picks: Picks,
     /// `registry/music.json`.
@@ -93,6 +96,7 @@ impl Core {
             search_sources: Value::Null,
             calc_units: calc::Units::default(),
             actions: Value::Null,
+            careful: Value::Null,
             music_rules: music::Rules::from(&Value::Null),
             music: music::Library::default(),
             forge_registry: Value::Null,
@@ -103,6 +107,7 @@ impl Core {
         core.search_sources = core.own_registry("search-sources.json");
         core.calc_units = calc::Units::from(&core.own_registry("units.json"));
         core.actions = core.own_registry("actions.json");
+        core.careful = core.own_registry("careful.json");
         core.music_rules = music::Rules::from(&core.own_registry("music.json"));
         core.forge_registry = core.own_registry("forge.json");
         core.start_store();

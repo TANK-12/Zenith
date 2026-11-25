@@ -8,6 +8,7 @@
 //! keeps its state in plain files under its home folder and uses
 //! zenith-core's undo store for versioned units. Standard library only.
 
+pub mod behaviour;
 pub mod calc;
 pub mod config;
 pub mod core;

@@ -111,8 +111,10 @@ fn button(action: &str, token: &str, fields: &[(&str, &str)], label: &str) -> St
     )
 }
 
-/// The page, with an optional message from the last action.
-pub fn page(core: &Core, token: &str, message: Option<&str>) -> String {
+/// The page, with an optional message from the last action; `careful`:
+/// behaviour sign-in's trust is low, so careful steps need the passcode
+/// first, which a form here takes.
+pub fn page(core: &Core, token: &str, message: Option<&str>, careful: bool) -> String {
     let mut b = String::new();
     open(&mut b, "Zenith recovery", None);
     b.push_str(
@@ -123,6 +125,17 @@ pub fn page(core: &Core, token: &str, message: Option<&str>) -> String {
         b.push_str(&format!(
             "<div class=\"card msg\" role=\"status\"><p>{}</p></div>",
             html(m)
+        ));
+    }
+    if careful {
+        b.push_str(&format!(
+            "<div class=\"card\"><p>Typing or mouse rhythm looks unfamiliar, so undoing a change to a careful setting (such as reach on the local network) or rolling settings back needs your passcode first.</p>\
+<form method=\"post\" action=\"/recovery/confirm\" class=\"unlock\">\
+<input type=\"hidden\" name=\"token\" value=\"{}\">\
+<label for=\"passcode\">Passcode</label>\
+<input id=\"passcode\" name=\"passcode\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\" autocapitalize=\"off\" required>\
+<button type=\"submit\">Confirm</button></form></div>",
+            html(token)
         ));
     }
 

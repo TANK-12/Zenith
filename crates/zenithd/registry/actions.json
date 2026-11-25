@@ -99,6 +99,22 @@
       ],
       "verb": "Open",
       "local_only": true
+    },
+    {
+      "id": "behaviour",
+      "title": "Behaviour sign-in",
+      "detail": "See, pause, test or delete what Zenith learnt about your typing",
+      "words": [
+        "behaviour",
+        "behavior",
+        "typing",
+        "rhythm",
+        "keystroke",
+        "biometric",
+        "mouse"
+      ],
+      "verb": "Open",
+      "local_only": true
     }
   ]
 }

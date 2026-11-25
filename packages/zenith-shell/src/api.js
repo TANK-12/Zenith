@@ -2,7 +2,8 @@
 // errors. zenithd answers only its own pages (Host and Origin checks), so this file has
 // no secrets of its own. An error carries zenithd's status and answer (err.status,
 // err.data); a 423 anywhere but the sign-in itself means Zenith was locked meanwhile, and
-// the page hears of it as zenith:locked.
+// the page hears of it as zenith:locked. A 428 (behaviour sign-in's careful action while
+// trust is low) asks onCareful for the passcode and, once it is right, tries again.
 
 export class Core {
   constructor(base = "", fetchFn = globalThis.fetch?.bind(globalThis)) {
@@ -11,6 +12,9 @@ export class Core {
     this.token = null;
     // True when this page runs on another device, through the reach port (ADR-010).
     this.remote = false;
+    // Asks for the passcode when a change is careful (behaviour.js): resolves true once
+    // zenithd took it. Null: a 428 is an error like any other.
+    this.onCareful = null;
   }
 
   /** Fetch this start's token (changes need it) and whether this is another device. */
@@ -35,7 +39,7 @@ export class Core {
    * stops) leaves the page holding the old one. The token sent is kept, so a new one that
    * arrived while this request was on its way (zenith:core-restarted) still counts as new.
    */
-  async #call(method, path, body, again = true) {
+  async #call(method, path, body, again = true, ask = true) {
     const init = { method, cache: "no-store", headers: {} };
     const sent = this.token ?? "";
     if (body !== undefined) {
@@ -62,7 +66,18 @@ export class Core {
         // No new token: the refusal below stands.
       }
       const fresh = Boolean(this.token) && this.token !== sent;
-      if (fresh) return this.#call(method, path, body, false);
+      if (fresh) return this.#call(method, path, body, false, ask);
+    }
+    if (
+      res.status === 428 && data?.code === "passcode" && ask && this.onCareful
+    ) {
+      let confirmed = false;
+      try {
+        confirmed = await this.onCareful(data, path, body);
+      } catch {
+        confirmed = false;
+      }
+      if (confirmed) return this.#call(method, path, body, again, false);
     }
     if (!res.ok) {
       const err = new Error(data?.error ?? `Zenith's core said ${res.status}`);

@@ -887,6 +887,29 @@ impl Gate {
         Ok(v)
     }
 
+    /// Checks the passcode while Zenith is unlocked, for a step that wants
+    /// it again (behaviour sign-in's "That was me"): the same count and
+    /// waits as an unlock, so it is never a cheaper way to guess.
+    pub fn confirm(&self, given: &str) -> Result<(), Refusal> {
+        let ready = |s: &SignIn| match &s.damaged {
+            Some(d) => Err(Refusal::Damaged(d.clone())),
+            None if s.locked => Err(Refusal::Locked),
+            None if s.passcode.is_none() => Err(Refusal::NoPasscode),
+            None => Ok(()),
+        };
+        let first = ready(&hold(&self.state));
+        first?;
+        if given.is_empty() {
+            return Err(Refusal::Empty);
+        }
+        let _turn = try_turn(&self.turn)?;
+        let again = ready(&hold(&self.state));
+        again?;
+        self.check(given)?;
+        self.settle();
+        Ok(())
+    }
+
     /// Sets the passcode, or changes it: then `current` must be right, and
     /// a wrong one counts as a try. Only while unlocked.
     pub fn set(&self, new: &str, current: Option<&str>) -> Result<Value, Refusal> {

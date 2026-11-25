@@ -36,6 +36,8 @@ import { openDevices } from "./devices.js";
 import { openLearned } from "./learned.js";
 import { isLocked, recheckLock, showLock } from "./lock.js";
 import { openSignin } from "./signin.js";
+import { refreshBehaviour, startBehaviour } from "./behaviour.js";
+import { openBehaviour } from "./behaviour-page.js";
 
 // A stand-in wallpaper for tint mode until the desktop hands Zenith the real one.
 const WALLPAPER = "../zenith-ui/showcase/walls/day.jpg";
@@ -333,11 +335,23 @@ const ACTIONS = {
   learned: () => learned(),
   lock: () => lockNow(),
   signin: () => signinDialog(),
+  behaviour: () => behaviourPage(),
 };
 
 /** Sign-in (signin.js): set, change or remove the passcode, and lock now. */
 function signinDialog(opts) {
-  return openSignin({ core, say, lock: lockNow }, opts);
+  return openSignin({
+    core,
+    say,
+    lock: lockNow,
+    behaviour: refreshBehaviour,
+    openBehaviour: () => behaviourPage(),
+  }, opts);
+}
+
+/** Behaviour sign-in's page (behaviour-page.js): see, pause, test or delete what it learnt. */
+function behaviourPage() {
+  return openBehaviour({ core, say, signin: () => signinDialog() });
 }
 
 /** What the lock screen needs from the shell (lock.js). */
@@ -365,6 +379,8 @@ async function locked(status, { refresh = false } = {}) {
   if (isLocked()) return;
   await showLock(lockContext(), status);
   signinChannel?.postMessage({ type: "unlocked" });
+  // Unlocked: behaviour sign-in listens again (and may offer to learn a new keyboard).
+  refreshBehaviour();
   if (refresh && settings && !pane.dataset.app) await show(current);
 }
 
@@ -735,6 +751,13 @@ async function start() {
   settings = new Settings(values);
   wire();
   await applyLook();
+  await startBehaviour({
+    core,
+    header,
+    say,
+    lock: lockNow,
+    openPage: behaviourPage,
+  });
   shell.setPanes(1);
   const first = new URLSearchParams(location.search).get("place") ?? "home";
   if (first !== "home" && PLACES.some((x) => x.id === first)) {
@@ -753,6 +776,10 @@ async function start() {
   // /?open=signin opens Sign-in the same way.
   if (new URLSearchParams(location.search).get("open") === "signin") {
     await signinDialog();
+  }
+  // /?open=behaviour opens behaviour sign-in's page.
+  if (new URLSearchParams(location.search).get("open") === "behaviour") {
+    await behaviourPage();
   }
   // A lock from elsewhere (another window, zenithd itself) shows here as soon as it is
   // heard of: a 423 on any call, a word from another window, or this window coming back.

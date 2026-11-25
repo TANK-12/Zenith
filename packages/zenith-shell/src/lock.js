@@ -23,6 +23,7 @@ function build() {
       <p class="zs-lock-time" aria-hidden="true"></p>
       <p class="zs-lock-date"></p>
       <h1 class="zs-lock-title" id="zs-lock-title" tabindex="-1">${LOCKED_TITLE}</h1>
+      <p class="zs-lock-reason" hidden>Locked: the typing or mouse rhythm looked unfamiliar.</p>
       <form class="zs-lock-form" novalidate>
         <div class="zs-lock-field">
           <input class="z-input zs-lock-input" type="password" name="zenith-passcode"
@@ -50,6 +51,7 @@ function build() {
     time: q(".zs-lock-time"),
     date: q(".zs-lock-date"),
     title: q(".zs-lock-title"),
+    reason: q(".zs-lock-reason"),
     form: q(".zs-lock-form"),
     input: q(".zs-lock-input"),
     show: q(".zs-lock-show"),
@@ -147,6 +149,9 @@ function draw(status) {
   view.form.hidden = remote || damaged;
   view.away.hidden = !remote;
   view.damaged.hidden = remote || !damaged;
+  // Behaviour sign-in locked it (never unlocks it): said once, calmly, under the title.
+  view.reason.hidden = remote || damaged ||
+    view.status.lockReason !== "behaviour";
   // The damage line already names the reset, so the foot does not say it twice.
   view.forgot.hidden = remote || damaged;
   const line = lockLine(view.status);
