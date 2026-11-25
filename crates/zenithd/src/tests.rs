@@ -12,9 +12,9 @@ use std::net::TcpStream;
 use std::path::PathBuf;
 
 const SETTINGS: &str = r#"{"settings":[
-  {"id":"look.mode","group":"Look","label":"Mode","type":"choice","default":"auto","help":"Light or dark.","options":[{"value":"auto"},{"value":"light"},{"value":"dark"}]},
+  {"id":"look.mode","group":"Look","label":"Mode","type":"choice","default":"auto","help":"Light or dark.","options":[{"value":"auto"},{"value":"light","alone":["light"]},{"value":"dark","words":["night"],"alone":["dark"]}]},
   {"id":"look.style","group":"Look","label":"Style","type":"choice","default":"zenith","optionsFrom":"looks"},
-  {"id":"sound.level","group":"Sound","label":"Sound","type":"choice","default":"off","options":[{"value":"off"},{"value":"touches"},{"value":"full"}]},
+  {"id":"sound.level","group":"Sound","label":"Sound","type":"choice","default":"off","options":[{"value":"off","alone":["mute"]},{"value":"touches"},{"value":"full"}]},
   {"id":"sound.player","group":"Sound","label":"Music player","type":"planned"}
 ]}"#;
 
@@ -57,6 +57,14 @@ impl Scratch {
         w(
             "crates/zenithd/registry/forge.json",
             include_str!("../registry/forge.json"),
+        );
+        w(
+            "crates/zenithd/registry/units.json",
+            include_str!("../registry/units.json"),
+        );
+        w(
+            "crates/zenithd/registry/actions.json",
+            include_str!("../registry/actions.json"),
         );
         w("packages/zenith-ui/src/settings.json", SETTINGS);
         w(
@@ -549,7 +557,14 @@ fn search_finds_places_and_settings_and_hides_planned_places() {
     let c = scratch.start();
     let r = c.get("/api/search?q=mode").json();
     let groups = r.get("groups").unwrap().as_array().unwrap();
-    assert_eq!(groups[0].str_of("id"), Some("settings"));
+    let settings = groups
+        .iter()
+        .find(|g| g.str_of("id") == Some("settings"))
+        .unwrap();
+    assert_eq!(
+        settings.get("items").unwrap().as_array().unwrap()[0].str_of("title"),
+        Some("Mode")
+    );
     let r = c.get("/api/search?q=home").json().to_json();
     assert!(r.contains("zenith://home"));
     assert!(!c
@@ -560,6 +575,214 @@ fn search_finds_places_and_settings_and_hides_planned_places() {
     assert_eq!(
         c.get("/api/search?q=").json().get("groups"),
         Some(&Value::Arr(vec![]))
+    );
+}
+
+fn group_of(answer: &Value, id: &str) -> Option<Value> {
+    answer
+        .get("groups")?
+        .as_array()?
+        .iter()
+        .find(|g| g.str_of("id") == Some(id))
+        .cloned()
+}
+
+fn first_item(group: &Value) -> Value {
+    group.get("items").unwrap().as_array().unwrap()[0].clone()
+}
+
+#[test]
+fn search_forgives_typos_and_answers_maths_first() {
+    let scratch = Scratch::new();
+    let c = scratch.start();
+    // A swapped pair still finds Mode, and the answer says these are guesses.
+    let r = c.get("/api/search?q=moed").json();
+    assert_eq!(r.get("near"), Some(&Value::Bool(true)), "{}", r.to_json());
+    let hit = first_item(&group_of(&r, "settings").unwrap());
+    assert_eq!(hit.str_of("title"), Some("Mode"));
+    assert_eq!(hit.str_of("match"), Some("typo"));
+    assert!(group_of(&r, "do").is_none(), "a guess never acts");
+    // What matches as typed keeps the guesses out.
+    let r = c.get("/api/search?q=mode").json();
+    assert_eq!(r.get("near"), Some(&Value::Bool(false)));
+    // Maths, percentages and units: one answer, first.
+    let r = c.get("/api/search?q=18%25%20of%20240").json();
+    let groups = r.get("groups").unwrap().as_array().unwrap();
+    assert_eq!(groups[0].str_of("id"), Some("answer"));
+    let a = first_item(&groups[0]);
+    assert_eq!(a.str_of("title"), Some("43.2"));
+    assert_eq!(a.get("open").unwrap().str_of("answer"), Some("43.2"));
+    let r = c.get("/api/search?q=5%20km%20in%20miles").json();
+    let a = first_item(&group_of(&r, "answer").unwrap());
+    assert!(
+        a.str_of("title").unwrap().starts_with("3.10"),
+        "{}",
+        a.to_json()
+    );
+    let r = c.get("/api/search?q=1%2F0").json();
+    let a = first_item(&group_of(&r, "answer").unwrap());
+    assert_eq!(a.str_of("title"), Some("No answer"));
+    assert!(a.get("open").unwrap().get("answer").is_none());
+    // Plain words are not maths.
+    assert!(group_of(&c.get("/api/search?q=home").json(), "answer").is_none());
+}
+
+#[test]
+fn search_sets_a_value_only_when_the_query_names_it() {
+    let scratch = Scratch::new();
+    let c = scratch.start();
+    let find = |q: &str| c.get(&format!("/api/search?q={q}")).json();
+    // "dark" names one setting's value: it leads, ready to set.
+    let r = find("dark");
+    let first = &r.get("groups").unwrap().as_array().unwrap()[0];
+    assert_eq!(first.str_of("id"), Some("do"), "{}", r.to_json());
+    let item = first_item(first);
+    assert_eq!(item.str_of("title"), Some("Mode: Dark"));
+    assert_eq!(item.str_of("detail"), Some("Now Auto"));
+    assert_eq!(item.str_of("target"), Some("set:look.mode=dark"));
+    let open = item.get("open").unwrap();
+    assert_eq!(open.str_of("set"), Some("look.mode"));
+    assert_eq!(open.str_of("value"), Some("dark"));
+    // Optional words ride along; the value in use says so.
+    let r = find("turn%20on%20dark%20mode");
+    assert_eq!(
+        first_item(&group_of(&r, "do").unwrap()).str_of("title"),
+        Some("Mode: Dark")
+    );
+    let r = find("auto%20mode");
+    assert_eq!(
+        first_item(&group_of(&r, "do").unwrap()).str_of("detail"),
+        Some("In use now")
+    );
+    // An alias wants the setting named; a value word shared with other
+    // settings ("off") wants it too; mute names Sound: Off by itself.
+    let title_of = |q: &str| {
+        let r = find(q);
+        first_item(&group_of(&r, "do").unwrap())
+            .str_of("title")
+            .map(String::from)
+    };
+    assert_eq!(title_of("night%20mode").as_deref(), Some("Mode: Dark"));
+    assert_eq!(title_of("mute").as_deref(), Some("Sound: Off"));
+    assert_eq!(title_of("sound%20full").as_deref(), Some("Sound: Full"));
+    // The last word may be the start of the setting's name while it is typed.
+    assert_eq!(title_of("dark%20mod").as_deref(), Some("Mode: Dark"));
+    // No change from: the setting alone, a typo, a word start, a lone alias or
+    // label, a stray word, or words that only sound like an action.
+    for q in [
+        "mode",
+        "drak",
+        "dar",
+        "da",
+        "night",
+        "off",
+        "full",
+        "turn%20on",
+        "mdoe",
+        "info",
+        "red",
+        "und",
+        "dark%20light",
+        "dark%20xyz",
+    ] {
+        let r = find(q).to_json();
+        assert!(!r.contains(r#""set":"#), "{q}: {r}");
+        assert!(
+            !r.contains(r#""action":"undo""#) && !r.contains(r#""action":"redo""#),
+            "{q}: {r}"
+        );
+    }
+    // Actions: undo says what it would take back.
+    let set = c.post("/api/settings", r#"{"changes":{"look.mode":"dark"}}"#);
+    assert_eq!(set.status, 200);
+    let undo = first_item(&group_of(&find("undo"), "do").unwrap());
+    assert_eq!(undo.str_of("title"), Some("Undo"));
+    assert_eq!(
+        undo.str_of("detail"),
+        Some("Last change: Mode: the default to dark")
+    );
+    assert_eq!(undo.get("open").unwrap().str_of("action"), Some("undo"));
+    assert!(
+        group_of(&find("un"), "do").is_none(),
+        "two letters never act"
+    );
+    // With nothing to undo, Undo says so and carries no verb.
+    assert_eq!(c.post("/api/settings/undo", "{}").status, 200);
+    let undo = first_item(&group_of(&find("undo"), "do").unwrap());
+    assert_eq!(undo.str_of("detail"), Some("Nothing to undo now"));
+    assert!(undo.get("verb").is_none());
+}
+
+#[test]
+fn search_learns_picks_under_a_keyed_hash_and_forgets_them() {
+    let scratch = Scratch::new();
+    let c = scratch.start();
+    let find = |q: &str| c.get(&format!("/api/search?q={q}")).json();
+    let pick = |q: &str, t: &str| {
+        c.post(
+            "/api/search/picked",
+            &format!(r#"{{"query":"{q}","target":"{t}"}}"#),
+        )
+    };
+    let sound = |r: &Value| first_item(&group_of(r, "settings").unwrap());
+    // A typo finds Sound as a guess; one pick lifts it but is not a shortcut yet.
+    let r = find("sond");
+    assert_eq!(r.get("near"), Some(&Value::Bool(true)));
+    assert_eq!(sound(&r).str_of("match"), Some("typo"));
+    assert_eq!(pick("sond", "setting:sound.level").status, 200);
+    let r = find("sond");
+    assert_eq!(
+        r.get("near"),
+        Some(&Value::Bool(true)),
+        "one pick is not a shortcut"
+    );
+    assert_eq!(sound(&r).get("learned").and_then(Value::as_f64), Some(1.0));
+    // Two picks (any case and spacing) make a shortcut: found as typed now.
+    let learned = pick("Sond ", "setting:sound.level").json();
+    assert_eq!(learned.get("queries").and_then(Value::as_f64), Some(1.0));
+    assert_eq!(learned.get("shortcuts").and_then(Value::as_f64), Some(1.0));
+    let r = find("SOND");
+    assert_eq!(r.get("near"), Some(&Value::Bool(false)));
+    assert_eq!(sound(&r).str_of("title"), Some("Sound"));
+    assert_eq!(sound(&r).str_of("match"), Some("exact"));
+    assert_eq!(sound(&r).get("learned").and_then(Value::as_f64), Some(2.0));
+    let file = fs::read_to_string(scratch.root.join("home/learned/search.json")).unwrap();
+    assert!(
+        !file.to_lowercase().contains("sond"),
+        "no query text on disk"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &str| {
+            fs::metadata(scratch.root.join(p))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        assert_eq!(mode("home/learned/search.json"), 0o600);
+        assert_eq!(mode("home/learned"), 0o700);
+    }
+    assert_eq!(pick("", "setting:sound.level").status, 400);
+    // Only a real result of the text can be learnt: no planted shortcuts.
+    assert_eq!(pick("hello", "set:sound.level=full").status, 400);
+    assert_eq!(pick("sond", "action:undo").status, 400);
+    // Forget: gone from search and from the disk.
+    let gone = c.post("/api/search/forget", "{}").json();
+    assert_eq!(gone.get("queries").and_then(Value::as_f64), Some(0.0));
+    assert!(!scratch.root.join("home/learned/search.json").exists());
+    assert!(sound(&find("sond")).get("learned").is_none());
+    // Learning off: picks are not kept.
+    let off = c.post("/api/settings", r#"{"changes":{"search.learn":false}}"#);
+    assert_eq!(off.status, 200, "{}", off.text());
+    pick("sond", "setting:sound.level");
+    let again = pick("sond", "setting:sound.level").json();
+    assert_eq!(again.get("learning"), Some(&Value::Bool(false)));
+    assert_eq!(again.get("queries").and_then(Value::as_f64), Some(0.0));
+    assert_eq!(
+        c.get("/api/search/learned").json().get("learning"),
+        Some(&Value::Bool(false))
     );
 }
 
@@ -991,6 +1214,15 @@ Content-Length: 4\r\n\r\ncode",
             Some("That setting can only be changed on the main machine")
         );
     }
+    // Search on a paired device: no learning there, no path to this machine's files.
+    for path in ["/api/search/picked", "/api/search/forget"] {
+        let body = r#"{"query":"mode","target":"setting:look.mode"}"#;
+        assert_eq!(post(path, JSON, body, &mine).status, 403, "{path}");
+    }
+    let learned = get("/api/search/learned", &cookie).json();
+    assert_eq!(learned.get("file"), Some(&Value::Null));
+    let found = get("/api/search?q=reach%20on", &cookie).text();
+    assert!(!found.contains(r#""set":"reach.lan""#), "{found}");
     let listed = get("/api/devices", &cookie).json();
     assert_eq!(listed.get("pairing"), Some(&Value::Null));
     assert_eq!(listed.get("remote"), Some(&Value::Bool(true)));

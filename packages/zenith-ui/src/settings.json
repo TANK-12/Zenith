@@ -1,5 +1,5 @@
 {
-  "about": "The one settings registry (DESIGN.md sections 2 and 4). The right drawer's groups and each pane's settings button are filtered views of it, never a second settings home. optionsFrom: a choice whose options come from another registry (looks: tokens/looks.json). display wrap: a segmented control in rows of three. type: choice, toggle, range or planned. module: which part of Zenith a setting belongs to.",
+  "about": "The one settings registry (DESIGN.md sections 2 and 4). The right drawer's groups and each pane's settings button are filtered views of it, never a second settings home. optionsFrom: a choice whose options come from another registry (looks: tokens/looks.json). display wrap: a segmented control in rows of three. type: choice, toggle, range or planned. module: which part of Zenith a setting belongs to. An option's words (optional) are other names search knows it by with the setting named (night mode); its alone list holds the few words that name it by themselves in search (dark, mute).",
   "settings": [
     {
       "id": "look.style",
@@ -23,15 +23,30 @@
       "options": [
         {
           "value": "auto",
-          "label": "Auto"
+          "label": "Auto",
+          "words": [
+            "automatic"
+          ]
         },
         {
           "value": "light",
-          "label": "Light"
+          "label": "Light",
+          "words": [
+            "day"
+          ],
+          "alone": [
+            "light"
+          ]
         },
         {
           "value": "dark",
-          "label": "Dark"
+          "label": "Dark",
+          "words": [
+            "night"
+          ],
+          "alone": [
+            "dark"
+          ]
         }
       ],
       "when": "look.style=zenith"
@@ -56,11 +71,17 @@
       "options": [
         {
           "value": "wallpaper",
-          "label": "Wallpaper"
+          "label": "Wallpaper",
+          "words": [
+            "background"
+          ]
         },
         {
           "value": "fixed",
-          "label": "Fixed"
+          "label": "Fixed",
+          "words": [
+            "custom"
+          ]
         }
       ],
       "when": "look.tint&look.style=zenith"
@@ -89,11 +110,19 @@
       "options": [
         {
           "value": "on",
-          "label": "On"
+          "label": "On",
+          "words": [
+            "blur",
+            "frosted",
+            "translucent"
+          ]
         },
         {
           "value": "solid",
-          "label": "Solid"
+          "label": "Solid",
+          "words": [
+            "opaque"
+          ]
         }
       ],
       "when": "look.tint|look.style!=zenith"
@@ -120,11 +149,18 @@
       "options": [
         {
           "value": "icons",
-          "label": "Icons"
+          "label": "Icons",
+          "words": [
+            "compact"
+          ]
         },
         {
           "value": "words",
-          "label": "Icons and words"
+          "label": "Icons and words",
+          "words": [
+            "labels",
+            "names"
+          ]
         }
       ]
     },
@@ -138,19 +174,32 @@
       "options": [
         {
           "value": "100",
-          "label": "100%"
+          "label": "100%",
+          "words": [
+            "normal"
+          ]
         },
         {
           "value": "112",
-          "label": "112%"
+          "label": "112%",
+          "words": [
+            "medium"
+          ]
         },
         {
           "value": "125",
-          "label": "125%"
+          "label": "125%",
+          "words": [
+            "large"
+          ]
         },
         {
           "value": "150",
-          "label": "150%"
+          "label": "150%",
+          "words": [
+            "largest",
+            "huge"
+          ]
         }
       ]
     },
@@ -164,15 +213,27 @@
       "options": [
         {
           "value": "system",
-          "label": "System"
+          "label": "System",
+          "words": [
+            "default"
+          ]
         },
         {
           "value": "calm",
-          "label": "Calm"
+          "label": "Calm",
+          "words": [
+            "reduce",
+            "reduced",
+            "gentle"
+          ]
         },
         {
           "value": "off",
-          "label": "Off"
+          "label": "Off",
+          "words": [
+            "none",
+            "still"
+          ]
         }
       ]
     },
@@ -187,15 +248,31 @@
       "options": [
         {
           "value": "off",
-          "label": "Off"
+          "label": "Off",
+          "words": [
+            "silent"
+          ],
+          "alone": [
+            "mute"
+          ]
         },
         {
           "value": "touches",
-          "label": "Touches"
+          "label": "Touches",
+          "words": [
+            "clicks",
+            "taps"
+          ]
         },
         {
           "value": "full",
-          "label": "Full"
+          "label": "Full",
+          "words": [
+            "loud"
+          ],
+          "alone": [
+            "unmute"
+          ]
         }
       ]
     },
@@ -225,11 +302,17 @@
       "options": [
         {
           "value": "hex",
-          "label": "Hex"
+          "label": "Hex",
+          "words": [
+            "hexadecimal"
+          ]
         },
         {
           "value": "oklch",
-          "label": "OKLCH"
+          "label": "OKLCH",
+          "words": [
+            "lch"
+          ]
         }
       ]
     },

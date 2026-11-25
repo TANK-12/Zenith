@@ -1,0 +1,377 @@
+{
+  "about": "Units Ask's calculator converts between (crates/zenithd/src/calc.rs), as in \"72 f to c\" or \"5 km in mi\". A value in a unit is value * factor + offset in its dimension's base unit (metre, gram, kelvin, byte, second, litre); offset is 0 when left out. names are what may be typed, compared without case; label is what the answer shows. A cup is the metric 250 ml. Adding a unit is one entry here.",
+  "units": [
+    {
+      "label": "mm",
+      "dim": "length",
+      "factor": 0.001,
+      "names": [
+        "mm",
+        "millimetre",
+        "millimetres",
+        "millimeter",
+        "millimeters"
+      ]
+    },
+    {
+      "label": "cm",
+      "dim": "length",
+      "factor": 0.01,
+      "names": [
+        "cm",
+        "centimetre",
+        "centimetres",
+        "centimeter",
+        "centimeters"
+      ]
+    },
+    {
+      "label": "m",
+      "dim": "length",
+      "factor": 1,
+      "names": [
+        "m",
+        "metre",
+        "metres",
+        "meter",
+        "meters"
+      ]
+    },
+    {
+      "label": "km",
+      "dim": "length",
+      "factor": 1000,
+      "names": [
+        "km",
+        "kilometre",
+        "kilometres",
+        "kilometer",
+        "kilometers"
+      ]
+    },
+    {
+      "label": "in",
+      "dim": "length",
+      "factor": 0.0254,
+      "names": [
+        "in",
+        "inch",
+        "inches"
+      ]
+    },
+    {
+      "label": "ft",
+      "dim": "length",
+      "factor": 0.3048,
+      "names": [
+        "ft",
+        "foot",
+        "feet"
+      ]
+    },
+    {
+      "label": "yd",
+      "dim": "length",
+      "factor": 0.9144,
+      "names": [
+        "yd",
+        "yard",
+        "yards"
+      ]
+    },
+    {
+      "label": "mi",
+      "dim": "length",
+      "factor": 1609.344,
+      "names": [
+        "mi",
+        "mile",
+        "miles"
+      ]
+    },
+    {
+      "label": "mg",
+      "dim": "mass",
+      "factor": 0.001,
+      "names": [
+        "mg",
+        "milligram",
+        "milligrams"
+      ]
+    },
+    {
+      "label": "g",
+      "dim": "mass",
+      "factor": 1,
+      "names": [
+        "g",
+        "gram",
+        "grams"
+      ]
+    },
+    {
+      "label": "kg",
+      "dim": "mass",
+      "factor": 1000,
+      "names": [
+        "kg",
+        "kilo",
+        "kilos",
+        "kilogram",
+        "kilograms"
+      ]
+    },
+    {
+      "label": "oz",
+      "dim": "mass",
+      "factor": 28.349523125,
+      "names": [
+        "oz",
+        "ounce",
+        "ounces"
+      ]
+    },
+    {
+      "label": "lb",
+      "dim": "mass",
+      "factor": 453.59237,
+      "names": [
+        "lb",
+        "lbs",
+        "pound",
+        "pounds"
+      ]
+    },
+    {
+      "label": "st",
+      "dim": "mass",
+      "factor": 6350.29318,
+      "names": [
+        "st",
+        "stone",
+        "stones"
+      ]
+    },
+    {
+      "label": "°C",
+      "dim": "temperature",
+      "factor": 1,
+      "offset": 273.15,
+      "names": [
+        "c",
+        "°c",
+        "celsius",
+        "centigrade"
+      ]
+    },
+    {
+      "label": "°F",
+      "dim": "temperature",
+      "factor": 0.5555555555555556,
+      "offset": 255.37222222222223,
+      "names": [
+        "f",
+        "°f",
+        "fahrenheit"
+      ]
+    },
+    {
+      "label": "K",
+      "dim": "temperature",
+      "factor": 1,
+      "names": [
+        "k",
+        "kelvin"
+      ]
+    },
+    {
+      "label": "B",
+      "dim": "data",
+      "factor": 1,
+      "names": [
+        "b",
+        "byte",
+        "bytes"
+      ]
+    },
+    {
+      "label": "KB",
+      "dim": "data",
+      "factor": 1000,
+      "names": [
+        "kb",
+        "kilobyte",
+        "kilobytes"
+      ]
+    },
+    {
+      "label": "MB",
+      "dim": "data",
+      "factor": 1000000,
+      "names": [
+        "mb",
+        "megabyte",
+        "megabytes"
+      ]
+    },
+    {
+      "label": "GB",
+      "dim": "data",
+      "factor": 1000000000,
+      "names": [
+        "gb",
+        "gigabyte",
+        "gigabytes"
+      ]
+    },
+    {
+      "label": "TB",
+      "dim": "data",
+      "factor": 1000000000000,
+      "names": [
+        "tb",
+        "terabyte",
+        "terabytes"
+      ]
+    },
+    {
+      "label": "KiB",
+      "dim": "data",
+      "factor": 1024,
+      "names": [
+        "kib",
+        "kibibyte",
+        "kibibytes"
+      ]
+    },
+    {
+      "label": "MiB",
+      "dim": "data",
+      "factor": 1048576,
+      "names": [
+        "mib",
+        "mebibyte",
+        "mebibytes"
+      ]
+    },
+    {
+      "label": "GiB",
+      "dim": "data",
+      "factor": 1073741824,
+      "names": [
+        "gib",
+        "gibibyte",
+        "gibibytes"
+      ]
+    },
+    {
+      "label": "TiB",
+      "dim": "data",
+      "factor": 1099511627776,
+      "names": [
+        "tib",
+        "tebibyte",
+        "tebibytes"
+      ]
+    },
+    {
+      "label": "ms",
+      "dim": "time",
+      "factor": 0.001,
+      "names": [
+        "ms",
+        "millisecond",
+        "milliseconds"
+      ]
+    },
+    {
+      "label": "s",
+      "dim": "time",
+      "factor": 1,
+      "names": [
+        "s",
+        "sec",
+        "secs",
+        "second",
+        "seconds"
+      ]
+    },
+    {
+      "label": "min",
+      "dim": "time",
+      "factor": 60,
+      "names": [
+        "min",
+        "mins",
+        "minute",
+        "minutes"
+      ]
+    },
+    {
+      "label": "h",
+      "dim": "time",
+      "factor": 3600,
+      "names": [
+        "h",
+        "hr",
+        "hrs",
+        "hour",
+        "hours"
+      ]
+    },
+    {
+      "label": "days",
+      "dim": "time",
+      "factor": 86400,
+      "names": [
+        "d",
+        "day",
+        "days"
+      ]
+    },
+    {
+      "label": "weeks",
+      "dim": "time",
+      "factor": 604800,
+      "names": [
+        "wk",
+        "wks",
+        "week",
+        "weeks"
+      ]
+    },
+    {
+      "label": "ml",
+      "dim": "volume",
+      "factor": 0.001,
+      "names": [
+        "ml",
+        "millilitre",
+        "millilitres",
+        "milliliter",
+        "milliliters"
+      ]
+    },
+    {
+      "label": "l",
+      "dim": "volume",
+      "factor": 1,
+      "names": [
+        "l",
+        "litre",
+        "litres",
+        "liter",
+        "liters"
+      ]
+    },
+    {
+      "label": "cups",
+      "dim": "volume",
+      "factor": 0.25,
+      "names": [
+        "cup",
+        "cups"
+      ]
+    }
+  ]
+}

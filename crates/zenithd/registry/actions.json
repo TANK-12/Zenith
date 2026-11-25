@@ -1,0 +1,76 @@
+{
+  "about": "What search can do besides setting a value (search-sources.json, builtin do). Each action has an id (the shell's handler for it, in packages/zenith-shell/src/app.js), a title, a verb a face shows for it (Undo, Open), words that also find it, and a detail line: fixed, or from what it would do now (detail_from undo, redo or learned). acts marks an action that changes something: it shows only when the query names it in whole words, never on a guess or a learned shortcut. local_only keeps it off other devices; learn false keeps search from learning picks of it. Adding an action is one entry here and one handler in the shell.",
+  "actions": [
+    {
+      "id": "undo",
+      "title": "Undo",
+      "words": [
+        "revert"
+      ],
+      "detail_from": "undo",
+      "acts": true,
+      "verb": "Undo",
+      "learn": false
+    },
+    {
+      "id": "redo",
+      "title": "Redo",
+      "words": [],
+      "detail_from": "redo",
+      "acts": true,
+      "verb": "Redo",
+      "learn": false
+    },
+    {
+      "id": "change-this",
+      "title": "Change this screen",
+      "detail": "Write a wish for what you see",
+      "words": [
+        "wish",
+        "improve",
+        "feedback",
+        "suggest"
+      ],
+      "verb": "Open"
+    },
+    {
+      "id": "devices",
+      "title": "Devices and reach",
+      "detail": "Phones and browsers that reach Zenith",
+      "words": [
+        "phone",
+        "pair",
+        "pairing",
+        "machines",
+        "network",
+        "lan"
+      ],
+      "verb": "Open"
+    },
+    {
+      "id": "quick-settings",
+      "title": "Quick settings",
+      "detail": "Open the settings drawer",
+      "words": [
+        "drawer"
+      ],
+      "verb": "Open"
+    },
+    {
+      "id": "learned",
+      "title": "What Zenith learnt",
+      "verb": "Open",
+      "detail_from": "learned",
+      "words": [
+        "forget",
+        "clear",
+        "learned",
+        "learn",
+        "picks",
+        "history",
+        "privacy"
+      ],
+      "learn": false
+    }
+  ]
+}

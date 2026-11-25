@@ -1,6 +1,35 @@
 {
-  "about": "What the search and ask palette searches, in the order groups are shown. A file source reads a list in a repo file: title, detail and open name fields of each item, words adds more fields to match, open_as names the key the face gets (address, app, track), hide_when leaves out items whose fields match. builtin sources are settings (the registry), wishes and asks (the records), apps (the Forge bridge) and music (the music folders, once listed). Adding a source is one entry here.",
+  "about": "What the search and ask palette searches. A file source reads a list in a repo file: title, detail and open name fields of each item, words adds more fields to match, open_as names the key the face gets (address, app, track), hide_when leaves out items whose fields match. builtin sources are calc (one answer for maths, percentages and unit conversions, units from units.json; always shown first), do (setting values to set and actions from actions.json; shown only when the query names the value in whole words, and the setting too unless the option's alone list names the value by itself; optional lists words such as turn or set that a do query may carry without needing them), settings (the registry), wishes and asks (the records), apps (the Forge bridge) and music (the music folders, once listed). Groups come best match first, this order breaking ties. hide_modules leaves out registry entries whose module starts with one of its prefixes (the showcase's own settings). Adding a source is one entry here.",
   "sources": [
+    {
+      "id": "answer",
+      "label": "Answer",
+      "builtin": "calc"
+    },
+    {
+      "id": "do",
+      "label": "Do",
+      "builtin": "do",
+      "optional": [
+        "turn",
+        "switch",
+        "set",
+        "make",
+        "use",
+        "to",
+        "the",
+        "my",
+        "please",
+        "on",
+        "a",
+        "an",
+        "into",
+        "now"
+      ],
+      "hide_modules": [
+        "showcase."
+      ]
+    },
     {
       "id": "places",
       "label": "Places",
@@ -25,7 +54,10 @@
     {
       "id": "settings",
       "label": "Settings",
-      "builtin": "settings"
+      "builtin": "settings",
+      "hide_modules": [
+        "showcase."
+      ]
     },
     {
       "id": "music",

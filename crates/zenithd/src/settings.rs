@@ -634,6 +634,43 @@ impl Settings {
     }
 }
 
+/// Whether a registry `when` rule holds for `values`, as zenith-ui's
+/// `whenMatches` reads it: "a" (truthy), "!a" (falsy), "a=b" and "a!=b"
+/// (equal as text), terms joined by "&" that must all hold, alternatives
+/// joined by "|" ("&" binds first). No rule always holds.
+pub fn when_holds(rule: &str, values: &[(String, Value)]) -> bool {
+    if rule.trim().is_empty() {
+        return true;
+    }
+    let get = |id: &str| values.iter().find(|(k, _)| k == id).map(|(_, v)| v);
+    let truthy = |v: Option<&Value>| match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Num(n)) => *n != 0.0 && !n.is_nan(),
+        Some(Value::Str(s)) => !s.is_empty(),
+        Some(_) => true,
+    };
+    let text = |v: Option<&Value>| match v {
+        None => "undefined".to_string(),
+        Some(Value::Str(s)) => s.clone(),
+        Some(other) => other.to_json(),
+    };
+    let term = |part: &str| {
+        let p = part.trim();
+        if let Some(id) = p.strip_prefix('!') {
+            return !truthy(get(id));
+        }
+        if let Some((id, not)) = p.split_once("!=") {
+            return text(get(id)) != not;
+        }
+        match p.split_once('=') {
+            Some((id, want)) => text(get(id)) == want,
+            None => truthy(get(p)),
+        }
+    };
+    rule.split('|').any(|alt| alt.split('&').all(term))
+}
+
 /// Describes a change in plain words, such as "Mode: Auto to Dark".
 pub fn describe(change: &Change, reg: &Registry) -> String {
     change
@@ -978,5 +1015,35 @@ mod tests {
         assert!(eff.contains(&("look.mode".to_string(), Value::from("auto"))));
         assert_eq!(ignored.len(), 2);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn when_rules_read_as_the_faces_read_them() {
+        let v = |pairs: &[(&str, Value)]| -> Vec<(String, Value)> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect()
+        };
+        let vals = v(&[
+            ("look.style", Value::from("zenith")),
+            ("look.tint", Value::Bool(false)),
+            ("look.hueSource", Value::from("fixed")),
+            ("look.hue", Value::Num(250.0)),
+        ]);
+        assert!(when_holds("", &vals));
+        assert!(when_holds("look.style=zenith", &vals));
+        assert!(!when_holds("look.style!=zenith", &vals));
+        assert!(!when_holds("look.tint", &vals));
+        assert!(when_holds("!look.tint", &vals));
+        assert!(!when_holds("look.tint&look.style=zenith", &vals));
+        assert!(when_holds(
+            "look.hueSource=fixed&look.style=zenith|!look.tint&look.style=zenith",
+            &vals
+        ));
+        assert!(when_holds("look.tint|look.style!=abyss", &vals));
+        assert!(when_holds("look.hue=250", &vals));
+        assert!(!when_holds("missing", &vals));
+        assert!(when_holds("missing!=x", &vals));
     }
 }

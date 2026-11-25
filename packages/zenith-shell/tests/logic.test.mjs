@@ -4,12 +4,14 @@ import { test } from "node:test";
 import { Core } from "../src/api.js";
 import {
   acceptable,
+  askNote,
   balanceGroups,
   greeting,
   groupWeight,
   lookFrom,
   matchesFilter,
   pageSettings,
+  picksText,
   shellSettings,
   toHeaderResults,
   valuesToApply,
@@ -49,6 +51,73 @@ test("search groups flatten into header results with kinds", () => {
     ["wish", "1-a", "Wishes"],
   ]);
   assert.deepEqual(toHeaderResults(null), []);
+});
+
+test("answers, setting values and actions come through with what picking does", () => {
+  const answer = {
+    query: "dark",
+    near: false,
+    groups: [
+      {
+        label: "Answer",
+        items: [{
+          title: "43.2",
+          detail: "18% of 240",
+          open: { answer: "43.2" },
+          verb: "Copy",
+        }],
+      },
+      {
+        label: "Do",
+        items: [
+          {
+            title: "Mode: Dark",
+            detail: "Now Auto",
+            open: { set: "look.mode", value: "dark" },
+            target: "set:look.mode=dark",
+            verb: "Set",
+          },
+          {
+            title: "Show colours as: Hex",
+            open: { set: "tokens.values", value: "hex" },
+          },
+          { title: "Undo", open: { action: "undo" }, verb: "Undo" },
+        ],
+      },
+      {
+        label: "Answer",
+        items: [{ title: "No answer", detail: "x", open: { note: "x" } }],
+      },
+    ],
+  };
+  const r = toHeaderResults(answer, new Set(["look.mode"]));
+  assert.deepEqual(r.map((x) => [x.kind, x.id, x.verb]), [
+    ["answer", "", "Copy"],
+    ["do", "look.mode", "Set"],
+    ["action", "undo", "Undo"],
+    ["note", "", ""],
+  ]);
+  assert.equal(r[0].copy, "43.2");
+  assert.equal(r[1].value, "dark");
+  assert.equal(r[1].target, "set:look.mode=dark");
+  assert.equal(r[2].target, "");
+  assert.equal(askNote(answer), "");
+  assert.equal(
+    askNote({ ...answer, query: "calnder", near: true }),
+    'No exact match for "calnder". These are close:',
+  );
+  assert.equal(askNote({ near: true, groups: [] }), "");
+  assert.equal(askNote(null), "");
+});
+
+test("what search learnt reads in plain words", () => {
+  assert.equal(picksText({ queries: 0, shortcuts: 0 }), "Nothing learnt yet.");
+  assert.equal(picksText(null), "Nothing learnt yet.");
+  assert.equal(picksText({ queries: 1, shortcuts: 0 }), "1 search learnt.");
+  assert.equal(
+    picksText({ queries: 12, shortcuts: 1 }),
+    "12 searches learnt, with 1 shortcut: text you picked the same result for twice.",
+  );
 });
 
 test("setting hits outside the shell's own settings stay out of the results", () => {

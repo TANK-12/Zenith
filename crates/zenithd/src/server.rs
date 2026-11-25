@@ -45,7 +45,8 @@ pub const MAX_REMOTE_CONNECTIONS: usize = 16;
 /// Settings only this machine may change: which folders are read, and
 /// whether the reach port is open. Kept here rather than in the settings
 /// registry, so rolling the registry back can never loosen it.
-const LOCAL_ONLY_SETTINGS: [&str; 2] = ["reach.lan", "music.folders"];
+/// Settings only the main machine may change (search offers them nowhere else).
+pub(crate) const LOCAL_ONLY_SETTINGS: [&str; 2] = ["reach.lan", "music.folders"];
 
 const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; \
 style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; \
@@ -606,7 +607,15 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             let q = req.query_value("q").unwrap_or("");
             refresh_forge(shared, false);
             refresh_music(shared, false);
-            Response::json(200, &search::search(&lock(&shared.core), q))
+            Response::json(200, &search::search(&lock(&shared.core), q, remote))
+        }
+        ("GET", "/api/search/learned") => {
+            let mut v = lock(&shared.core).learned_json();
+            if remote {
+                // Where the file lives is this machine's business.
+                v.set("file", Value::Null);
+            }
+            Response::json(200, &v)
         }
         ("GET", "/api/music") => {
             refresh_music(shared, true);
@@ -656,6 +665,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/units"
             | "/api/notices"
             | "/api/search"
+            | "/api/search/learned"
             | "/api/music"
             | "/api/forge/apps"
             | "/api/devices",
@@ -910,6 +920,28 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
                 Err(e) => Response::error(409, &e),
             }
         }
+        "/api/search/picked" | "/api/search/forget" if remote => Response::error(
+            403,
+            "What search learns is kept and forgotten on the main machine only",
+        ),
+        "/api/search/picked" => {
+            let s = |k: &str| body.str_of(k).unwrap_or("");
+            if !core.learning() {
+                return Response::json(200, &core.learned_json());
+            }
+            // Only a result this text really finds can be learnt for it.
+            if !search::finds(&core, s("query"), s("target")) {
+                return Response::error(400, "That is not a result of that search");
+            }
+            match core.picks.add(s("query"), s("target")) {
+                Ok(()) => Response::json(200, &core.learned_json()),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/search/forget" => match core.picks.forget() {
+            Ok(()) => Response::json(200, &core.learned_json()),
+            Err(e) => Response::error(500, &e),
+        },
         "/api/wishes" | "/api/asks" => {
             let kind = &p["/api/".len()..];
             let s = |k: &str| body.str_of(k).unwrap_or("");

@@ -34,6 +34,8 @@ const isPhone = () => globalThis.matchMedia?.(PHONE).matches ?? false;
 
 export class ZHeader extends HTMLElement {
   static observedAttributes = ["address"];
+  /** Fills Ask and searches (set by #wireAsk). */
+  #askRun = null;
 
   connectedCallback() {
     if (this.bar) return;
@@ -184,6 +186,17 @@ export class ZHeader extends HTMLElement {
     const list = box.querySelector(".z-ask-results");
     let results = [];
     let active = -1;
+    // A line over the results, such as "No exact match": set by a search that returns one.
+    // The listbox holds options only, so screen readers hear it from a status line beside.
+    let note = "";
+    const said = document.createElement("span");
+    said.className = "z-sr";
+    said.setAttribute("role", "status");
+    box.append(said);
+    // The text the results on show were found for, and the newest search still running:
+    // Enter waits for that, so a quick "stop music" never picks from the results of "stop".
+    let shown = "";
+    let latest = Promise.resolve();
     const registries = {
       places: placesData.places,
       settings: SETTINGS,
@@ -191,6 +204,15 @@ export class ZHeader extends HTMLElement {
     };
     const draw = () => {
       list.replaceChildren();
+      const noted = note && results.length ? note : "";
+      if (said.textContent !== noted) said.textContent = noted;
+      if (noted) {
+        const line = document.createElement("div");
+        line.className = "z-ask-note";
+        line.setAttribute("aria-hidden", "true");
+        line.textContent = noted;
+        list.append(line);
+      }
       let group = null;
       results.forEach((r, i) => {
         if (r.group && r.group !== group) {
@@ -206,12 +228,26 @@ export class ZHeader extends HTMLElement {
         opt.id = `z-ask-opt-${i}`;
         opt.setAttribute("role", "option");
         opt.setAttribute("aria-selected", String(i === active));
+        // One clear name, not the parts run together ("Mode: Dark, Now Auto. Set").
+        opt.setAttribute(
+          "aria-label",
+          `${r.label}${r.detail ? `, ${r.detail}` : ""}${
+            r.verb ? `. ${r.verb}` : ""
+          }`,
+        );
         const label = document.createElement("span");
         label.textContent = r.label;
         const detail = document.createElement("span");
         detail.className = "z-meta";
         detail.textContent = r.detail;
         opt.append(label, detail);
+        // What picking it does when that is more than opening (Set, Copy, Undo).
+        if (r.verb) {
+          const verb = document.createElement("span");
+          verb.className = "z-ask-verb";
+          verb.textContent = r.verb;
+          opt.append(verb);
+        }
         opt.addEventListener("pointerdown", (e) => {
           e.preventDefault();
           pick(i);
@@ -243,15 +279,20 @@ export class ZHeader extends HTMLElement {
     const pick = (i) => {
       const r = results[i];
       if (!r) return;
+      // The text these results were found for goes along, so a shell can learn which
+      // result this text leads to.
+      const query = shown;
       input.value = "";
       close();
       // A phone's forced-open Ask bar closes once a result is chosen.
       this.classList.remove("z-ask-forced");
-      this.#emit("z-ask", { result: r });
+      this.#emit("z-ask", { result: r, query });
     };
     // A shell may set `header.search = async (text) => results` to search elsewhere (a
-    // core service); the newest answer wins. `header.askable = true` adds an Ask row that
-    // records the text as a question (Shift+Enter picks it straight away).
+    // core service), or return `{ results, note }` to add a line over them; the newest
+    // answer wins. A result's `verb` shows what picking it does (Set, Copy).
+    // `header.askable = true` adds an Ask row that records the text as a question
+    // (Shift+Enter picks it straight away).
     let asked = 0;
     const askRow = (text) => ({
       kind: "ask",
@@ -264,21 +305,33 @@ export class ZHeader extends HTMLElement {
       const text = input.value.trim();
       const mine = ++asked;
       let found = [];
+      let line = "";
       try {
-        found = this.search
+        const got = this.search
           ? (text ? await this.search(text) : [])
           : searchRegistries(input.value, registries, 7);
+        found = Array.isArray(got) ? got : (got?.results ?? []);
+        line = Array.isArray(got) ? "" : String(got?.note ?? "");
       } catch (err) {
         if (mine === asked) {
           this.say(`Search did not work: ${err.message}`, { error: true });
         }
       }
       if (mine !== asked) return;
+      shown = text;
+      note = line;
       results = this.askable && text ? [...found, askRow(text)] : found;
       active = results.length ? 0 : -1;
       draw();
     };
-    input.addEventListener("input", refresh);
+    input.addEventListener("input", () => {
+      latest = refresh();
+    });
+    this.#askRun = (text) => {
+      input.value = text;
+      latest = refresh();
+      return latest;
+    };
     input.addEventListener("keydown", (e) => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         if (!results.length) return;
@@ -289,8 +342,11 @@ export class ZHeader extends HTMLElement {
       } else if (e.key === "Enter") {
         e.preventDefault();
         if (e.shiftKey && this.askable && input.value.trim()) {
-          results = [askRow(input.value.trim())];
+          shown = input.value.trim();
+          results = [askRow(shown)];
           pick(0);
+        } else if (input.value.trim() !== shown) {
+          latest.then(() => pick(active));
         } else pick(active);
       } else if (e.key === "Escape") {
         if (!list.hidden || input.value) {
@@ -377,6 +433,12 @@ export class ZHeader extends HTMLElement {
       () => this.classList.remove("z-ask-forced"),
       { once: true },
     );
+  }
+
+  /** Open Ask with `text` in it and its results showing (the shell's ?ask= link). */
+  ask(text) {
+    this.focusAsk();
+    return this.#askRun?.(String(text));
   }
 
   /** The drawer toggle button for a side. */

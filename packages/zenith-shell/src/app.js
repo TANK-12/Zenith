@@ -19,8 +19,10 @@ import { Core } from "./api.js";
 import {
   acceptable,
   addressOf,
+  askNote,
   lookFrom,
   pageSettings,
+  sameValue,
   shellSettings,
   toHeaderResults,
   valuesToApply,
@@ -31,6 +33,7 @@ import * as place from "./places.js";
 import * as appsPlace from "./apps.js";
 import { music, Player } from "./music.js";
 import { openDevices } from "./devices.js";
+import { openLearned } from "./learned.js";
 
 // A stand-in wallpaper for tint mode until the desktop hands Zenith the real one.
 const WALLPAPER = "../zenith-ui/showcase/walls/day.jpg";
@@ -288,6 +291,54 @@ async function openAppNamed(name) {
   }
 }
 
+/** Ask's Do row: set the value as Settings would, then say what changed, with Undo. */
+async function setFromAsk(r) {
+  const entry = settingEntry(r.id);
+  if (!entry) {
+    say(`${r.label} is not offered on this screen`);
+    return;
+  }
+  if (sameValue(settings.get(r.id), r.value)) {
+    say(`${entry.label} is already ${valueLabel(entry, r.value)}`);
+    return;
+  }
+  try {
+    settings.commit(r.id, r.value);
+  } catch (err) {
+    say(`${entry.label} was not changed: ${err.message}`, { error: true });
+    return;
+  }
+  await saving;
+  // save() puts the old value back and says why when zenithd refused the change.
+  if (sameValue(settings.get(r.id), r.value)) {
+    say(`${entry.label}: ${valueLabel(entry, r.value)}`, { undo: true });
+  }
+}
+
+/** What Ask's actions do (zenithd's registry/actions.json), by id. */
+const ACTIONS = {
+  undo: () => step(false),
+  redo: () => step(true),
+  "change-this": () =>
+    header.dispatchEvent(new CustomEvent("z-change-this", { bubbles: true })),
+  devices: () => devices(),
+  "quick-settings": () => shell.toggleDrawer("right", true),
+  learned: () => learned(),
+};
+
+/** What Zenith learnt (learned.js): see, stop and forget what search learnt. */
+function learned(opts) {
+  return openLearned({
+    core,
+    settings,
+    say,
+    saved: () => saving,
+    undo: () => step(false),
+    redo: () => step(true),
+    quiet: () => header.quietText,
+  }, opts);
+}
+
 /** Devices and reach (devices.js), over whatever the pane shows. */
 function devices(opts) {
   return openDevices(
@@ -305,12 +356,16 @@ function devices(opts) {
 
 /**
  * Settings, scrolled to one setting with its control focused; a setting a dialog draws
- * (drawnIn "devices": reach.lan) opens that dialog at its switch instead.
+ * (drawnIn "devices": reach.lan, "learned": search.learn) opens that dialog at its switch.
  */
 async function showSetting(id) {
   const entry = SETTINGS.find((s) => s.id === id);
   if (entry?.drawnIn === "devices" || id === "reach.lan") {
     await devices({ focus: "toggle" });
+    return true;
+  }
+  if (entry?.drawnIn === "learned") {
+    await learned({ focus: "toggle" });
     return true;
   }
   if (!(await go("settings"))) return false;
@@ -358,12 +413,17 @@ function wire() {
 
   header.askable = true;
   header.toggleFor("right").dataset.tip = "Settings";
-  // Setting hits only for rows Settings draws here (the showcase's own stay out).
-  header.search = async (text) =>
-    toHeaderResults(
-      await core.get(`/api/search?q=${encodeURIComponent(text)}`),
+  // Setting hits only for rows Settings draws here (the showcase's own stay out), and a
+  // line over the results when every one is a guess.
+  header.search = async (text) => {
+    const answer = await core.get(`/api/search?q=${encodeURIComponent(text)}`);
+    const results = toHeaderResults(
+      answer,
       new Set(shellSettings(SETTINGS).map((s) => s.id)),
     );
+    // The guess line only over results this screen shows.
+    return { results, note: results.length ? askNote(answer) : "" };
+  };
 
   shell.addEventListener("z-place", (e) => go(e.detail.place));
   // The rail's Machines opens Devices and reach here, in place of the showcase's menu.
@@ -426,6 +486,15 @@ function wire() {
   });
   shell.addEventListener("z-ask", async (e) => {
     const r = e.detail.result;
+    // What was typed and what was picked, so the same text finds it first next time.
+    // Learning is a nicety: when it fails, nothing the person asked for is lost.
+    if (r.target && e.detail.query && settings.get("search.learn") !== false) {
+      core.post("/api/search/picked", {
+        query: e.detail.query,
+        target: r.target,
+      })
+        .catch(() => {});
+    }
     if (r.kind === "ask") {
       try {
         await core.post("/api/asks", {
@@ -462,6 +531,21 @@ function wire() {
       const entry = settingEntry(r.id);
       if (entry.type === "planned") say(`${entry.label} is planned`);
       else say(`${entry.label}: ${valueLabel(entry, settings.get(r.id))}`);
+    } else if (r.kind === "answer") {
+      try {
+        await navigator.clipboard.writeText(r.copy);
+        say(`Copied ${r.copy}`);
+      } catch {
+        say(`${r.copy} (this browser did not allow copying it)`);
+      }
+    } else if (r.kind === "do") {
+      await setFromAsk(r);
+    } else if (r.kind === "action") {
+      const run = ACTIONS[r.id];
+      if (run) await run();
+      else say(`${r.label} is not built into this screen yet`);
+    } else if (r.kind === "note") {
+      say(r.detail);
     } else {
       say(`${r.group}: ${r.label}`);
     }
@@ -566,6 +650,13 @@ async function start() {
   await show(first);
   const app = new URLSearchParams(location.search).get("app");
   if (app) await openAppNamed(app);
+  // /?ask=text opens Ask with the text in it and its results showing.
+  const ask = new URLSearchParams(location.search).get("ask");
+  if (ask) await header.ask(ask.slice(0, 200));
+  // /?open=learned opens What Zenith learnt (a link from elsewhere, and the shot hook).
+  if (new URLSearchParams(location.search).get("open") === "learned") {
+    await learned();
+  }
   if (refused.length) {
     say(
       `Some saved settings are not offered by this screen yet (${

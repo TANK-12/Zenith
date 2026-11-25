@@ -8,14 +8,18 @@
 //! keeps its state in plain files under its home folder and uses
 //! zenith-core's undo store for versioned units. Standard library only.
 
+pub mod calc;
 pub mod config;
 pub mod core;
+pub mod crypto;
 pub mod devices;
 pub mod forge;
+pub mod fuzzy;
 pub mod http;
 pub mod import;
 pub mod json;
 pub mod music;
+pub mod picks;
 pub mod records;
 pub mod recovery;
 pub mod search;

@@ -6,10 +6,12 @@
 //! goes through [`MusicJob`] and [`ForgeJob`], which run outside that lock. When the store will not open, the core
 //! still comes up without it, so the recovery page can say why and try again.
 
+use crate::calc;
 use crate::config::Config;
 use crate::forge;
 use crate::json::{self, Value};
 use crate::music;
+use crate::picks::Picks;
 use crate::records::Records;
 use crate::settings::{self, Registry, Settings};
 use crate::util::now_ms;
@@ -57,6 +59,12 @@ pub struct Core {
     pub settings_sources: Value,
     /// `registry/search-sources.json`.
     pub search_sources: Value,
+    /// `registry/units.json`, for search's answers.
+    pub calc_units: calc::Units,
+    /// `registry/actions.json`: what search can do besides settings.
+    pub actions: Value,
+    /// Which results were picked for which searches (`learned/search.json`).
+    pub picks: Picks,
     /// `registry/music.json`.
     pub music_rules: music::Rules,
     /// The music folders as last listed.
@@ -74,6 +82,7 @@ impl Core {
     pub fn open(config: Config) -> Core {
         let mut core = Core {
             records: Records::new(&config.home),
+            picks: Picks::load(&config.home),
             config,
             store: None,
             store_error: None,
@@ -82,6 +91,8 @@ impl Core {
             notices: Vec::new(),
             settings_sources: Value::Null,
             search_sources: Value::Null,
+            calc_units: calc::Units::default(),
+            actions: Value::Null,
             music_rules: music::Rules::from(&Value::Null),
             music: music::Library::default(),
             forge_registry: Value::Null,
@@ -90,6 +101,8 @@ impl Core {
         };
         core.settings_sources = core.own_registry("settings-sources.json");
         core.search_sources = core.own_registry("search-sources.json");
+        core.calc_units = calc::Units::from(&core.own_registry("units.json"));
+        core.actions = core.own_registry("actions.json");
         core.music_rules = music::Rules::from(&core.own_registry("music.json"));
         core.forge_registry = core.own_registry("forge.json");
         core.start_store();
@@ -394,6 +407,19 @@ impl Core {
         let s = self.settings.as_ref()?;
         let (values, _) = s.effective(&self.registry);
         values.into_iter().find(|(k, _)| k == id).map(|(_, v)| v)
+    }
+
+    /// Whether search learns from picks (the `search.learn` setting; on
+    /// unless it is set off).
+    pub fn learning(&self) -> bool {
+        self.value_of("search.learn") != Some(Value::Bool(false))
+    }
+
+    /// What search has learnt, in numbers, and whether it is learning.
+    pub fn learned_json(&self) -> Value {
+        let mut v = self.picks.summary();
+        v.set("learning", Value::from(self.learning()));
+        v
     }
 
     /// The sound level in effect; off when settings are not available.

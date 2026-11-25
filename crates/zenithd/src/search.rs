@@ -1,93 +1,378 @@
 //! Search across what `registry/search-sources.json` names: file sources
-//! (a list inside a repo JSON file) and built-in ones (settings, apps,
-//! music, wishes, asks). Results come back grouped by source, in registry order.
+//! (a list inside a repo JSON file) and built-in ones (an answer for maths
+//! and units, things to do, settings, apps, music, wishes, asks).
+//!
+//! Matching forgives typos (`fuzzy.rs`); guesses show only when nothing
+//! matched as typed, and then the answer says `near`. A result picked
+//! before for the same text ranks higher, and after two picks it is found
+//! by that text even when the words do not match (`picks.rs`). Something
+//! that changes a setting or runs an action shows only when the query names
+//! it in whole words: the value, and the setting too unless the registry
+//! lists the word as naming the value alone ("dark", "mute"). Never on a
+//! guess, a word start, a stray word inside, or a learned shortcut alone.
+//! Groups come best match first; the registry order breaks ties, and the
+//! answer group always leads.
 
+use crate::calc;
 use crate::core::Core;
+use crate::fuzzy::{self, How, Text};
 use crate::json::{self, Value};
+use crate::picks;
+use crate::server::LOCAL_ONLY_SETTINGS;
+use crate::settings::{self, Entry, Kind};
+use std::collections::HashMap;
 use std::fs;
 
 /// The most results shown per group.
 pub const PER_GROUP: usize = 6;
+/// The longest query searched, in characters.
+pub const LONGEST: usize = 200;
+/// The shortest start of a setting's name that counts as naming it, as the
+/// last word while it is being typed ("dark mod").
+const SHORTEST_START: usize = 3;
+/// The most a learned result's score grows by.
+const MOST_BOOST: f64 = 150.0;
 
 struct Item {
     title: String,
     detail: String,
     words: String,
     open: Value,
+    /// The id a pick is learned under, such as `app:files` (empty: never).
+    target: String,
+    /// Picking it changes something (a setting, an undo).
+    acts: bool,
+    /// For a setting value: the words naming the value, one of which the
+    /// query must hold.
+    value_words: Option<String>,
+    /// For a setting value: the setting's id, the words naming the setting
+    /// (its label and the last part of its id) and the words that name the
+    /// value by themselves (the option's `alone` list).
+    setting: Option<(String, String, String)>,
+    /// What picking it does, for a face to show ("Set", "Undo"); empty
+    /// when it only opens.
+    verb: String,
 }
 
-/// Searches for `query`; an empty query gives no groups.
-pub fn search(core: &Core, query: &str) -> Value {
-    let q = query.trim().to_lowercase();
-    let mut groups = Vec::new();
-    if !q.is_empty() && q.chars().count() <= 200 {
-        let terms: Vec<&str> = q.split_whitespace().collect();
+struct Hit {
+    score: u32,
+    how: How,
+    learned: u32,
+    /// For a setting value: whether the query named the setting itself.
+    named: bool,
+    item: Item,
+}
+
+/// Whether searching `query` on this machine shows a result learned as
+/// `target` (so only real results are learnt).
+pub fn finds(core: &Core, query: &str, target: &str) -> bool {
+    let answer = search(core, query, false);
+    !target.is_empty()
+        && answer
+            .get("groups")
+            .and_then(Value::as_array)
+            .unwrap_or(&[])
+            .iter()
+            .flat_map(|g| g.get("items").and_then(Value::as_array).unwrap_or(&[]))
+            .any(|it| it.str_of("target") == Some(target))
+}
+
+/// Searches for `query`; an empty query gives no groups. `remote` leaves
+/// out what another device may not change.
+pub fn search(core: &Core, query: &str, remote: bool) -> Value {
+    let shown = query.trim();
+    let q = shown.to_lowercase();
+    let mut answer = None;
+    let mut found: Vec<(usize, &Value, Vec<Hit>)> = Vec::new();
+    if !q.is_empty() && q.chars().count() <= LONGEST {
+        // Words as the matcher splits them, so "mission-control" finds Mission Control.
+        let terms: Vec<&str> = fuzzy::words(&q);
+        let raw: Vec<&str> = q.split_whitespace().collect();
+        let learned = if core.learning() {
+            core.picks.for_query(&q)
+        } else {
+            HashMap::new()
+        };
         let sources = core
             .search_sources
             .get("sources")
             .and_then(Value::as_array)
             .unwrap_or(&[]);
-        for source in sources {
-            let mut scored: Vec<(u32, Item)> = items(core, source)
-                .into_iter()
-                .filter_map(|it| score(&it, &terms).map(|s| (s, it)))
-                .collect();
-            if scored.is_empty() {
-                continue;
+        for (order, source) in sources.iter().enumerate() {
+            let hits = match source.str_of("builtin") {
+                Some("calc") => {
+                    if answer.is_none() {
+                        answer = calc::answer(shown, &core.calc_units).map(|a| (source, a));
+                    }
+                    continue;
+                }
+                Some("do") => {
+                    let optional = list_of(source, "optional");
+                    let mut hard: Vec<&str> = terms
+                        .iter()
+                        .copied()
+                        .filter(|t| !optional.iter().any(|o| o == t))
+                        .collect();
+                    hard.dedup();
+                    if hard.is_empty() {
+                        continue;
+                    }
+                    let hq = hard.join(" ");
+                    let soft: Vec<&str> = terms
+                        .iter()
+                        .copied()
+                        .filter(|t| optional.iter().any(|o| o == t))
+                        .collect();
+                    let mut hits: Vec<Hit> = do_items(core, source, remote, &raw)
+                        .into_iter()
+                        .filter_map(|it| hit(it, &hq, &hard, &soft, &learned))
+                        .collect();
+                    unambiguous(&mut hits, &hard);
+                    hits
+                }
+                _ => items(core, source)
+                    .into_iter()
+                    .filter_map(|it| hit(it, &q, &terms, &[], &learned))
+                    .collect::<Vec<_>>(),
+            };
+            if !hits.is_empty() {
+                found.push((order, source, hits));
             }
-            scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.title.cmp(&b.1.title)));
-            let total = scored.len();
-            let shown = scored
-                .into_iter()
-                .take(PER_GROUP)
-                .map(|(_, it)| {
-                    json::obj([
-                        ("title", Value::from(it.title)),
-                        ("detail", Value::from(it.detail)),
-                        ("open", it.open),
-                    ])
-                })
-                .collect();
-            groups.push(json::obj([
-                ("id", Value::from(source.str_of("id").unwrap_or(""))),
-                ("label", Value::from(source.str_of("label").unwrap_or(""))),
-                ("total", Value::from(total)),
-                ("items", Value::Arr(shown)),
-            ]));
         }
     }
+    // Guesses (letters in order, typos) only when nothing matched as typed;
+    // an answer counts as matched, so it never sits under the guess line.
+    let shortcut = |h: &Hit| h.learned >= picks::SHORTCUT;
+    let typed = answer.is_some()
+        || found
+            .iter()
+            .flat_map(|(_, _, hits)| hits)
+            .any(|h| !h.how.is_close() || shortcut(h));
+    let mut groups: Vec<(u32, usize, Value)> = Vec::new();
+    for (order, source, mut hits) in found {
+        if typed {
+            hits.retain(|h| !h.how.is_close() || shortcut(h));
+        }
+        if hits.is_empty() {
+            continue;
+        }
+        hits.sort_by(|a, b| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| a.item.title.cmp(&b.item.title))
+        });
+        let total = hits.len();
+        let best = hits[0].score;
+        let items = hits.into_iter().take(PER_GROUP).map(hit_json).collect();
+        groups.push((best, order, group_json(source, total, Value::Arr(items))));
+    }
+    groups.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let near = !typed && !groups.is_empty();
+    let mut out: Vec<Value> = Vec::new();
+    if let Some((source, a)) = answer {
+        let item = match a {
+            Ok(a) => json::obj([
+                ("title", Value::from(a.text.as_str())),
+                ("detail", Value::from(a.detail)),
+                ("open", json::obj([("answer", Value::from(a.text))])),
+                ("target", Value::from("")),
+                ("match", Value::from("answer")),
+                ("verb", Value::from("Copy")),
+            ]),
+            Err(why) => json::obj([
+                ("title", Value::from("No answer")),
+                ("detail", Value::from(why.as_str())),
+                ("open", json::obj([("note", Value::from(why))])),
+                ("target", Value::from("")),
+                ("match", Value::from("answer")),
+            ]),
+        };
+        out.push(group_json(source, 1, Value::Arr(vec![item])));
+    }
+    out.extend(groups.into_iter().map(|(_, _, g)| g));
     json::obj([
-        ("query", Value::from(query.trim())),
-        ("groups", Value::Arr(groups)),
+        ("query", Value::from(shown)),
+        ("near", Value::from(near)),
+        ("groups", Value::Arr(out)),
     ])
 }
 
-/// Every term must appear; the title starting with the query scores most,
-/// then a word starting with a term, then a term anywhere.
-fn score(it: &Item, terms: &[&str]) -> Option<u32> {
-    let title = it.title.to_lowercase();
-    let all = format!(
-        "{title} {} {}",
-        it.detail.to_lowercase(),
-        it.words.to_lowercase()
-    );
-    let mut total = 0;
-    for t in terms {
-        if !all.contains(t) {
+fn group_json(source: &Value, total: usize, items: Value) -> Value {
+    json::obj([
+        ("id", Value::from(source.str_of("id").unwrap_or(""))),
+        ("label", Value::from(source.str_of("label").unwrap_or(""))),
+        ("total", Value::from(total)),
+        ("items", items),
+    ])
+}
+
+fn hit_json(h: Hit) -> Value {
+    let mut v = json::obj([
+        ("title", Value::from(h.item.title)),
+        ("detail", Value::from(h.item.detail)),
+        ("open", h.item.open),
+        ("target", Value::from(h.item.target)),
+        ("match", Value::from(h.how.name())),
+    ]);
+    if h.learned > 0 {
+        v.set("learned", Value::Num(f64::from(h.learned)));
+    }
+    if !h.item.verb.is_empty() {
+        v.set("verb", Value::from(h.item.verb));
+    }
+    v
+}
+
+/// Scores one item; `soft` words (the do source's optional ones) count
+/// only where they name a setting's value ("tint on").
+fn hit(
+    item: Item,
+    q: &str,
+    terms: &[&str],
+    soft: &[&str],
+    learned: &HashMap<String, u32>,
+) -> Option<Hit> {
+    let n = if item.target.is_empty() {
+        0
+    } else {
+        learned.get(&item.target).copied().unwrap_or(0)
+    };
+    let boost = (50.0 * f64::from(n).ln_1p()).min(MOST_BOOST) as u32;
+    if item.setting.is_some() {
+        let (score, how, named) = names_value(&item, terms, soft)?;
+        return Some(Hit {
+            score: score + boost,
+            how,
+            learned: n,
+            named,
+            item,
+        });
+    }
+    let text = Text {
+        title: &item.title,
+        words: &item.words,
+        detail: &item.detail,
+    };
+    let (score, mut how) = match fuzzy::score(q, terms, &text) {
+        Some(m) => m,
+        // A learned shortcut finds what only opens, never what acts.
+        None if n >= picks::SHORTCUT && !item.acts => (100, How::Exact),
+        None => return None,
+    };
+    // An action that changes something wants its name in whole words ("undo").
+    if item.acts && how != How::Exact {
+        return None;
+    }
+    if n >= picks::SHORTCUT {
+        how = How::Exact;
+    }
+    Some(Hit {
+        score: score + boost,
+        how,
+        learned: n,
+        named: false,
+        item,
+    })
+}
+
+/// How a query names a setting's value: every word names the value or the
+/// setting as a whole word (the last may be the start of the setting's name,
+/// three letters or more, while it is still being typed); the value must be
+/// named, and the setting too unless a word names the value alone. Returns
+/// the score, how it matched and whether the setting was named.
+fn names_value(item: &Item, terms: &[&str], soft: &[&str]) -> Option<(u32, How, bool)> {
+    let (_, setting, alone) = item.setting.as_ref()?;
+    let value = item.value_words.as_deref()?;
+    let (mut by_value, mut by_alone, mut by_setting) = (false, false, false);
+    let mut how = How::Exact;
+    let mut score = 0;
+    for (i, t) in terms.iter().enumerate() {
+        // A word of the setting's own name names the setting, even when a value
+        // lists it too ("show disabled" is the setting, not its Off).
+        if whole(alone, t) {
+            by_alone = true;
+            by_value = true;
+        } else if whole(setting, t) {
+            by_setting = true;
+        } else if whole(value, t) {
+            by_value = true;
+        } else if i + 1 == terms.len() && t.chars().count() >= SHORTEST_START && starts(setting, t)
+        {
+            by_setting = true;
+            how = How::Prefix;
+            score += 70;
+            continue;
+        } else {
             return None;
         }
-        total += if title.starts_with(t) {
-            30
-        } else if all
-            .split(|c: char| !c.is_alphanumeric())
-            .any(|w| w.starts_with(t))
-        {
-            20
-        } else {
-            10
-        };
+        score += 100;
     }
-    Some(total)
+    for t in soft {
+        if whole(value, t) {
+            by_value = true;
+            score += 20;
+        }
+    }
+    (by_value && (by_setting || by_alone)).then_some((score, how, by_setting))
+}
+
+/// Whether `t` is one of `words`, whole.
+fn whole(words: &str, t: &str) -> bool {
+    let words = words.to_lowercase();
+    fuzzy::words(&words).contains(&t)
+}
+
+/// Whether one of `words` starts with `t`.
+fn starts(words: &str, t: &str) -> bool {
+    let words = words.to_lowercase();
+    fuzzy::words(&words).iter().any(|w| w.starts_with(t))
+}
+
+/// A value named by a word alone ("off" in some registry where two settings
+/// list it) stays only when the query names the setting too; a word that
+/// names one setting's value alone ("dark", "mute") is enough.
+fn unambiguous(hits: &mut Vec<Hit>, terms: &[&str]) {
+    let mut owners: HashMap<&str, Vec<&str>> = HashMap::new();
+    for h in hits.iter() {
+        if let Some((id, _, alone)) = &h.item.setting {
+            for t in terms.iter().filter(|t| whole(alone, t)) {
+                let list = owners.entry(t).or_default();
+                if !list.contains(&id.as_str()) {
+                    list.push(id.as_str());
+                }
+            }
+        }
+    }
+    let keep: Vec<bool> = hits
+        .iter()
+        .map(|h| match &h.item.setting {
+            Some((_, _, alone)) if !h.named => terms
+                .iter()
+                .any(|t| whole(alone, t) && owners.get(t).is_some_and(|o| o.len() == 1)),
+            _ => true,
+        })
+        .collect();
+    let mut keep = keep.into_iter();
+    hits.retain(|_| keep.next().unwrap_or(true));
+}
+
+fn list_of(source: &Value, key: &str) -> Vec<String> {
+    source
+        .get(key)
+        .and_then(Value::as_array)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|w| w.as_str().map(str::to_lowercase))
+        .collect()
+}
+
+/// Whether a registry entry belongs to a module the source leaves out
+/// (`hide_modules`: prefixes such as "showcase.", the showcase's own settings).
+fn hidden(source: &Value, e: &Entry) -> bool {
+    let module = e.raw.str_of("module").unwrap_or("");
+    list_of(source, "hide_modules")
+        .iter()
+        .any(|m| module.starts_with(m.as_str()))
 }
 
 fn items(core: &Core, source: &Value) -> Vec<Item> {
@@ -96,6 +381,7 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
             .registry
             .entries
             .iter()
+            .filter(|e| !hidden(source, e))
             .map(|e| Item {
                 title: e.label.clone(),
                 detail: if e.group.is_empty() {
@@ -105,6 +391,11 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 },
                 words: e.id.clone(),
                 open: json::obj([("setting", Value::from(e.id.as_str()))]),
+                target: format!("setting:{}", e.id),
+                acts: false,
+                value_words: None,
+                setting: None,
+                verb: String::new(),
             })
             .collect(),
         Some("apps") => core
@@ -116,6 +407,11 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 detail: a.tagline.clone(),
                 words: format!("{} {} {}", a.name, a.section, a.source),
                 open: json::obj([("app", Value::from(a.name.as_str()))]),
+                target: format!("app:{}", a.name),
+                acts: false,
+                value_words: None,
+                setting: None,
+                verb: String::new(),
             })
             .collect(),
         Some("music") => core
@@ -127,6 +423,11 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 detail: format!("{}/{}", t.folder.trim_end_matches('/'), t.rel),
                 words: String::new(),
                 open: json::obj([("track", Value::from(t.id.as_str()))]),
+                target: format!("track:{}", t.id),
+                acts: false,
+                value_words: None,
+                setting: None,
+                verb: String::new(),
             })
             .collect(),
         Some(kind @ ("wishes" | "asks")) => core
@@ -136,14 +437,20 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
             .unwrap_or_default()
             .into_iter()
             .filter(|r| r.str_of("state") != Some("withdrawn"))
-            .map(|r| Item {
-                title: r.str_of("text").unwrap_or("").to_string(),
-                detail: r.str_of("screen").unwrap_or("").to_string(),
-                words: String::new(),
-                open: json::obj([(
-                    if kind == "wishes" { "wish" } else { "ask" },
-                    Value::from(r.str_of("id").unwrap_or("")),
-                )]),
+            .map(|r| {
+                let key = if kind == "wishes" { "wish" } else { "ask" };
+                let id = r.str_of("id").unwrap_or("");
+                Item {
+                    title: r.str_of("text").unwrap_or("").to_string(),
+                    detail: r.str_of("screen").unwrap_or("").to_string(),
+                    words: String::new(),
+                    open: json::obj([(key, Value::from(id))]),
+                    target: format!("{key}:{id}"),
+                    acts: false,
+                    value_words: None,
+                    setting: None,
+                    verb: String::new(),
+                }
             })
             .collect(),
         Some(_) => Vec::new(),
@@ -190,13 +497,245 @@ fn file_items(core: &Core, source: &Value) -> Vec<Item> {
                 .collect::<Vec<_>>()
                 .join(" ");
             let open_key = source.str_of("open_as").unwrap_or("address");
+            let open = field(item, "open");
             Item {
                 title: field(item, "title"),
                 detail: field(item, "detail"),
                 words,
-                open: json::obj([(open_key, Value::from(field(item, "open")))]),
+                target: format!("{open_key}:{open}"),
+                open: json::obj([(open_key, Value::from(open))]),
+                acts: false,
+                value_words: None,
+                setting: None,
+                verb: String::new(),
             }
         })
         .filter(|it| !it.title.is_empty())
         .collect()
+}
+
+/// One option of a choice: its value, label and the other words for it.
+struct Opt {
+    value: Value,
+    label: String,
+    words: String,
+    /// Words that name this value without the setting ("dark", "mute").
+    alone: String,
+}
+
+fn options(e: &Entry) -> Vec<Opt> {
+    e.raw
+        .get("options")
+        .and_then(Value::as_array)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|o| {
+            let value = o.get("value")?.clone();
+            let label = o
+                .str_of("label")
+                .map_or_else(|| capitalised(&plain(&value)), String::from);
+            let text = |key: &str| match o.get(key) {
+                Some(Value::Arr(list)) => list
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                Some(Value::Str(s)) => s.clone(),
+                _ => String::new(),
+            };
+            Some(Opt {
+                value,
+                label,
+                words: text("words"),
+                alone: text("alone"),
+            })
+        })
+        .collect()
+}
+
+/// A value as text: strings as they are, the rest as JSON.
+fn plain(v: &Value) -> String {
+    match v {
+        Value::Str(s) => s.clone(),
+        other => other.to_json(),
+    }
+}
+
+fn capitalised(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// A setting's value the way the Settings place labels it.
+fn value_label(e: &Entry, v: &Value) -> String {
+    match &e.kind {
+        Kind::Toggle => String::from(if *v == Value::Bool(true) { "On" } else { "Off" }),
+        Kind::Range { .. } => match v.as_f64() {
+            Some(n) => format!(
+                "{}{}",
+                calc::show(n, 10),
+                e.raw.str_of("unit").unwrap_or("")
+            ),
+            None => plain(v),
+        },
+        Kind::Choice(_) => options(e)
+            .into_iter()
+            .find(|o| o.value == *v)
+            .map_or_else(|| plain(v), |o| o.label),
+        _ => plain(v),
+    }
+}
+
+/// The settings values a query can set, and the actions it can run.
+/// Settings are offered only where the Settings place draws them now
+/// (their `when` rule holds) and never for a setting a dialog draws.
+fn do_items(core: &Core, source: &Value, remote: bool, terms: &[&str]) -> Vec<Item> {
+    let mut out = Vec::new();
+    if let Some(s) = &core.settings {
+        let (values, _) = s.effective(&core.registry);
+        for e in &core.registry.entries {
+            let when = e.raw.str_of("when").unwrap_or("");
+            if e.raw.get("drawnIn").is_some()
+                || hidden(source, e)
+                || (remote && LOCAL_ONLY_SETTINGS.contains(&e.id.as_str()))
+                || !settings::when_holds(when, &values)
+            {
+                continue;
+            }
+            let now = values
+                .iter()
+                .find(|(k, _)| *k == e.id)
+                .map_or(Value::Null, |(_, v)| v.clone());
+            let leaf = e.id.rsplit('.').next().unwrap_or(&e.id);
+            let naming = format!("{} {leaf}", e.label);
+            let mut offer = |value: Value, label: String, words: &str, alone: &str| {
+                if e.check(&value).is_err() {
+                    return;
+                }
+                let in_use = value == now;
+                out.push(Item {
+                    title: format!("{}: {label}", e.label),
+                    detail: if in_use {
+                        "In use now".into()
+                    } else {
+                        format!("Now {}", value_label(e, &now))
+                    },
+                    verb: if in_use { String::new() } else { "Set".into() },
+                    words: format!("{} {words}", e.id),
+                    target: format!("set:{}={}", e.id, plain(&value)),
+                    open: json::obj([("set", Value::from(e.id.as_str())), ("value", value)]),
+                    acts: true,
+                    value_words: Some(format!("{label} {words}")),
+                    setting: Some((e.id.clone(), naming.clone(), alone.to_string())),
+                });
+            };
+            match &e.kind {
+                Kind::Choice(_) => {
+                    for o in options(e) {
+                        offer(o.value, o.label, &o.words, &o.alone);
+                    }
+                }
+                Kind::Toggle => {
+                    offer(Value::Bool(true), "On".into(), "enable enabled yes", "");
+                    offer(Value::Bool(false), "Off".into(), "disable disabled no", "");
+                }
+                Kind::Range { min, max, step } => {
+                    let unit = e.raw.str_of("unit").unwrap_or("");
+                    // The number as typed, sign and all ("hue -10" is out of range).
+                    let typed = terms.iter().find_map(|t| {
+                        t.trim_end_matches(|c: char| !c.is_ascii_digit())
+                            .parse::<f64>()
+                            .ok()
+                    });
+                    if let Some(n) = typed {
+                        if n.is_finite() && (*min..=*max).contains(&n) {
+                            let n = if *step > 0.0 {
+                                (min + ((n - min) / step).round() * step).min(*max)
+                            } else {
+                                n
+                            };
+                            let text = calc::show(n, 10);
+                            offer(Value::Num(n), format!("{text}{unit}"), &text, "");
+                        }
+                    }
+                }
+                Kind::Folders { .. } | Kind::Planned => {}
+            }
+        }
+    }
+    for a in core
+        .actions
+        .get("actions")
+        .and_then(Value::as_array)
+        .unwrap_or(&[])
+    {
+        let (Some(id), Some(title)) = (a.str_of("id"), a.str_of("title")) else {
+            continue;
+        };
+        if remote && a.get("local_only") == Some(&Value::Bool(true)) {
+            continue;
+        }
+        let (detail, ready) = action_detail(core, a);
+        out.push(Item {
+            title: title.to_string(),
+            detail,
+            words: list_of(a, "words").join(" "),
+            open: json::obj([("action", Value::from(id))]),
+            target: if a.get("learn") == Some(&Value::Bool(false)) {
+                String::new()
+            } else {
+                format!("action:{id}")
+            },
+            acts: a.get("acts") == Some(&Value::Bool(true)),
+            value_words: None,
+            setting: None,
+            verb: if ready {
+                a.str_of("verb").unwrap_or("Open").to_string()
+            } else {
+                String::new()
+            },
+        });
+    }
+    out
+}
+
+/// An action's detail line, as the registry says or from what it would do,
+/// and whether it has anything to do now (an undo with nothing to undo has not).
+fn action_detail(core: &Core, a: &Value) -> (String, bool) {
+    let fixed = a.str_of("detail").unwrap_or("").to_string();
+    let line = match a.str_of("detail_from") {
+        Some(step @ ("undo" | "redo")) => {
+            let next = core.settings.as_ref().and_then(|s| {
+                if step == "undo" {
+                    s.undo_next()
+                } else {
+                    s.redo_next()
+                }
+            });
+            match next {
+                Some(c) if step == "undo" => {
+                    format!("Last change: {}", settings::describe(c, &core.registry))
+                }
+                Some(c) => format!("Undone: {}", settings::describe(c, &core.registry)),
+                None => return (format!("Nothing to {step} now"), false),
+            }
+        }
+        Some("learned") => {
+            let n = core
+                .picks
+                .summary()
+                .get("queries")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            match n as u64 {
+                0 => "Nothing learnt yet".into(),
+                1 => "1 search learnt, kept on this machine".into(),
+                n => format!("{n} searches learnt, kept on this machine"),
+            }
+        }
+        _ => fixed,
+    };
+    (line, true)
 }

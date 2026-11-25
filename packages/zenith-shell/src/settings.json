@@ -1,5 +1,5 @@
 {
-  "about": "Settings the shell face owns, beside zenith-ui's src/settings.json. zenithd reads both (crates/zenithd/registry/settings-sources.json) and serves the registry of its current version to the faces. Same entry format; type folders is a list of folder paths, each absolute or under ~/, at most max. drawnIn names the dialog that draws an entry in place of the Settings columns and the quick drawer (devices: Devices and reach); search, undo and zenithd still know it. Adding a setting is one entry here.",
+  "about": "Settings the shell face owns, beside zenith-ui's src/settings.json. zenithd reads both (crates/zenithd/registry/settings-sources.json) and serves the registry of its current version to the faces. Same entry format; type folders is a list of folder paths, each absolute or under ~/, at most max. drawnIn names the dialog that draws an entry in place of the Settings columns and the quick drawer (devices: Devices and reach; learned: What Zenith learnt); search, undo and zenithd still know it. Adding a setting is one entry here.",
   "settings": [
     {
       "id": "music.folders",
@@ -22,6 +22,16 @@
       "default": false,
       "drawnIn": "devices",
       "help": "Open a paired network port so your phone or another browser on your network can use Zenith."
+    },
+    {
+      "id": "search.learn",
+      "group": "Shell",
+      "module": "shell.search",
+      "label": "Learn from search",
+      "type": "toggle",
+      "default": true,
+      "help": "Results you pick come first next time. Kept on this machine only; What Zenith learnt shows it and forgets it.",
+      "drawnIn": "learned"
     }
   ]
 }

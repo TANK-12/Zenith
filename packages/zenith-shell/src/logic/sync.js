@@ -4,7 +4,9 @@
 /**
  * zenithd's grouped search answer as the header's flat result list. With `allowedSettings`
  * (a Set of ids), a setting hit outside it (the showcase's own) is left out, so picking one
- * never opens Settings at a row it does not draw.
+ * never opens Settings at a row it does not draw, nor sets a value it does not show.
+ * Kinds beside the places and records: answer (maths to copy), do (a setting value to set),
+ * action (one of zenithd's registry/actions.json) and note (no answer, and why).
  */
 export function toHeaderResults(answer, allowedSettings = null) {
   const out = [];
@@ -13,7 +15,20 @@ export function toHeaderResults(answer, allowedSettings = null) {
       const open = item.open ?? {};
       let kind = "other";
       let id = "";
-      if (open.address) {
+      const extra = {};
+      if (open.answer !== undefined) {
+        kind = "answer";
+        extra.copy = String(open.answer);
+      } else if (open.set) {
+        kind = "do";
+        id = open.set;
+        extra.value = open.value;
+      } else if (open.action) {
+        kind = "action";
+        id = open.action;
+      } else if (open.note) {
+        kind = "note";
+      } else if (open.address) {
         kind = "place";
         id = String(open.address).replace(/^zenith:\/\//, "").split("/")[0];
       } else if (open.setting) {
@@ -32,7 +47,10 @@ export function toHeaderResults(answer, allowedSettings = null) {
         kind = "track";
         id = open.track;
       }
-      if (kind === "setting" && allowedSettings && !allowedSettings.has(id)) {
+      if (
+        (kind === "setting" || kind === "do") && allowedSettings &&
+        !allowedSettings.has(id)
+      ) {
         continue;
       }
       out.push({
@@ -41,10 +59,31 @@ export function toHeaderResults(answer, allowedSettings = null) {
         label: item.title,
         detail: item.detail ?? "",
         group: g.label,
+        target: item.target ?? "",
+        verb: item.verb ?? "",
+        ...extra,
       });
     }
   }
   return out;
+}
+
+/** The line over the results when every one is a guess (zenithd's `near`), else "". */
+export function askNote(answer) {
+  return answer?.near && answer.groups?.length
+    ? `No exact match for "${answer.query}". These are close:`
+    : "";
+}
+
+/** What search learnt, in plain words ("12 searches learnt, with 3 shortcuts: ..."). */
+export function picksText(s) {
+  const n = Number(s?.queries ?? 0);
+  const cuts = Number(s?.shortcuts ?? 0);
+  if (!n) return "Nothing learnt yet.";
+  const searches = n === 1 ? "1 search" : `${n} searches`;
+  if (!cuts) return `${searches} learnt.`;
+  const shortcuts = cuts === 1 ? "1 shortcut" : `${cuts} shortcuts`;
+  return `${searches} learnt, with ${shortcuts}: text you picked the same result for twice.`;
 }
 
 /** The look settings as Theme.apply wants them. */

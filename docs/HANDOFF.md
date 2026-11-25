@@ -338,12 +338,61 @@ fresh diff/security subagent):
   `unsaved?` against a live Forge app with unsaved edits; asking unsaved state on native OS
   window close (`CloseRequested`).
 
+## Ask that acts (task 1462, 2026-11-25)
+Item 1 of the ranked list in `~/Forge/docs/library/zenith/2026-11-25-best-desktop-ranked-list.md`
+(Opus and Neon each challenged the other's picks). What changed:
+- **Forgiving search** (`crates/zenithd/src/fuzzy.rs`): whole words, word starts, initials
+  ("mc"), text inside, letters in order, and typos priced by the QWERTY keyboard (a
+  neighbouring key, a swapped pair or a doubled letter costs less; at most about two slips).
+  Guesses show only when nothing matched as typed; zenithd then says `near` and the shell
+  puts "No exact match for ... These are close:" over the results.
+- **Answer row** (`crates/zenithd/src/calc.rs`, no eval): sums, powers, percentages ("18% of
+  240", "240 + 15%"), square roots and unit conversions from
+  `crates/zenithd/registry/units.json`; always first; Enter copies it.
+- **Do group**: setting values (only where the Settings place draws the setting now, never one
+  a dialog draws, never local-only settings for a paired device, never the showcase's own)
+  and actions from `crates/zenithd/registry/actions.json` (Undo, Redo, Change this screen,
+  Devices and reach, Quick settings, What Zenith learnt). Something that acts shows only when
+  the query names it in whole words: the value, and the setting too ("night mode", "motion
+  off", "hue 240", "text 125"), unless the option's `alone` list in the settings registry
+  names the value by itself ("dark", "light", "mute", "unmute"). Never on a typo, a word
+  start (only the setting's name may be cut short as the last word: "dark mod"), a stray word
+  or a learned shortcut. Rows that act carry a verb (Set, Copy, Undo, Open); a Do pick saves
+  like the Settings place and says it with Undo. A sweep of 31,709 English words and the
+  numbers 0 to 400 against a live zenithd left only those intended words acting first.
+- **Learned picks** (`crates/zenithd/src/picks.rs`): each pick is kept under an HMAC-SHA256 of
+  the typed text with a random key (no query text on disk, but the key sits beside it, so it
+  stops casual reading, not someone with the file who guesses; the folder is 0700 and the file
+  0600). Only a result the text really finds can be learnt (zenithd searches again to check);
+  picks lift a result, and after two the text finds it as typed. Paired devices can neither
+  learn nor forget, and are not told the file's path. `search.learn` (on by default) stops
+  learning in zenithd itself; What Zenith learnt (`packages/zenith-shell/src/learned.js`,
+  also `/?open=learned`) shows the counts, the switch and Forget search picks.
+- Groups now come best match first (the registry order breaks ties), so Enter takes the best
+  hit; `/?ask=text` opens Ask with the text in it (the shot hook).
+- Reviews: Gemini 4 Neon (pair review) and a fresh Opus critic both found that typo and
+  word-start matches let everyday words act ("info" ran Undo, "stop" set Motion off, "300"
+  set the hue); fixed by the whole-word rules above, with tests. Also taken from them: real
+  results only for learning, paired devices refused, calculator fixes (a bracketed function
+  argument binds before ^ and %, "125%" alone is not a sum, 0X/0O/0B prefixes, below absolute
+  zero refused, small numbers keep their digits), the guess line never over an answer, the
+  showcase's settings left out of search, Enter waits for the newest results, a screen-reader
+  status for the guess line and one name per row, the dialog's Forget waits for its count.
+- Verified: `bin/zenith-dev check --tests`: check: 0 problems (24 fine), zenithd 86 tests
+  (three end-to-end search tests, the paired-device test and calculator tests extended),
+  zenith-shell 41, zenith-ui 100. Before and after headless shots in
+  `~/Forge/outputs/1462/shots/` (the before and after sheet there: before, drak, calnder and 18% of
+  240 found only the Ask row).
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
 (ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and
 aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
+0. Task 1462 carries on with items 2 to 4 of the ranked list: behaviour sign-in (passcode lock
+   first, then the behaviour model and its see-and-delete page), wishes that come true (first
+   rung) and history you can restore. The design is in section 5 of the ranked list.
 1. Native window-close (`CloseRequested`) unsaved-work prompt in `crates/zenith-host` and
    network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
 2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked

@@ -941,11 +941,16 @@ html[data-z-mode="light"] .z-dialog.zs-dialog::backdrop {
 
 /* Scoped to the dialog: Music's two columns also carry .zs-pair (the shared grid above),
    and an unscoped rule here turned them into a 4px-gap stack on a phone. */
-.zs-devices-dialog :is(.zs-pair, .zs-paired) {
+.zs-devices-dialog :is(.zs-pair, .zs-paired, .zs-learned-picks) {
   display: flex;
   flex-direction: column;
   gap: var(--z-space-1);
   margin-top: var(--z-space-5);
+}
+
+.zs-learned-picks .zs-forget {
+  align-self: start;
+  margin-top: var(--z-space-2);
 }
 
 .zs-devices-heading {
