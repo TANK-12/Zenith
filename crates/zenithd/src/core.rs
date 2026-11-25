@@ -581,12 +581,132 @@ impl Core {
         self.store.as_ref()?.current(SETTINGS_UNIT).ok()
     }
 
-    /// Applies one change of several settings.
+    /// Applies one change of several settings, yours.
     pub fn set_settings(&mut self, changes: &[(String, Value)]) -> Result<Value, String> {
+        self.set_settings_by(changes, settings::BY[0])
+    }
+
+    /// Applies one change of several settings, made by `by` (`settings::BY`).
+    pub fn set_settings_by(
+        &mut self,
+        changes: &[(String, Value)],
+        by: &'static str,
+    ) -> Result<Value, String> {
         let reg = &self.registry;
         let s = self.settings.as_mut().ok_or("settings are not available")?;
-        s.apply(reg, changes)?;
+        s.apply_by(reg, changes, by)?;
         self.settings_json()
+    }
+
+    /// History: every kept change, newest first, in words (who, when, each
+    /// setting from and to), which are undone and which one is now; and
+    /// the settings that differ from their defaults (what Reset clears).
+    pub fn history_json(&self) -> Result<Value, String> {
+        let s = self
+            .settings
+            .as_ref()
+            .ok_or("settings are not available: the recovery page says why")?;
+        let reg = &self.registry;
+        let words = |id: &str, v: &Value| match reg.entry(id) {
+            Some(e) => (
+                e.label.clone(),
+                shown(
+                    e,
+                    if matches!(v, Value::Null) {
+                        &e.default
+                    } else {
+                        v
+                    },
+                ),
+            ),
+            None => (id.to_string(), crate::search::plain(v)),
+        };
+        let (log, cursor) = s.log_view();
+        let changes = log
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(i, c)| {
+                let parts = c
+                    .set
+                    .iter()
+                    .map(|(id, b, a)| {
+                        let (label, before) = words(id, b);
+                        let (_, after) = words(id, a);
+                        json::obj([
+                            ("id", Value::from(id.as_str())),
+                            ("label", Value::from(label)),
+                            ("before", Value::from(before)),
+                            ("after", Value::from(after)),
+                        ])
+                    })
+                    .collect();
+                json::obj([
+                    ("seq", Value::from(c.seq)),
+                    ("at", Value::from(c.at)),
+                    ("by", Value::from(c.by)),
+                    ("undone", Value::Bool(i >= cursor)),
+                    ("now", Value::Bool(i + 1 == cursor)),
+                    ("parts", Value::Arr(parts)),
+                ])
+            })
+            .collect();
+        let (eff, _) = s.effective(reg);
+        let changed = s
+            .reset_targets(reg)
+            .into_iter()
+            .filter_map(|(id, _)| {
+                let e = reg.entry(&id)?;
+                let v = eff.iter().find(|(k, _)| *k == id).map(|(_, v)| v)?;
+                Some(json::obj([
+                    ("id", Value::from(id.as_str())),
+                    ("label", Value::from(e.label.as_str())),
+                    ("value", Value::from(shown(e, v))),
+                    ("default", Value::from(shown(e, &e.default))),
+                ]))
+            })
+            .collect();
+        Ok(json::obj([
+            ("changes", Value::Arr(changes)),
+            ("changed", Value::Arr(changed)),
+            ("limit", Value::from(settings::LOG_LIMIT)),
+        ]))
+    }
+
+    /// Restore to here (`Some(seq)`: settings back to how they stood right
+    /// after that change) or Reset to defaults (`None`), as one new change
+    /// that Undo takes back. Returns it in words (`None`: already so) and
+    /// the settings.
+    pub fn restore_settings(
+        &mut self,
+        seq: Option<u64>,
+    ) -> Result<(Option<String>, Value), String> {
+        let reg = &self.registry;
+        let s = self.settings.as_mut().ok_or("settings are not available")?;
+        let (targets, by) = match seq {
+            Some(seq) => (s.values_after(seq)?, "restore"),
+            None => (s.reset_targets(reg), "reset"),
+        };
+        let what = s
+            .apply_saved(reg, &targets, by)?
+            .and_then(|_| s.undo_next())
+            .map(|c| settings::describe(c, reg));
+        Ok((what, self.settings_json()?))
+    }
+
+    /// The settings `restore_settings(seq)` would touch, for the careful
+    /// and phone checks made before it.
+    pub fn would_restore(&self, seq: Option<u64>) -> Vec<String> {
+        let Some(s) = self.settings.as_ref() else {
+            return Vec::new();
+        };
+        match seq {
+            Some(seq) => s.values_after(seq).unwrap_or_default(),
+            None => s.reset_targets(&self.registry),
+        }
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
     }
 
     /// Undoes (or with `redo`, redoes) one settings change.
@@ -746,6 +866,21 @@ fn count_files(dir: &Path) -> usize {
             Err(_) => 0,
         })
         .sum()
+}
+
+/// A value as History says it: "Dark", "112%", "~/Music, ~/Songs".
+fn shown(e: &settings::Entry, v: &Value) -> String {
+    match (&e.kind, v) {
+        (settings::Kind::Folders { .. }, Value::Arr(list)) if list.is_empty() => {
+            "No folders".into()
+        }
+        (settings::Kind::Folders { .. }, Value::Arr(list)) => list
+            .iter()
+            .map(crate::search::plain)
+            .collect::<Vec<_>>()
+            .join(", "),
+        _ => crate::search::value_label(e, v),
+    }
 }
 
 /// A store change in plain words.

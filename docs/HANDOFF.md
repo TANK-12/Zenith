@@ -554,6 +554,24 @@ Item 3 of the ranked list. Change this reads a wish as it is typed and shows wha
   "drak" or "bigger bigger" wait as a wish; hue names ("teal") are not wish words yet; a
   wish changes settings only, never layout or new cards.
 
+## History you can restore (task 1462, in progress, 2026-11-25)
+Item 4 of the ranked list. The zenithd side is built and tested; the shell side is next.
+- `crates/zenithd/src/settings.rs`: each change keeps who made it (`by`: you, phone, ask,
+  wish, restore, reset; an older file without it reads as you); `values_after(seq)` (the
+  saved values right after a change), `reset_targets` (what differs from its default),
+  `apply_saved` (one change, `null` = follow the default again).
+- Routes (`crates/zenithd/src/server.rs`, `core.rs`): GET /api/settings/history (changes
+  newest first with who, when, each setting from and to in labels, undone and now; what
+  differs from the defaults; the 200 kept), POST /api/settings/restore {seq} and
+  /api/settings/reset (one new change each, so Undo takes it back; 409 for an undone or
+  forgotten change; careful when they touch a careful setting, phones refused local-only
+  settings, 423 while locked). POST /api/settings takes `"by": "ask"` from Ask's Do group;
+  a phone's are "phone", a wish's "wish".
+- Verified: `cargo test -p zenithd` 154 passed (new: the store's restore and reset, the
+  routes end to end with who, Undo, 409 and 400 cases and the lock, the careful check).
+- Next: the shell (a History dialog, drafts in `~/Forge/outputs/1462/history-draft/`), the
+  "Changed from default" mark in Settings, Ask's "by", a live check and critics.
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
 (ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and

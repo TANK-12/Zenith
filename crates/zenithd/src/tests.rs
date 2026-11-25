@@ -630,6 +630,150 @@ fn a_wish_changes_settings_in_one_undo_and_keeps_the_rest() {
 }
 
 #[test]
+fn history_says_who_changed_what_and_restores_or_resets_in_one_undo() {
+    let scratch = Scratch::new();
+    let c = scratch.start();
+    let values = || c.get("/api/settings").json().get("values").unwrap().clone();
+    let pair = |v: &Value| {
+        (
+            v.str_of("look.mode").map(String::from),
+            v.str_of("sound.level").map(String::from),
+        )
+    };
+    let want = |m: &str, s: &str| (Some(m.to_string()), Some(s.to_string()));
+    for body in [
+        r#"{"changes":{"look.mode":"dark"}}"#,
+        r#"{"changes":{"sound.level":"touches"},"by":"ask"}"#,
+        r#"{"changes":{"look.mode":"dark"},"by":"root"}"#,
+    ] {
+        assert_eq!(c.post("/api/settings", body).status, 200);
+    }
+    assert_eq!(
+        c.post("/api/wishes/apply", r#"{"text":"make it light"}"#)
+            .status,
+        200
+    );
+    let h = c.get("/api/settings/history").json();
+    let changes = h.get("changes").unwrap().as_array().unwrap();
+    let who: Vec<&str> = changes.iter().map(|x| x.str_of("by").unwrap()).collect();
+    assert_eq!(who, ["wish", "ask", "you"], "{}", h.to_json());
+    assert_eq!(changes[0].get("now"), Some(&Value::Bool(true)));
+    assert_eq!(changes[1].get("now"), Some(&Value::Bool(false)));
+    let part = &changes[2].get("parts").unwrap().as_array().unwrap()[0];
+    assert_eq!(
+        (
+            part.str_of("label"),
+            part.str_of("before"),
+            part.str_of("after")
+        ),
+        (Some("Mode"), Some("Auto"), Some("Dark"))
+    );
+    assert_eq!(h.get("limit").and_then(Value::as_f64), Some(200.0));
+    // Restore to here: as it stood right after the first change, as one new change.
+    let first = changes[2].get("seq").and_then(Value::as_f64).unwrap();
+    let r = c.post("/api/settings/restore", &format!(r#"{{"seq":{first}}}"#));
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(r.json().str_of("what").is_some());
+    assert_eq!(pair(&values()), want("dark", "off"));
+    let h = c.get("/api/settings/history").json();
+    let top = h.get("changes").unwrap().as_array().unwrap()[0].clone();
+    assert_eq!(top.str_of("by"), Some("restore"));
+    // Restoring to how it is now writes nothing.
+    let now = top.get("seq").and_then(Value::as_f64).unwrap();
+    let same = c.post("/api/settings/restore", &format!(r#"{{"seq":{now}}}"#));
+    assert_eq!(same.json().get("what"), Some(&Value::Null));
+    // One Undo takes the restore back; an undone change cannot be restored to.
+    assert_eq!(c.post("/api/settings/undo", "{}").status, 200);
+    assert_eq!(pair(&values()), want("light", "touches"));
+    let undone = c.post("/api/settings/restore", &format!(r#"{{"seq":{now}}}"#));
+    assert_eq!(undone.status, 409, "{}", undone.text());
+    for bad in [r#"{"seq":"x"}"#, r#"{"seq":0}"#, r#"{"seq":1.5}"#, "{}"] {
+        assert_eq!(c.post("/api/settings/restore", bad).status, 400, "{bad}");
+    }
+    assert_eq!(
+        c.post("/api/settings/restore", r#"{"seq":999}"#).status,
+        409
+    );
+    // What differs from the defaults, and Reset to defaults as one change.
+    let h = c.get("/api/settings/history").json();
+    let changed: Vec<(&str, &str, &str)> = h
+        .get("changed")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| {
+            (
+                x.str_of("id").unwrap(),
+                x.str_of("value").unwrap(),
+                x.str_of("default").unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        changed,
+        [
+            ("look.mode", "Light", "Auto"),
+            ("sound.level", "Touches", "Off")
+        ]
+    );
+    let r = c.post("/api/settings/reset", "{}");
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(pair(&values()), want("auto", "off"));
+    let h = c.get("/api/settings/history").json();
+    assert!(h.get("changed").unwrap().as_array().unwrap().is_empty());
+    let top = &h.get("changes").unwrap().as_array().unwrap()[0];
+    assert_eq!(top.str_of("by"), Some("reset"));
+    assert_eq!(
+        c.post("/api/settings/reset", "{}").json().get("what"),
+        Some(&Value::Null)
+    );
+    assert_eq!(c.post("/api/settings/undo", "{}").status, 200);
+    assert_eq!(pair(&values()), want("light", "touches"));
+    // History is private: answered only while unlocked.
+    assert_eq!(
+        c.post("/api/signin/set", r#"{"passcode":"tulip 42"}"#)
+            .status,
+        200
+    );
+    assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
+    assert_eq!(c.get("/api/settings/history").status, 423);
+    assert_eq!(c.post("/api/settings/reset", "{}").status, 423);
+}
+
+#[test]
+fn restore_and_reset_are_careful_when_they_touch_a_careful_setting() {
+    let scratch = Scratch::new();
+    let mut core = Core::open(scratch.config());
+    core.careful = json::parse(r#"{"routes":[],"settings":["look.mode"]}"#).unwrap();
+    let set = |core: &mut Core, id: &str, v: &str| {
+        core.set_settings(&[(id.to_string(), Value::from(v))])
+            .unwrap();
+    };
+    set(&mut core, "sound.level", "touches");
+    let first = core.settings.as_ref().unwrap().undo_next().unwrap().seq;
+    set(&mut core, "look.mode", "dark");
+    let careful = |core: &Core, p: &str, body: &str| {
+        crate::server::is_careful(core, p, &json::parse(body).unwrap())
+    };
+    // Back to before Mode changed touches Mode; so does a reset.
+    assert!(careful(
+        &core,
+        "/api/settings/restore",
+        &format!(r#"{{"seq":{first}}}"#)
+    ));
+    assert!(careful(&core, "/api/settings/reset", "{}"));
+    set(&mut core, "look.mode", "auto");
+    let now = core.settings.as_ref().unwrap().undo_next().unwrap().seq;
+    assert!(!careful(
+        &core,
+        "/api/settings/restore",
+        &format!(r#"{{"seq":{now}}}"#)
+    ));
+    assert!(!careful(&core, "/api/settings/reset", "{}"));
+}
+
+#[test]
 fn a_wish_that_changes_a_careful_setting_is_careful() {
     let scratch = Scratch::new();
     let mut core = Core::open(scratch.config());

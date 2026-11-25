@@ -715,6 +715,10 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             Ok(v) => Response::json(200, &v),
             Err(e) => Response::error(503, &e),
         },
+        ("GET", "/api/settings/history") => match lock(&shared.core).history_json() {
+            Ok(v) => Response::json(200, &v),
+            Err(e) => Response::error(503, &e),
+        },
         ("GET", "/api/settings/registry") => match lock(&shared.core).registry_json() {
             Ok(v) => Response::json(200, &v),
             Err(e) => Response::error(503, &e),
@@ -788,6 +792,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             "/api/health"
             | "/api/session"
             | "/api/settings"
+            | "/api/settings/history"
             | "/api/settings/registry"
             | "/api/units"
             | "/api/notices"
@@ -1054,9 +1059,43 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
             if remote && touches_local_only(changes.iter().map(|(k, _)| k.as_str())) {
                 return local_only();
             }
-            match core.set_settings(changes) {
+            // Who made it, for History: a phone, Ask's Do group (the shell says so), or you.
+            let by = match (remote, body.str_of("by")) {
+                (true, _) => "phone",
+                (false, Some("ask")) => "ask",
+                _ => "you",
+            };
+            match core.set_settings_by(changes, by) {
                 Ok(v) => Response::json(200, &v),
                 Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/settings/restore" | "/api/settings/reset" => {
+            let seq = if p.ends_with("restore") {
+                match body.get("seq").and_then(Value::as_f64) {
+                    Some(n) if n >= 1.0 && n.fract() == 0.0 => Some(n as u64),
+                    _ => return Response::error(400, "send {\"seq\": the change's number}"),
+                }
+            } else {
+                None
+            };
+            // Checked under the same hold of the lock as the step, as for undo.
+            if remote && touches_local_only(core.would_restore(seq).iter().map(String::as_str)) {
+                return local_only();
+            }
+            if careful_now && is_careful(&core, p, &body) {
+                drop(core);
+                return careful_refused(shared);
+            }
+            match core.restore_settings(seq) {
+                Ok((what, v)) => Response::json(
+                    200,
+                    &json::obj([
+                        ("what", what.map(Value::from).unwrap_or(Value::Null)),
+                        ("settings", v),
+                    ]),
+                ),
+                Err(e) => Response::error(409, &e),
             }
         }
         "/api/settings/undo" | "/api/settings/redo" => {
@@ -1167,6 +1206,16 @@ pub(crate) fn is_careful(core: &Core, p: &str, body: &Value) -> bool {
             .changes()
             .iter()
             .any(|(id, _)| listed("settings", id)),
+        // Restore to here and Reset to defaults: careful when they would touch a careful setting.
+        "/api/settings/restore" => body.get("seq").and_then(Value::as_f64).is_some_and(|n| {
+            core.would_restore(Some(n as u64))
+                .iter()
+                .any(|id| listed("settings", id))
+        }),
+        "/api/settings/reset" => core
+            .would_restore(None)
+            .iter()
+            .any(|id| listed("settings", id)),
         "/api/settings/undo" | "/api/settings/redo" => core
             .settings
             .as_ref()
@@ -1232,7 +1281,7 @@ fn wish_post(core: &mut Core, p: &str, body: &Value, remote: bool) -> Response {
     }
     let mut out = json::obj([("plan", plan.to_json())]);
     if !plan.ready.is_empty() {
-        match core.set_settings(&plan.changes()) {
+        match core.set_settings_by(&plan.changes(), "wish") {
             Ok(v) => out.set("settings", v),
             Err(e) => return Response::error(400, &e),
         }

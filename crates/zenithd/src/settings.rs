@@ -344,6 +344,16 @@ pub type Values = Vec<(String, Value)>;
 /// Saved values left out, with why.
 pub type Ignored = Vec<(String, String)>;
 
+/// Who can make a change, as History names them: you (the settings
+/// controls), a phone, Ask's Do group, a wish, Restore to here, Reset to
+/// defaults. A file from before names nobody: those were yours.
+pub const BY: [&str; 6] = ["you", "phone", "ask", "wish", "restore", "reset"];
+
+/// The name in `BY` that `name` is; anything else counts as "you".
+pub fn by_name(name: &str) -> &'static str {
+    BY.iter().find(|b| **b == name).copied().unwrap_or(BY[0])
+}
+
 /// One change: each setting it touched, with the value before and after.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
@@ -353,6 +363,8 @@ pub struct Change {
     pub at: u64,
     /// (id, before, after) for each setting.
     pub set: Vec<(String, Value, Value)>,
+    /// Who made it (one of `BY`).
+    pub by: &'static str,
 }
 
 type Saved = (Values, Vec<Change>, usize, u64);
@@ -458,13 +470,23 @@ impl Settings {
             .unwrap_or(Value::Null)
     }
 
-    /// Applies several settings as one change. Every value is checked
-    /// first; one refusal changes nothing. Returns the change's number, or
-    /// `None` when nothing differed.
+    /// Applies several settings as one change of yours (`apply_by`).
     pub fn apply(
         &mut self,
         reg: &Registry,
         changes: &[(String, Value)],
+    ) -> Result<Option<u64>, String> {
+        self.apply_by(reg, changes, BY[0])
+    }
+
+    /// Applies several settings as one change made by `by`. Every value is
+    /// checked first; one refusal changes nothing. Returns the change's
+    /// number, or `None` when nothing differed.
+    pub fn apply_by(
+        &mut self,
+        reg: &Registry,
+        changes: &[(String, Value)],
+        by: &'static str,
     ) -> Result<Option<u64>, String> {
         let mut set = Vec::new();
         for (id, v) in changes {
@@ -482,6 +504,90 @@ impl Settings {
                 set.push((id.clone(), before, after));
             }
         }
+        self.record(set, by)
+    }
+
+    /// Saved values put as given, in one change made by `by` (Restore to
+    /// here, Reset to defaults): `Value::Null` goes back to following the
+    /// default. A setting the registry no longer has or no longer accepts
+    /// that value for is left as it is.
+    pub fn apply_saved(
+        &mut self,
+        reg: &Registry,
+        targets: &[(String, Value)],
+        by: &'static str,
+    ) -> Result<Option<u64>, String> {
+        let mut set: Vec<(String, Value, Value)> = Vec::new();
+        for (id, v) in targets {
+            let Some(e) = reg.entry(id) else {
+                continue;
+            };
+            let after = match v {
+                Value::Null => Value::Null,
+                v => match e.check(v) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                },
+            };
+            let before = self.stored(id).cloned().unwrap_or(Value::Null);
+            if before != after && !set.iter().any(|(k, _, _)| k == id) {
+                set.push((id.clone(), before, after));
+            }
+        }
+        self.record(set, by)
+    }
+
+    /// The saved values as they stood right after change `seq`: every
+    /// setting a later kept change touched, with its saved value then
+    /// (`Value::Null`: it followed the default). An undone change cannot
+    /// be gone back to (Redo brings it); one pushed out of the log is gone.
+    pub fn values_after(&self, seq: u64) -> Result<Vec<(String, Value)>, String> {
+        let Some(i) = self.log[..self.cursor].iter().position(|c| c.seq == seq) else {
+            return Err(if self.log[self.cursor..].iter().any(|c| c.seq == seq) {
+                "That change is undone: Redo brings it back".into()
+            } else {
+                "That change is no longer kept".into()
+            });
+        };
+        let mut back: Vec<(String, Value)> = Vec::new();
+        // Newest first, so the oldest later change's "before" is what stays.
+        for c in self.log[i + 1..self.cursor].iter().rev() {
+            for (id, before, _) in &c.set {
+                match back.iter_mut().find(|(k, _)| k == id) {
+                    Some(slot) => slot.1 = before.clone(),
+                    None => back.push((id.clone(), before.clone())),
+                }
+            }
+        }
+        Ok(back)
+    }
+
+    /// What Reset to defaults clears: each saved value whose setting is
+    /// not at its default now, in the registry's order.
+    pub fn reset_targets(&self, reg: &Registry) -> Vec<(String, Value)> {
+        let (eff, _) = self.effective(reg);
+        reg.entries
+            .iter()
+            .filter(|e| {
+                self.stored(&e.id).is_some()
+                    && eff.iter().any(|(k, v)| *k == e.id && *v != e.default)
+            })
+            .map(|e| (e.id.clone(), Value::Null))
+            .collect()
+    }
+
+    /// The kept changes, oldest first, and how many of them are in force
+    /// (the rest are undone).
+    pub fn log_view(&self) -> (&[Change], usize) {
+        (&self.log, self.cursor)
+    }
+
+    /// Records one change and saves it; `None` when it changes nothing.
+    fn record(
+        &mut self,
+        set: Vec<(String, Value, Value)>,
+        by: &'static str,
+    ) -> Result<Option<u64>, String> {
         if set.is_empty() {
             return Ok(None);
         }
@@ -490,6 +596,7 @@ impl Settings {
             seq,
             at: now_ms(),
             set,
+            by,
         };
         let saved = self.snapshot();
         for (id, _, after) in &change.set {
@@ -609,6 +716,7 @@ impl Settings {
                 json::obj([
                     ("seq", Value::from(c.seq)),
                     ("at", Value::from(c.at)),
+                    ("by", Value::from(c.by)),
                     (
                         "set",
                         Value::Arr(
@@ -719,6 +827,7 @@ fn read_state(path: &Path) -> Result<Settings, String> {
             seq: num("seq").ok_or("bad log entry")?,
             at: num("at").unwrap_or(0),
             set,
+            by: by_name(c.str_of("by").unwrap_or("")),
         });
     }
     let cursor = v.get("cursor").and_then(Value::as_f64).ok_or("no cursor")? as usize;
@@ -897,6 +1006,83 @@ mod tests {
         assert_eq!(val(&again, &reg, "look.mode"), Value::from("light"));
         assert_eq!(again.undo_next().unwrap().seq, 3);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn history_restores_and_resets_as_one_change_each() {
+        let reg = registry();
+        let dir = temp();
+        let (mut s, _) = Settings::load(&dir);
+        let one = |id: &str, v: Value| [(id.to_string(), v)];
+        let first = s
+            .apply_by(&reg, &one("look.mode", Value::from("dark")), "wish")
+            .unwrap()
+            .unwrap();
+        s.apply(&reg, &one("look.tint", Value::Bool(true))).unwrap();
+        s.apply_by(&reg, &one("look.mode", Value::from("light")), "ask")
+            .unwrap();
+        // Who made each is kept in the file; an old file without it reads as yours.
+        let (again, _) = Settings::load(&dir);
+        let by: Vec<&str> = again.log_view().0.iter().map(|c| c.by).collect();
+        assert_eq!(by, ["wish", "you", "ask"]);
+        let text = fs::read_to_string(dir.join("settings.json")).unwrap();
+        let old = text.replace("\"by\": \"wish\",", "");
+        assert_ne!(old, text);
+        fs::write(dir.join("settings.json"), old).unwrap();
+        let (again, _) = Settings::load(&dir);
+        assert_eq!(again.log_view().0[0].by, "you");
+        assert_eq!(by_name("constructor"), "you");
+        // Restore to here: right after the first change, Mode was Dark and Tint off
+        // (followed its default), as one new change that one undo takes back.
+        let back = s.values_after(first).unwrap();
+        assert_eq!(
+            back,
+            vec![
+                ("look.mode".to_string(), Value::from("dark")),
+                ("look.tint".to_string(), Value::Null),
+            ]
+        );
+        s.apply_saved(&reg, &back, "restore").unwrap().unwrap();
+        assert_eq!(val(&s, &reg, "look.mode"), Value::from("dark"));
+        assert_eq!(val(&s, &reg, "look.tint"), Value::Bool(false));
+        assert_eq!(s.undo_next().map(|c| c.by), Some("restore"));
+        s.undo().unwrap();
+        assert_eq!(val(&s, &reg, "look.mode"), Value::from("light"));
+        assert_eq!(val(&s, &reg, "look.tint"), Value::Bool(true));
+        // An undone change cannot be gone back to; one never kept is gone.
+        let newest = s.redo_next().unwrap().seq;
+        assert!(s.values_after(newest).unwrap_err().contains("undone"));
+        assert!(s.values_after(999).unwrap_err().contains("no longer kept"));
+        // Restoring to how it is now writes nothing.
+        let now = s.undo_next().unwrap().seq;
+        assert!(s.values_after(now).unwrap().is_empty());
+        // Reset to defaults: only what differs from its default, as one change.
+        s.apply(&reg, &one("look.hue", Value::Num(250.0))).unwrap();
+        let reset = s.reset_targets(&reg);
+        assert_eq!(
+            reset,
+            vec![
+                ("look.mode".to_string(), Value::Null),
+                ("look.tint".to_string(), Value::Null),
+            ]
+        );
+        s.apply_saved(&reg, &reset, "reset").unwrap().unwrap();
+        assert_eq!(val(&s, &reg, "look.mode"), Value::from("auto"));
+        assert!(s.reset_targets(&reg).is_empty());
+        assert_eq!(s.apply_saved(&reg, &reset, "reset").unwrap(), None);
+        s.undo().unwrap();
+        assert_eq!(val(&s, &reg, "look.mode"), Value::from("light"));
+        // A value the registry no longer accepts is left alone, never written.
+        assert_eq!(
+            s.apply_saved(&reg, &one("look.mode", Value::from("plaid")), "restore")
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            s.apply_saved(&reg, &one("nope", Value::Null), "restore")
+                .unwrap(),
+            None
+        );
     }
 
     #[test]
