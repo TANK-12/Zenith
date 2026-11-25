@@ -297,7 +297,7 @@ export class ZHeader extends HTMLElement {
     const askRow = (text) => ({
       kind: "ask",
       group: "Ask",
-      label: `Ask Zenith: "${text}"`,
+      label: `Ask Zenith: “${text}”`,
       detail: "Saved for later; nothing answers yet",
       question: text,
     });

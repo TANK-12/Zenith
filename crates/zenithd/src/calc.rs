@@ -114,7 +114,7 @@ pub fn answer(query: &str, units: &Units) -> Option<Result<Answer, String>> {
     }
     finish(eval(&toks).map(|v| Answer {
         text: show(v, 10),
-        detail: "Enter copies it".into(),
+        detail: String::new(),
     }))
 }
 
@@ -145,7 +145,7 @@ fn convert(head: &[Tok], target: &str, units: &Units) -> Option<Result<Answer, S
             };
             Ok(Answer {
                 text: format!("{sign}{prefix}{digits}"),
-                detail: "Enter copies it".into(),
+                detail: String::new(),
             })
         }));
     }

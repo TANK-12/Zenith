@@ -104,7 +104,7 @@ test("answers, setting values and actions come through with what picking does", 
   assert.equal(askNote(answer), "");
   assert.equal(
     askNote({ ...answer, query: "calnder", near: true }),
-    'No exact match for "calnder". These are close:',
+    "No exact match for “calnder”. These are close:",
   );
   assert.equal(askNote({ near: true, groups: [] }), "");
   assert.equal(askNote(null), "");
@@ -116,7 +116,7 @@ test("what search learnt reads in plain words", () => {
   assert.equal(picksText({ queries: 1, shortcuts: 0 }), "1 search learnt.");
   assert.equal(
     picksText({ queries: 12, shortcuts: 1 }),
-    "12 searches learnt, with 1 shortcut: text you picked the same result for twice.",
+    "12 searches learnt. 1 shortcut: a result you picked twice for the same words.",
   );
 });
 

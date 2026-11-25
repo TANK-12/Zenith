@@ -948,9 +948,28 @@ html[data-z-mode="light"] .z-dialog.zs-dialog::backdrop {
   margin-top: var(--z-space-5);
 }
 
+.zs-devices-dialog .zs-learned-picks {
+  gap: var(--z-space-2);
+}
+
+.zs-learned-privacy {
+  color: var(--z-ink-2);
+}
+
+.zs-learned-picks .zs-picks-count {
+  color: var(--z-ink);
+}
+
 .zs-learned-picks .zs-forget {
   align-self: start;
-  margin-top: var(--z-space-2);
+  margin-top: var(--z-space-1);
+}
+
+/* Forgetting cannot be undone: it turns the danger colour on hover, as Remove does. */
+.z-btn.zs-learned-forget:hover {
+  border-color: var(--z-danger);
+  background: color-mix(in oklab, var(--z-danger) 10%, transparent);
+  color: var(--z-danger);
 }
 
 .zs-devices-heading {

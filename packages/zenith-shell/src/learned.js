@@ -36,8 +36,8 @@ function build() {
     <section class="zs-learned-picks" aria-labelledby="zs-picks-title">
       <h3 class="zs-devices-heading" id="zs-picks-title">Search picks</h3>
       <p class="zs-devices-help zs-picks-count"></p>
-      <p class="zs-devices-help">Kept on this machine only. The words you typed are not kept as text: only which result you picked for them, and how often.</p>
-      <button type="button" class="z-btn zs-quiet-btn zs-forget">Forget search picks</button>
+      <p class="zs-devices-help zs-learned-privacy">Kept on this machine only. The words you typed are not kept as text: only which result you picked for them, and how often.</p>
+      <button type="button" class="z-btn zs-quiet-btn zs-forget zs-learned-forget">Forget search picks</button>
     </section>
     <p class="zs-devices-note" role="status" aria-live="polite"></p>`;
   document.body.append(d);
@@ -68,8 +68,8 @@ function draw(summary) {
   view.toggle.setAttribute("aria-checked", String(on));
   view.toggle.disabled = view.busy;
   view.status.textContent = on
-    ? "On. Results you pick come first the next time you type the same thing."
-    : "Off. Search keeps nothing new and ranks as typed.";
+    ? "Results you pick come first the next time you type the same words."
+    : "Search keeps nothing new and ranks results as typed.";
   if (summary) {
     view.summary = summary;
     view.count.textContent = picksText(summary);

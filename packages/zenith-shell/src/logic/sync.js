@@ -71,7 +71,7 @@ export function toHeaderResults(answer, allowedSettings = null) {
 /** The line over the results when every one is a guess (zenithd's `near`), else "". */
 export function askNote(answer) {
   return answer?.near && answer.groups?.length
-    ? `No exact match for "${answer.query}". These are close:`
+    ? `No exact match for “${answer.query}”. These are close:`
     : "";
 }
 
@@ -82,8 +82,10 @@ export function picksText(s) {
   if (!n) return "Nothing learnt yet.";
   const searches = n === 1 ? "1 search" : `${n} searches`;
   if (!cuts) return `${searches} learnt.`;
-  const shortcuts = cuts === 1 ? "1 shortcut" : `${cuts} shortcuts`;
-  return `${searches} learnt, with ${shortcuts}: text you picked the same result for twice.`;
+  const shortcuts = cuts === 1
+    ? "1 shortcut: a result you picked twice for the same words."
+    : `${cuts} shortcuts: results you picked twice for the same words.`;
+  return `${searches} learnt. ${shortcuts}`;
 }
 
 /** The look settings as Theme.apply wants them. */

@@ -25,6 +25,8 @@ use std::fs;
 
 /// The most results shown per group.
 pub const PER_GROUP: usize = 6;
+/// The most guesses shown per group when nothing matched as typed.
+pub const GUESSES_PER_GROUP: usize = 3;
 /// The longest query searched, in characters.
 pub const LONGEST: usize = 200;
 /// The shortest start of a setting's name that counts as naming it, as the
@@ -163,7 +165,8 @@ pub fn search(core: &Core, query: &str, remote: bool) -> Value {
         });
         let total = hits.len();
         let best = hits[0].score;
-        let items = hits.into_iter().take(PER_GROUP).map(hit_json).collect();
+        let most = if typed { PER_GROUP } else { GUESSES_PER_GROUP };
+        let items = hits.into_iter().take(most).map(hit_json).collect();
         groups.push((best, order, group_json(source, total, Value::Arr(items))));
     }
     groups.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));

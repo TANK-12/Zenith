@@ -567,10 +567,25 @@ z-header {
   padding-top: var(--z-space-1);
 }
 
-/* Ask's result rows keep their detail at the right, with a verb pill after it when picking
-   does more than open (Set, Copy, Undo); a note line says when every result is a guess. */
+/* Ask's result rows: the name keeps its width (up to 55%) so short names never wrap, the
+   detail sits at the right with a verb pill after it when picking does more than open (Set,
+   Copy, Undo), and wrapped rows get room above and below; a note line says when every
+   result is a guess. */
+.z-ask-results .z-option {
+  padding-block: var(--z-space-1);
+}
+
+.z-ask-results .z-option > :first-child {
+  flex: none;
+  max-width: 55%;
+}
+
 .z-ask-results .z-option > .z-meta {
+  min-width: 0;
   margin-left: auto;
+  text-align: right;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .z-ask-verb {
