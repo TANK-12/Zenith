@@ -25,6 +25,7 @@ pub mod recovery;
 pub mod search;
 pub mod server;
 pub mod settings;
+pub mod signin;
 pub mod util;
 
 pub use config::Config;

@@ -7,7 +7,7 @@
 //! when its words do not match: your own shortcut. `forget` wipes it all and
 //! makes a new key. File: `learned/search.json` under zenithd's home.
 
-use crate::crypto::{hex, Hmac};
+use crate::crypto::{hex, unhex, Hmac};
 use crate::devices::write_private;
 use crate::json::{self, Value};
 use crate::util::now_ms;
@@ -244,16 +244,6 @@ fn new_key() -> Vec<u8> {
             // No random source: a key from the clock still keeps words out of the file.
             crate::crypto::sha256(format!("{}", now_ms()).as_bytes()).to_vec()
         })
-}
-
-fn unhex(s: &str) -> Option<Vec<u8>> {
-    if !s.len().is_multiple_of(2) {
-        return None;
-    }
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
-        .collect()
 }
 
 #[cfg(test)]

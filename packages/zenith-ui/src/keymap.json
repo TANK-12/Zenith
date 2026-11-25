@@ -28,6 +28,7 @@
       "keys": "Ctrl+Z",
       "label": "Undo the last change",
       "yieldsToEditor": true
-    }
+    },
+    { "id": "lock", "keys": "Ctrl+Alt+L", "label": "Lock Zenith" }
   ]
 }

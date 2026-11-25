@@ -18,6 +18,8 @@ Usage:
   zenithd roll-forward UNIT  undo the latest rollback of a part
   zenithd import --dry-run   say what would come over from Forge's settings
                              (FORGE_CONFIG); writes nothing
+  zenithd signin-reset       forget a forgotten passcode and unlock Zenith
+                             (works whether zenithd is running or not)
 
 Home: ZENITH_HOME (default ~/.local/share/zenith). Repo: ZENITH_REPO.
 recover, rollback and roll-forward refuse while zenithd is running:
@@ -41,6 +43,7 @@ fn main() -> ExitCode {
         ["rollback", unit] => offline(config, |core| core.rollback(unit)),
         ["roll-forward", unit] => offline(config, |core| core.roll_forward(unit)),
         ["import", "--dry-run"] => import_dry_run(config),
+        ["signin-reset"] => signin_reset(config),
         ["import", ..] => {
             eprintln!(
                 "Only zenithd import --dry-run exists: bringing Forge's settings over waits until Emerson confirms ADR-008 (fresh copies, checked and redone)."
@@ -115,6 +118,68 @@ fn import_dry_run(config: Config) -> ExitCode {
             eprintln!("{e}.");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Forgets the passcode and unlocks Zenith: through the running zenithd
+/// (it keeps the sign-in in memory), or in the file when none runs. A
+/// damaged sign-in file is set aside, never deleted.
+fn signin_reset(config: Config) -> ExitCode {
+    let done = if running(config.port) {
+        reset_running(config.port)
+    } else {
+        zenithd::signin::SignIn::load(&config.home).0.reset()
+    };
+    match done {
+        Ok(said) => {
+            println!("{said}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("Nothing changed: {e}.");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// One request to the zenithd on 127.0.0.1:`port` (a change when `token`
+/// is given, with no Origin: a terminal, not a page): its status and body.
+fn ask(port: u16, path: &str, token: Option<&str>) -> Result<(u16, String), String> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
+        .map_err(|e| format!("zenithd did not answer ({e})"))?;
+    let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
+    let host = format!("Host: 127.0.0.1:{port}\r\nConnection: close\r\n");
+    let req = match token {
+        Some(t) => format!(
+            "POST {path} HTTP/1.1\r\n{host}X-Zenith-Token: {t}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}"
+        ),
+        None => format!("GET {path} HTTP/1.1\r\n{host}\r\n"),
+    };
+    s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut text = String::new();
+    s.read_to_string(&mut text).map_err(|e| e.to_string())?;
+    let odd = || "zenithd's answer made no sense".to_string();
+    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(odd)?;
+    let status = head
+        .get(9..12)
+        .and_then(|c| c.parse().ok())
+        .ok_or_else(odd)?;
+    Ok((status, body.to_string()))
+}
+
+fn reset_running(port: u16) -> Result<String, String> {
+    let (_, session) = ask(port, "/api/session", None)?;
+    let token = zenithd::json::parse(&session)
+        .ok()
+        .and_then(|v| v.str_of("token").map(str::to_string))
+        .ok_or("zenithd gave no token")?;
+    let (status, body) = ask(port, "/api/signin/reset", Some(&token))?;
+    let v = zenithd::json::parse(&body).map_err(|e| e.to_string())?;
+    if status == 200 {
+        Ok(v.str_of("said").unwrap_or("Done.").to_string())
+    } else {
+        Err(v.str_of("error").unwrap_or("zenithd refused").to_string())
     }
 }
 

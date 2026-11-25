@@ -1,6 +1,8 @@
 // The shell's only way to zenithd: a session token for changes, JSON both ways, and plain
 // errors. zenithd answers only its own pages (Host and Origin checks), so this file has
-// no secrets of its own.
+// no secrets of its own. An error carries zenithd's status and answer (err.status,
+// err.data); a 423 anywhere but the sign-in itself means Zenith was locked meanwhile, and
+// the page hears of it as zenith:locked.
 
 export class Core {
   constructor(base = "", fetchFn = globalThis.fetch?.bind(globalThis)) {
@@ -63,7 +65,15 @@ export class Core {
       if (fresh) return this.#call(method, path, body, false);
     }
     if (!res.ok) {
-      throw new Error(data?.error ?? `Zenith's core said ${res.status}`);
+      const err = new Error(data?.error ?? `Zenith's core said ${res.status}`);
+      err.status = res.status;
+      err.data = data;
+      if (res.status === 423 && !path.startsWith("/api/signin")) {
+        globalThis.dispatchEvent?.(
+          new CustomEvent("zenith:locked", { detail: data }),
+        );
+      }
+      throw err;
     }
     return data;
   }

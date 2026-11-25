@@ -4,7 +4,9 @@
 //! and buttons to roll back, roll forward, undo a settings change or repair.
 
 use crate::core::Core;
+use crate::json::Value;
 use crate::settings;
+use crate::signin;
 use crate::util::{html, utc_minute};
 
 const STYLE: &str = "
@@ -22,7 +24,62 @@ td.t{font-variant-numeric:tabular-nums;white-space:nowrap}.s{text-align:right;wh
 form{display:inline}button{font:inherit;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--edge);background:var(--btn);color:var(--ink);cursor:pointer;margin:8px 8px 0 0}
 button:hover{border-color:var(--accent)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .msg{border-left:4px solid var(--accent)}ul{margin:0;padding-left:20px}a{color:var(--accent)}
+label{display:block;font-weight:600;margin:0 0 6px}form.unlock{display:block}
+input[type=password]{font:inherit;box-sizing:border-box;width:100%;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--edge);background:var(--bg);color:var(--ink)}
+input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code{font:14px ui-monospace,monospace;padding:1px 6px;border:1px solid var(--line);border-radius:5px;white-space:nowrap}
 ";
+
+/// The page's head and the start of its body, under `title`.
+fn open(b: &mut String, title: &str) {
+    b.push_str("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\">");
+    b.push_str("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
+    b.push_str(&format!("<title>{}</title><style>", html(title)));
+    b.push_str(STYLE);
+    b.push_str("</style></head><body><main>");
+}
+
+/// The page while Zenith is locked: a passcode form (posting to
+/// /recovery/unlock with this start's token) and nothing of the store, so
+/// the lock opens even when the shell's scripts are broken. `signin` is
+/// `signin::Gate::status`.
+pub fn locked_page(token: &str, message: Option<&str>, signin: &Value) -> String {
+    let mut b = String::new();
+    open(&mut b, "Zenith is locked");
+    b.push_str("<div class=\"top\"><h1>Zenith is locked</h1></div>");
+    if let Some(m) = message {
+        b.push_str(&format!(
+            "<div class=\"card msg\" role=\"status\"><p>{}</p></div>",
+            html(m)
+        ));
+    }
+    if let Some(d) = signin.str_of("damaged") {
+        b.push_str(&format!("<div class=\"card\"><p>{}</p></div>", html(d)));
+    } else {
+        b.push_str("<p>Type your passcode to unlock Zenith. This page works without scripts.</p>");
+        let wait = signin
+            .get("waitSeconds")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0) as u64;
+        if wait > 0 {
+            b.push_str(&format!(
+                "<p>Too many wrong tries: try again in {}, then reload this page.</p>",
+                html(&signin::how_long(wait))
+            ));
+        }
+        b.push_str(&format!(
+            "<div class=\"card\"><form method=\"post\" action=\"/recovery/unlock\" class=\"unlock\">\
+<input type=\"hidden\" name=\"token\" value=\"{}\">\
+<label for=\"passcode\">Passcode</label>\
+<input id=\"passcode\" name=\"passcode\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\" autocapitalize=\"off\" required autofocus>\
+<button type=\"submit\">Unlock</button></form></div>",
+            html(token)
+        ));
+    }
+    b.push_str("<p>This locks Zenith, not the whole desktop. Forgot the passcode? Run <code>zenithd signin-reset</code> in a terminal on this machine.</p>");
+    b.push_str("</main></body></html>");
+    b
+}
 
 fn button(action: &str, token: &str, fields: &[(&str, &str)], label: &str) -> String {
     let mut hidden = format!(
@@ -46,11 +103,7 @@ fn button(action: &str, token: &str, fields: &[(&str, &str)], label: &str) -> St
 /// The page, with an optional message from the last action.
 pub fn page(core: &Core, token: &str, message: Option<&str>) -> String {
     let mut b = String::new();
-    b.push_str("<!doctype html><html lang=\"en-GB\"><head><meta charset=\"utf-8\">");
-    b.push_str("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
-    b.push_str("<title>Zenith recovery</title><style>");
-    b.push_str(STYLE);
-    b.push_str("</style></head><body><main>");
+    open(&mut b, "Zenith recovery");
     b.push_str(
         "<div class=\"top\"><h1>Zenith recovery</h1><a href=\"/\">Return to Zenith</a></div>",
     );

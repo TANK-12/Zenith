@@ -34,6 +34,8 @@ import * as appsPlace from "./apps.js";
 import { music, Player } from "./music.js";
 import { openDevices } from "./devices.js";
 import { openLearned } from "./learned.js";
+import { isLocked, recheckLock, showLock } from "./lock.js";
+import { openSignin } from "./signin.js";
 
 // A stand-in wallpaper for tint mode until the desktop hands Zenith the real one.
 const WALLPAPER = "../zenith-ui/showcase/walls/day.jpg";
@@ -54,6 +56,10 @@ const theme = new Theme();
 let settings = null;
 let current = "home";
 let saving = Promise.resolve();
+// Other windows of this Zenith hear a lock or unlock at once (same origin only).
+const signinChannel = globalThis.BroadcastChannel
+  ? new BroadcastChannel("zenith-signin")
+  : null;
 
 const say = (text, opts) => header.say(text, opts);
 const player = new Player(document.getElementById("player"), say);
@@ -108,8 +114,9 @@ function step(redo) {
   return saving;
 }
 
-async function applyLook() {
-  const look = lookFrom((id) => settings.get(id));
+/** Draw the look; `get` reads a look setting (the lock screen's come from GET /api/signin). */
+async function applyLook(get = (id) => settings.get(id)) {
+  const look = lookFrom(get);
   if (look.tint && !theme.wall) {
     try {
       await theme.setWallpaper(WALLPAPER);
@@ -324,7 +331,80 @@ const ACTIONS = {
   devices: () => devices(),
   "quick-settings": () => shell.toggleDrawer("right", true),
   learned: () => learned(),
+  lock: () => lockNow(),
+  signin: () => signinDialog(),
 };
+
+/** Sign-in (signin.js): set, change or remove the passcode, and lock now. */
+function signinDialog(opts) {
+  return openSignin({ core, say, lock: lockNow }, opts);
+}
+
+/** What the lock screen needs from the shell (lock.js). */
+function lockContext() {
+  return {
+    core,
+    remote: core.remote,
+    // Nothing plays on behind the lock: zenithd stops serving the music anyway.
+    onLocked: () => {
+      const audio = document.getElementById("player");
+      if (audio && !audio.paused) audio.pause();
+      if (globalThis.navigator?.mediaSession) {
+        navigator.mediaSession.metadata = null;
+      }
+    },
+  };
+}
+
+/**
+ * The lock screen until the passcode is typed (status: zenithd's sign-in, or its health on
+ * another device). refresh: the lock came from elsewhere, so the place is drawn again after
+ * (never a framed app, whose unsaved work would go).
+ */
+async function locked(status, { refresh = false } = {}) {
+  if (isLocked()) return;
+  await showLock(lockContext(), status);
+  signinChannel?.postMessage({ type: "unlocked" });
+  if (refresh && settings && !pane.dataset.app) await show(current);
+}
+
+/** Ask zenithd whether Zenith is locked, and show the lock screen when it is. */
+async function checkLock(opts) {
+  if (isLocked()) return;
+  try {
+    const s = await core.get(core.remote ? "/api/health" : "/api/signin");
+    if (s.locked) await locked(s, opts);
+  } catch {
+    // zenithd did not answer: the places say so where it matters.
+  }
+}
+
+/** Lock now (Ask, Ctrl Alt L, Sign-in's Lock now); with no passcode yet, Sign-in opens. */
+async function lockNow() {
+  if (core.remote) {
+    say("Lock Zenith on the main machine");
+    return;
+  }
+  if (isLocked()) return;
+  try {
+    const status = await core.post("/api/signin/lock", {});
+    signinChannel?.postMessage({ type: "locked" });
+    await locked(status);
+  } catch (err) {
+    if (err.status === 409) await signinDialog({ first: true });
+    else say(`Zenith did not lock: ${err.message}`, { error: true });
+  }
+}
+
+/** Before anything private is asked for: while Zenith is locked, only the lock screen. */
+async function lockGate() {
+  const s = await core.get(core.remote ? "/api/health" : "/api/signin");
+  if (!s.locked) return;
+  // The lock screen draws in the chosen look: zenithd hands over its look.* values alone.
+  if (s.look) await applyLook((id) => s.look[id]);
+  await showLock(lockContext(), s);
+  signinChannel?.postMessage({ type: "unlocked" });
+}
 
 /** What Zenith learnt (learned.js): see, stop and forget what search learnt. */
 function learned(opts) {
@@ -426,6 +506,8 @@ function wire() {
   };
 
   shell.addEventListener("z-place", (e) => go(e.detail.place));
+  // Ctrl Alt L (keymap.json): lock now.
+  shell.addEventListener("z-lock", () => lockNow());
   // The rail's Machines opens Devices and reach here, in place of the showcase's menu.
   shell.rail.querySelector(".z-rail-device")
     ?.setAttribute("aria-haspopup", "dialog");
@@ -628,6 +710,7 @@ async function start() {
   let answer;
   try {
     await core.start();
+    await lockGate();
     const registry = await core.get("/api/settings/registry");
     useRegistry(registry.settings);
     answer = await core.get("/api/settings");
@@ -657,6 +740,23 @@ async function start() {
   if (new URLSearchParams(location.search).get("open") === "learned") {
     await learned();
   }
+  // /?open=signin opens Sign-in the same way.
+  if (new URLSearchParams(location.search).get("open") === "signin") {
+    await signinDialog();
+  }
+  // A lock from elsewhere (another window, zenithd itself) shows here as soon as it is
+  // heard of: a 423 on any call, a word from another window, or this window coming back.
+  globalThis.addEventListener(
+    "zenith:locked",
+    () => checkLock({ refresh: true }),
+  );
+  signinChannel?.addEventListener("message", (e) => {
+    if (e.data?.type === "locked") checkLock({ refresh: false });
+    if (e.data?.type === "unlocked") recheckLock();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkLock({ refresh: true });
+  });
   if (refused.length) {
     say(
       `Some saved settings are not offered by this screen yet (${

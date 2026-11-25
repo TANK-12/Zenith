@@ -485,6 +485,10 @@ export class ZShell extends HTMLElement {
         return this.header?.focusAsk();
       case "undo":
         return this.undo();
+      case "lock":
+        // The face decides what locking means (zenith-shell's app.js asks zenithd).
+        this.dispatchEvent(new CustomEvent("z-lock", { bubbles: true }));
+        return true;
     }
   }
 

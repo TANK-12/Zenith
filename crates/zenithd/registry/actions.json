@@ -1,5 +1,5 @@
 {
-  "about": "What search can do besides setting a value (search-sources.json, builtin do). Each action has an id (the shell's handler for it, in packages/zenith-shell/src/app.js), a title, a verb a face shows for it (Undo, Open), words that also find it, and a detail line: fixed, or from what it would do now (detail_from undo, redo or learned). acts marks an action that changes something: it shows only when the query names it in whole words, never on a guess or a learned shortcut. local_only keeps it off other devices; learn false keeps search from learning picks of it. Adding an action is one entry here and one handler in the shell.",
+  "about": "What search can do besides setting a value (search-sources.json, builtin do). Each action has an id (the shell's handler for it, in packages/zenith-shell/src/app.js), a title, a verb a face shows for it (Undo, Open), words that also find it, and a detail line: fixed, or from what it would do now (detail_from undo, redo or learned). acts marks an action that changes something: it shows only when the query names it in whole words, never on a guess or a learned shortcut; names lists words one of which the query must then hold (Lock Zenith wants lock, so zenith alone never offers it). local_only keeps it off other devices; learn false keeps search from learning picks of it. Adding an action is one entry here and one handler in the shell.",
   "actions": [
     {
       "id": "undo",
@@ -71,6 +71,34 @@
         "privacy"
       ],
       "learn": false
+    },
+    {
+      "id": "lock",
+      "title": "Lock Zenith",
+      "detail": "Hide everything until your passcode is typed",
+      "words": [],
+      "names": [
+        "lock"
+      ],
+      "acts": true,
+      "verb": "Lock",
+      "learn": false,
+      "local_only": true
+    },
+    {
+      "id": "signin",
+      "title": "Sign-in and passcode",
+      "detail": "Set, change or remove the passcode that locks Zenith",
+      "words": [
+        "passcode",
+        "password",
+        "pin",
+        "signin",
+        "security",
+        "lock"
+      ],
+      "verb": "Open",
+      "local_only": true
     }
   ]
 }

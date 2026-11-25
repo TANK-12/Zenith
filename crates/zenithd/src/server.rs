@@ -16,6 +16,11 @@
 //! the pair page and health needs a paired device's cookie. Recovery,
 //! pairing, revoking, starting Forge apps and the local-only settings stay
 //! on this machine.
+//!
+//! Sign-in (signin.rs) is this machine's own too. While Zenith is locked,
+//! only what the lock screen needs is answered (the shell's files, health,
+//! the token, the sign-in and a plain unlock page); every other request,
+//! from here or another device, gets 423.
 
 use crate::config::Config;
 use crate::core::Core;
@@ -26,6 +31,7 @@ use crate::json::{self, Value};
 use crate::music;
 use crate::recovery;
 use crate::search;
+use crate::signin::{self, Gate, SignIn};
 use crate::util::{random_token, same_secret};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -48,6 +54,9 @@ pub const MAX_REMOTE_CONNECTIONS: usize = 16;
 /// Settings only the main machine may change (search offers them nowhere else).
 pub(crate) const LOCAL_ONLY_SETTINGS: [&str; 2] = ["reach.lan", "music.folders"];
 
+/// The largest sign-in body: far more than any passcode needs.
+const SIGNIN_BODY: usize = 4096;
+
 const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; \
 style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; \
 frame-src http://127.0.0.1:* http://localhost:*; frame-ancestors 'self'; object-src 'none'; \
@@ -64,6 +73,8 @@ struct Shared {
     active: AtomicUsize,
     remote_active: AtomicUsize,
     devices: Mutex<DeviceStore>,
+    /// The passcode and the lock (signin.rs).
+    signin: Gate,
     /// The reach port asked for (0: any free port).
     reach_cfg: u16,
     reach: Mutex<Option<ReachHandle>>,
@@ -101,6 +112,10 @@ impl Server {
         if let Some(note) = note {
             core.notice(note);
         }
+        let (signin, note) = SignIn::load(&core.config.home);
+        if let Some(note) = note {
+            core.notice(note);
+        }
         let shared = Arc::new_cyclic(|me| Shared {
             me: me.clone(),
             core: Mutex::new(core),
@@ -112,6 +127,7 @@ impl Server {
             active: AtomicUsize::new(0),
             remote_active: AtomicUsize::new(0),
             devices: Mutex::new(devices),
+            signin: Gate::new(signin),
             reach_cfg,
             reach: Mutex::new(None),
             reach_ips: Mutex::new(Vec::new()),
@@ -439,14 +455,7 @@ fn remote_gate(shared: &Shared, req: &Request, m: &str, p: &str) -> Option<Respo
     if matches!((m, p), ("GET", "/api/health" | "/pair") | ("POST", "/pair")) {
         return None;
     }
-    // Any matching cookie will do: another Zenith (or an old pairing) on the
-    // same address can leave a stale one in front of the good one.
-    let paired = {
-        let mut store = lock(&shared.devices);
-        req.cookies(devices::COOKIE)
-            .any(|t| store.verify(t).is_some())
-    };
-    if !paired {
+    if !paired(shared, req) {
         if m == "GET" && !p.starts_with("/api/") {
             return Some(Response::see_other("/pair").with("Cache-Control", "no-store"));
         }
@@ -467,6 +476,58 @@ fn remote_gate(shared: &Shared, req: &Request, m: &str, p: &str) -> Option<Respo
         ));
     }
     None
+}
+
+/// Whether a reach request carries a paired device's cookie. Any matching
+/// cookie will do: another Zenith (or an old pairing) on the same address
+/// can leave a stale one in front of the good one.
+fn paired(shared: &Shared, req: &Request) -> bool {
+    let mut store = lock(&shared.devices);
+    req.cookies(devices::COOKIE)
+        .any(|t| store.verify(t).is_some())
+}
+
+/// While Zenith is locked, what the lock screen needs and nothing else: the
+/// shell's own files (code, never data), health, the token, the sign-in and
+/// the plain recovery page with its unlock form. Everything else is 423.
+fn locked_gate(shared: &Shared, m: &str, p: &str) -> Option<Response> {
+    if !shared.signin.locked() {
+        return None;
+    }
+    let open = match m {
+        "GET" => {
+            p == "/"
+                || p.starts_with("/ui/")
+                || matches!(
+                    p,
+                    "/api/health" | "/api/session" | "/api/signin" | "/recovery" | "/pair"
+                )
+        }
+        "POST" => matches!(
+            p,
+            "/api/signin/unlock" | "/api/signin/lock" | "/api/signin/reset" | "/recovery/unlock"
+        ),
+        _ => false,
+    };
+    if open {
+        return None;
+    }
+    if m == "POST" && p == "/pair" {
+        return Some(html_page(
+            423,
+            devices::pair_page("", Some(devices::PairError::Locked)),
+        ));
+    }
+    Some(
+        Response::json(
+            423,
+            &json::obj([
+                ("error", Value::from("Zenith is locked")),
+                ("locked", Value::Bool(true)),
+            ]),
+        )
+        .with("Cache-Control", "no-store"),
+    )
 }
 
 fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
@@ -516,6 +577,13 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             }
         }
     }
+    // Another device can neither see the sign-in nor unlock: it waits for this machine.
+    if remote && (p == "/api/signin" || p.starts_with("/api/signin/")) {
+        return Response::error(403, "Sign-in is only on the main machine");
+    }
+    if let Some(r) = locked_gate(shared, m, p) {
+        return r;
+    }
     if get && p == "/" {
         // The query goes along, so /?place=music opens the shell at Music.
         let query: Vec<String> = req
@@ -540,22 +608,25 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
     }
     match (m, p) {
         ("GET", "/api/health") if remote => {
+            // Whether Zenith is locked tells when someone is at the machine: paired devices only.
+            let paired = paired(shared, req);
             let core = lock(&shared.core);
-            Response::json(
-                200,
-                &json::obj([
-                    ("name", Value::from(crate::NAME)),
-                    ("version", Value::from(env!("CARGO_PKG_VERSION"))),
-                    (
-                        "settings",
-                        Value::from(if core.settings.is_some() {
-                            "available"
-                        } else {
-                            "not available"
-                        }),
-                    ),
-                ]),
-            )
+            let mut v = json::obj([
+                ("name", Value::from(crate::NAME)),
+                ("version", Value::from(env!("CARGO_PKG_VERSION"))),
+                (
+                    "settings",
+                    Value::from(if core.settings.is_some() {
+                        "available"
+                    } else {
+                        "not available"
+                    }),
+                ),
+            ]);
+            if paired {
+                v.set("locked", Value::Bool(shared.signin.locked()));
+            }
+            Response::json(200, &v)
         }
         ("GET", "/api/health") => {
             let core = lock(&shared.core);
@@ -583,6 +654,8 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
                         }),
                     ),
                     ("notices", core.notices_json()),
+                    ("locked", Value::Bool(shared.signin.locked())),
+                    ("passcode", Value::Bool(shared.signin.has_passcode())),
                 ]),
             )
         }
@@ -592,7 +665,14 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
                 ("token", Value::from(shared.token.as_str())),
                 ("remote", Value::from(remote)),
             ]),
-        ),
+        )
+        .with("Cache-Control", "no-store"),
+        ("GET", "/api/signin") => {
+            let mut v = shared.signin.status();
+            // The look the lock screen draws in; the settings stay private while locked.
+            v.set("look", lock(&shared.core).lock_look());
+            Response::json(200, &v).with("Cache-Control", "no-store")
+        }
         ("GET", "/api/settings") => match lock(&shared.core).settings_json() {
             Ok(v) => Response::json(200, &v),
             Err(e) => Response::error(503, &e),
@@ -640,6 +720,14 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
         }
         ("GET", "/recovery") => {
             let flash = lock(&shared.flash).take();
+            if shared.signin.locked() {
+                return Response::new(
+                    200,
+                    "text/html; charset=utf-8",
+                    recovery::locked_page(&shared.token, flash.as_deref(), &shared.signin.status()),
+                )
+                .with("Cache-Control", "no-store");
+            }
             let core = lock(&shared.core);
             Response::new(
                 200,
@@ -668,7 +756,8 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/search/learned"
             | "/api/music"
             | "/api/forge/apps"
-            | "/api/devices",
+            | "/api/devices"
+            | "/api/signin",
         )
         | (_, "/api/wishes" | "/api/asks" | "/recovery" | "/pair") => {
             Response::text(405, "method not allowed")
@@ -844,11 +933,17 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     if let Err(r) = guard(shared, req, None, origins) {
         return r;
     }
+    if req.path.starts_with("/api/signin/") && req.body.len() > SIGNIN_BODY {
+        return Response::error(413, "That is far longer than any passcode");
+    }
     let body = match json_body(req) {
         Ok(b) => b,
         Err(r) => return r,
     };
     let p = req.path.as_str();
+    if let Some(step) = p.strip_prefix("/api/signin/") {
+        return signin_post(shared, req, step, &body);
+    }
     if p == "/api/forge/start" {
         return forge_start(shared, &body);
     }
@@ -962,6 +1057,56 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     }
 }
 
+/// The sign-in's steps (only this machine gets here). The terminal reset is
+/// refused to every web page: a browser always says where a change comes
+/// from, and `zenithd signin-reset` never does.
+fn signin_post(shared: &Shared, req: &Request, step: &str, body: &Value) -> Response {
+    let s = |k: &str| body.str_of(k).unwrap_or("");
+    let gate = &shared.signin;
+    let done = match step {
+        "lock" => gate.lock("manual"),
+        "unlock" => gate.unlock(s("passcode")),
+        "set" => gate.set(s("passcode"), body.str_of("current")),
+        "clear" => gate.clear(s("current")),
+        "reset" => {
+            let from_a_page = ["origin", "sec-fetch-site", "sec-fetch-mode"]
+                .iter()
+                .any(|h| req.header(h).is_some());
+            if from_a_page {
+                return Response::error(
+                    403,
+                    "A forgotten passcode is reset in a terminal on this machine: zenithd signin-reset",
+                );
+            }
+            gate.reset()
+                .map(|said| {
+                    let mut v = gate.status();
+                    v.set("said", Value::from(said));
+                    v
+                })
+                .map_err(signin::Refusal::Unsaved)
+        }
+        _ => return Response::text(404, "not found"),
+    };
+    let resp = match done {
+        Ok(v) => Response::json(200, &v),
+        Err(r) => {
+            let resp = Response::json(
+                r.status(),
+                &json::obj([
+                    ("error", Value::from(r.message())),
+                    ("signin", gate.status()),
+                ]),
+            );
+            match r.retry_after() {
+                Some(secs) => resp.with("Retry-After", &secs.to_string()),
+                None => resp,
+            }
+        }
+    };
+    resp.with("Cache-Control", "no-store")
+}
+
 fn recovery_action(shared: &Shared, req: &Request, origins: &[String]) -> Response {
     let ct = req.header("content-type").unwrap_or("");
     if !ct.starts_with("application/x-www-form-urlencoded") {
@@ -974,6 +1119,16 @@ fn recovery_action(shared: &Shared, req: &Request, origins: &[String]) -> Respon
     let field = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     if let Err(r) = guard(shared, req, field("token"), origins) {
         return r;
+    }
+    // The plain unlock form: the same gate, waits and count as the shell's,
+    // and always a redirect, so reloading the page never sends a try again.
+    if req.path == "/recovery/unlock" {
+        let said = match shared.signin.unlock(field("passcode").unwrap_or("")) {
+            Ok(_) => "Zenith is unlocked.".to_string(),
+            Err(r) => r.message(),
+        };
+        *lock(&shared.flash) = Some(said);
+        return Response::see_other("/recovery").with("Cache-Control", "no-store");
     }
     let unit = field("unit").unwrap_or("");
     let message = {

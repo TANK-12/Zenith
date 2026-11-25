@@ -42,6 +42,8 @@ pub enum PairError {
     Unsaved,
     /// The system's random source could not be read.
     NoRandom,
+    /// Zenith is locked on the main machine (signin.rs): nothing pairs.
+    Locked,
 }
 
 impl PairError {
@@ -60,6 +62,9 @@ impl PairError {
             PairError::NoRandom => {
                 "Zenith could not make a safe credential on your main machine, so it did not pair. Restart Zenith there and try again."
             }
+            PairError::Locked => {
+                "Zenith is locked on the main machine. Unlock it there, then pair this device."
+            }
         }
     }
 
@@ -67,6 +72,7 @@ impl PairError {
     pub fn status(self) -> u16 {
         match self {
             PairError::RateLimited => 429,
+            PairError::Locked => 423,
             PairError::Unsaved | PairError::NoRandom => 500,
             _ => 400,
         }

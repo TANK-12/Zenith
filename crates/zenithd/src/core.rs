@@ -409,6 +409,37 @@ impl Core {
         values.into_iter().find(|(k, _)| k == id).map(|(_, v)| v)
     }
 
+    /// The look the lock screen draws in, and nothing else of the settings:
+    /// the `look.*` values that are switches, numbers or short plain words,
+    /// never a path or free text. Kept in code, like the local-only
+    /// settings, so no registry change can widen what shows while locked.
+    pub fn lock_look(&self) -> Value {
+        let Some(s) = self.settings.as_ref() else {
+            return Value::Obj(Vec::new());
+        };
+        let (values, _) = s.effective(&self.registry);
+        let plain = |t: &str| {
+            !t.is_empty()
+                && t.len() <= 40
+                && t.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        };
+        Value::Obj(
+            values
+                .into_iter()
+                .filter(|(k, v)| {
+                    k.starts_with("look.")
+                        && match v {
+                            Value::Bool(_) => true,
+                            Value::Num(n) => n.is_finite(),
+                            Value::Str(t) => plain(t),
+                            _ => false,
+                        }
+                })
+                .collect(),
+        )
+    }
+
     /// Whether search learns from picks (the `search.learn` setting; on
     /// unless it is set off).
     pub fn learning(&self) -> bool {

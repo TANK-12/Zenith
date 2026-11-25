@@ -54,6 +54,10 @@ struct Item {
     /// What picking it does, for a face to show ("Set", "Undo"); empty
     /// when it only opens.
     verb: String,
+    /// For an action that changes something: words one of which the query
+    /// must hold whole (`names` in actions.json), so a word it only shares,
+    /// such as zenith in Lock Zenith, never offers it.
+    needs: Vec<String>,
 }
 
 struct Hit {
@@ -262,8 +266,15 @@ fn hit(
         None if n >= picks::SHORTCUT && !item.acts => (100, How::Exact),
         None => return None,
     };
-    // An action that changes something wants its name in whole words ("undo").
+    // An action that changes something wants its name in whole words ("undo"),
+    // and one of the words it needs when it names them (lock, not zenith).
     if item.acts && how != How::Exact {
+        return None;
+    }
+    if item.acts
+        && !item.needs.is_empty()
+        && !terms.iter().any(|t| item.needs.iter().any(|w| w == t))
+    {
         return None;
     }
     if n >= picks::SHORTCUT {
@@ -399,6 +410,7 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 value_words: None,
                 setting: None,
                 verb: String::new(),
+                needs: Vec::new(),
             })
             .collect(),
         Some("apps") => core
@@ -415,6 +427,7 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 value_words: None,
                 setting: None,
                 verb: String::new(),
+                needs: Vec::new(),
             })
             .collect(),
         Some("music") => core
@@ -431,6 +444,7 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 value_words: None,
                 setting: None,
                 verb: String::new(),
+                needs: Vec::new(),
             })
             .collect(),
         Some(kind @ ("wishes" | "asks")) => core
@@ -453,6 +467,7 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                     value_words: None,
                     setting: None,
                     verb: String::new(),
+                    needs: Vec::new(),
                 }
             })
             .collect(),
@@ -511,6 +526,7 @@ fn file_items(core: &Core, source: &Value) -> Vec<Item> {
                 value_words: None,
                 setting: None,
                 verb: String::new(),
+                needs: Vec::new(),
             }
         })
         .filter(|it| !it.title.is_empty())
@@ -626,6 +642,7 @@ fn do_items(core: &Core, source: &Value, remote: bool, terms: &[&str]) -> Vec<It
                         format!("Now {}", value_label(e, &now))
                     },
                     verb: if in_use { String::new() } else { "Set".into() },
+                    needs: Vec::new(),
                     words: format!("{} {words}", e.id),
                     target: format!("set:{}={}", e.id, plain(&value)),
                     open: json::obj([("set", Value::from(e.id.as_str())), ("value", value)]),
@@ -699,6 +716,10 @@ fn do_items(core: &Core, source: &Value, remote: bool, terms: &[&str]) -> Vec<It
             } else {
                 String::new()
             },
+            needs: list_of(a, "names")
+                .iter()
+                .map(|w| w.to_lowercase())
+                .collect(),
         });
     }
     out
