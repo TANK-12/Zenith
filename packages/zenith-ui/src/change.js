@@ -73,6 +73,15 @@ export function planView(plan) {
   };
 }
 
+/** What the plan box says when zenithd cannot plan a wish, with the next step. */
+export function planFailText(err) {
+  return err?.status === 413
+    ? "This wish is too long to read at once. Shorten it, or Save wish keeps it as written."
+    : `Zenith could not read this wish just now (${
+      err?.message ?? "no answer"
+    }). Save wish still keeps it.`;
+}
+
 /** The longest one-change line after Apply that the header's quiet line shows whole. */
 const APPLIED_MOST = 22;
 
@@ -140,22 +149,21 @@ function planNow() {
     drawPlan(null);
     return;
   }
-  const err = dialog.querySelector(".z-wish-error");
+  const failed = dialog.querySelector(".z-wish-failed");
   dialog.store.plan(text).then(
     (plan) => {
       if (mine !== dialog.asked) return;
-      if (dialog.planFailed) err.hidden = true;
-      dialog.planFailed = false;
+      failed.hidden = true;
       drawPlan(plan);
     },
     (e) => {
       if (mine !== dialog.asked) return;
       drawPlan(null);
       if (e?.locked) return;
-      // Said, not just gone: the plan and Apply vanish for a reason.
-      dialog.planFailed = true;
-      err.textContent = `Zenith could not read this wish: ${e.message}`;
-      err.hidden = false;
+      // Said where the plan would be, not just gone, with what to do next.
+      failed.textContent = planFailText(e);
+      failed.hidden = false;
+      dialog.querySelector(".z-wish-plan").hidden = false;
     },
   );
 }
@@ -207,6 +215,7 @@ export function openChangeThis(screen, { onSaved, onApplied, store } = {}) {
         <div class="z-wish-plan" aria-live="polite" hidden>
           <div class="z-wish-ready" hidden><p class="z-wish-plan-head">Ready now</p><ul></ul></div>
           <p class="z-wish-conflict" hidden></p>
+          <p class="z-wish-conflict z-wish-failed" hidden></p>
           <p class="z-wish-already" hidden></p>
           <div class="z-wish-later" hidden><p class="z-wish-plan-head">Kept as a wish</p><ul></ul></div>
         </div>

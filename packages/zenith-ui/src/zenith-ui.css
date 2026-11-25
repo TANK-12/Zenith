@@ -1779,9 +1779,9 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   gap: var(--z-space-3) var(--z-space-4);
 }
 
-/* A plan under the box: 20px down to the actions, as everywhere a block ends. */
+/* A plan under the box: 20px down to the actions (the form's 12px gap and 8px more). */
 .z-wish-plan:not([hidden]) + .z-dialog-actions {
-  margin-top: var(--z-space-5);
+  margin-top: var(--z-space-2);
 }
 
 /* On a phone Apply takes its own full-width row first; the rest wrap below it. */

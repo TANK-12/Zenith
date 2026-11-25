@@ -20,6 +20,7 @@ import {
 import {
   appliedText,
   loadWishes,
+  planFailText,
   planView,
   saveWish,
   wishesAsText,
@@ -275,4 +276,7 @@ test("a wish's plan reads as Ready now, Kept as a wish and the Apply words", () 
   );
   assert.equal(appliedText([], true), "Kept as a wish");
   assert.equal(appliedText([]), "");
+  // A plan zenithd cannot make says so, with the next step.
+  assert.match(planFailText({ status: 413 }), /too long.*Save wish keeps it/);
+  assert.match(planFailText({ message: "offline" }), /\(offline\)\. Save wish/);
 });
