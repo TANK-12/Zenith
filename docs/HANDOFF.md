@@ -545,10 +545,19 @@ Item 3 of the ranked list. Change this reads a wish as it is typed and shows wha
   rest shown beside Already lines, a too-long wish said, a behaviour lock emptying Change
   this (lock screen drawn for a behaviour answer; a hand lock keeps it). Behaviour check
   after this session's shell changes: 67 of 67. Shots: `~/Forge/outputs/1462/shots/after-wish-*.png`.
-- Open question (not understood): in `~/Forge/outputs/1462/check_behaviour.py`, opening Change this and closing
-  it just before the stranger types made "Learn it" after the lock learn nothing, twice
-  (without that step: 67 of 67). Worth a look: does something in that flow clear what
-  led to the lock?
+- Open question, closed (session 11): opening Change this and closing it just before the
+  stranger types made "Learn it" after the lock learn nothing, twice. The cause was the
+  shell, not zenithd: the passcode check in `packages/zenith-shell/src/behaviour.js`
+  answered no from its close listener for whichever check was open, and a close event comes
+  a task after the close, so Cancel then Learn it at once let the cancelled check's late
+  close event shut the new one; the passcode went into the shell and no confirm was sent
+  (seen in a diagnostic run: the check closed, its field empty, focus on the shell). Timing
+  decided how often (more often under load). Fixed: a close that comes while a new check is
+  open is left alone. Verified: `~/Forge/outputs/1462/repro_close.py` (asks again in the
+  same task) went from 0 of 5 checks staying open to 5 of 5;
+  `~/Forge/outputs/1462/check_behaviour.py` checks it ("a check asked again at once after a
+  Cancel stays open") and passed 68 of 68 in 3 runs in a row. The other dialogs' close
+  listeners only tidy up and nothing reopens them by code, so they are as they were.
 - Left on purpose (L1): Undo after Apply takes the settings back and keeps the saved rest
   (wishes are never deleted; Withdraw in Change this). Honest limits: whole words only, so
   "drak" or "bigger bigger" wait as a wish; hue names ("teal") are not wish words yet; a
@@ -598,7 +607,8 @@ Item 4 of the ranked list: every settings change, who made it, and a way back.
   errors). Regressions: `~/Forge/outputs/1462/check_wish.py` 23 of 23;
   `~/Forge/outputs/1462/check_behaviour.py` 67 of 67 in 2 of 4 runs of the final faces, the
   other 2 failing the learn-after-lock step of the open question above (the last commit's
-  faces: 1 run, 67 of 67). Shots: `~/Forge/outputs/1462/shots/after-history-*.png`; before
+  faces: 1 run, 67 of 67); its cause, a passcode check's late close event, was fixed in
+  session 11 (68 of 68 in 3 runs in a row since). Shots: `~/Forge/outputs/1462/shots/after-history-*.png`; before
   and after: `~/Forge/outputs/1462/shots/before-after-history.jpg`.
 - Reviews: code critic (`~/Forge/outputs/1462/code-critic-history.md`: 0 high, 4 medium, 10
   low; fixed: a stale Reset question, Off-to-Off restores, a phone's wish or restore saved
@@ -620,8 +630,8 @@ aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
 0. Task 1462: items 1 to 4 of the ranked list are built (Ask that acts, behaviour sign-in,
-   wishes that come true, History). The open question above is still open; the ranked
-   list's later items wait for a new task.
+   wishes that come true, History). The open question above is closed (a shell race,
+   fixed); the ranked list's later items wait for a new task.
 1. Native window-close (`CloseRequested`) unsaved-work prompt in `crates/zenith-host` and
    network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
 2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked

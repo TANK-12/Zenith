@@ -441,9 +441,11 @@ function buildCheck() {
     v.input.focus();
   });
   // Closed any other way (a lock closes every dialog): the check ends unanswered, so the
-  // next careful action can ask again.
+  // next careful action can ask again. The close event comes a task after the close, so a
+  // check asked again meanwhile (Cancel, then Learn it at once) is open by then: that one is
+  // not this close's to answer.
   d.addEventListener("close", () => {
-    if (v.resolve) done(false);
+    if (v.resolve && !d.open) done(false);
   });
   d.addEventListener("cancel", (e) => {
     e.preventDefault();
