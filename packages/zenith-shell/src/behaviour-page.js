@@ -7,10 +7,15 @@
 // asks for the passcode first while trust is low (behaviour.js shows that check).
 
 import { glyph, icon } from "../../zenith-ui/src/index.js";
-import { changed, refreshBehaviour, watchBehaviour } from "./behaviour.js";
 import {
+  changed,
+  focusTry,
+  refreshBehaviour,
+  watchBehaviour,
+} from "./behaviour.js";
+import {
+  lockText,
   pillText,
-  scoreText,
   sideWords,
   sizeText,
   stageOf,
@@ -193,7 +198,7 @@ function draw(status) {
   view.meter.setAttribute("aria-valuenow", String(t));
   view.trustValue.textContent = t.toFixed(2);
   view.score.hidden = stage !== "test";
-  view.score.textContent = stage === "test" ? scoreText(s) : "";
+  view.score.textContent = stage === "test" ? lockText(s) : "";
   view.score.dataset.tone = s.testWouldLock ? "warn" : "";
   view.actions.hidden = !on;
   view.pause.textContent = s.paused ? "Resume" : "Pause";
@@ -220,11 +225,19 @@ function draw(status) {
     : "";
   view.learnt.hidden = !on && !anything;
   for (const [id] of SIDES) drawSide(id, s[id]);
-  // No file: only that, not a path to nothing.
+  // No file: only that, not a path to nothing. A long path breaks after a slash.
   const kept = typeof s.file?.bytes === "number";
   view.path.hidden = !kept;
-  view.path.textContent = kept ? s.file.path : "";
+  view.path.replaceChildren(...(kept ? slashBreaks(s.file.path) : []));
   view.size.textContent = sizeText(s.file?.bytes);
+}
+
+/** A path as text with a line-break chance after each slash (never inside a name). */
+function slashBreaks(path) {
+  const parts = String(path).split("/");
+  return parts.flatMap((part, i) =>
+    i < parts.length - 1 ? [`${part}/`, document.createElement("wbr")] : [part]
+  );
 }
 
 /** One step with zenithd; its answer redraws here and everywhere else. */
@@ -306,12 +319,19 @@ function wire() {
       paused ? "Resumed" : "Paused",
     );
   });
-  view.test.addEventListener("click", () => {
+  view.test.addEventListener("click", async () => {
     const testing = Boolean(view.status?.testMode);
-    step(
+    await step(
       post("/api/behaviour/settings", { testMode: !testing }),
       testing ? "Test mode ended" : "Test mode is on for 10 minutes",
     );
+    // Started: the page steps aside so whoever takes the keyboard types into the
+    // banner's test box (scored, never sent anywhere), not into Ask.
+    if (!testing && view.status?.testMode) {
+      d.close();
+      view.ctx.say("Test mode is on for 10 minutes");
+      focusTry();
+    }
   });
   view.reset.addEventListener("click", () => askSure("reset"));
   view.del.addEventListener("click", () => askSure("delete"));

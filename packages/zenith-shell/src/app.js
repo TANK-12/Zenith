@@ -612,7 +612,9 @@ function wire() {
         });
         say("Question saved. Nothing answers yet; answering comes later");
       } catch (err) {
-        say(`The question was not saved: ${err.message}`, { error: true });
+        if (!err.locked) {
+          say(`The question was not saved: ${err.message}`, { error: true });
+        }
       }
     } else if (r.kind === "place") {
       const p = PLACES.find((x) => x.id === r.id);

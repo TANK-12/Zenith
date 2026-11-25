@@ -313,7 +313,9 @@ export class ZHeader extends HTMLElement {
         found = Array.isArray(got) ? got : (got?.results ?? []);
         line = Array.isArray(got) ? "" : String(got?.note ?? "");
       } catch (err) {
-        if (mine === asked) {
+        // err.locked: refused because Zenith locked; the lock screen already says so,
+        // and a line about it would still be here after unlocking.
+        if (mine === asked && !err.locked) {
           this.say(`Search did not work: ${err.message}`, { error: true });
         }
       }

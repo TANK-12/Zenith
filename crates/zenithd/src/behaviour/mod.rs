@@ -50,8 +50,22 @@ const MAX_TABS: usize = 4;
 const TEST_FOR: Duration = Duration::from_secs(600);
 /// How long the windows from just before a behaviour lock wait to be learnt.
 const PENDING_FOR: Duration = Duration::from_secs(600);
-/// How long a new keyboard has to collect its first windows.
-const LEARN_FOR: Duration = Duration::from_secs(900);
+/// How long a new keyboard has to collect its first windows, and how long
+/// learning waits for the next one (the owner walked away: it stops).
+const LEARN_FOR: Duration = Duration::from_secs(300);
+const LEARN_IDLE: Duration = Duration::from_secs(120);
+/// How old a low window may be and still be learnt after "That was me".
+const PENDING_AGE: Duration = Duration::from_secs(180);
+/// How long a passcode just given lets one weakening step through (the
+/// shell tries the step again at once).
+const VOUCH_FOR: Duration = Duration::from_secs(10);
+/// How far from the windows a new keyboard has so far (root mean square,
+/// in the main keyboard's spreads) a window may be and still be learnt as
+/// it. Measured on the simulated typists: the same typist's windows came
+/// within 2.0 to 2.6 at most of 2 to 9 of its own (95% within 2.1); a hunt
+/// and peck typist against a fast one's seeds at 2.8 and more. Similar
+/// typists overlap: this keeps out the clearly different, not everyone.
+const LEARN_NEAR: f64 = 2.4;
 /// Learnt windows are saved at least this often while they come in.
 const SAVE_EVERY: Duration = Duration::from_secs(60);
 
@@ -173,8 +187,9 @@ impl Cluster {
 pub(crate) struct Side {
     next_id: u32,
     clusters: Vec<Cluster>,
-    /// A keyboard being learnt after "That was me", until when.
-    learning: Option<(u32, Instant)>,
+    /// A keyboard being learnt after "That was me": its id, until when at
+    /// the latest, and until when without a window that looks like it.
+    learning: Option<(u32, Instant, Instant)>,
     /// Recent windows that scored low, with when, kept in memory only in
     /// case they were the owner on another keyboard; a familiar window
     /// clears them.
@@ -204,7 +219,7 @@ impl Side {
     /// Stops learning a new keyboard or pointer; one that never reached 10
     /// windows goes, as it could never score. True when one went.
     fn stop_learning(&mut self) -> bool {
-        let Some((id, _)) = self.learning.take() else {
+        let Some((id, _, _)) = self.learning.take() else {
             return false;
         };
         let before = self.clusters.len();
@@ -257,7 +272,16 @@ pub(crate) struct State {
     test_until: Option<(Instant, u64)>,
     would_lock: bool,
     last_score: Option<f64>,
+    /// Trust as it stood when Test mode began (trust, the two streaks,
+    /// grace, the banner): it comes back when the test ends.
+    before_test: Option<(f64, u32, u32, u32, bool)>,
+    /// When the passcode was last given in the check: one weakening step
+    /// within a minute of it goes through.
+    vouched: Option<Instant>,
     tabs: Vec<Tab>,
+    /// Pages pushed out of `tabs` and their last batch numbers, so their old
+    /// batches never count again.
+    gone_tabs: Vec<(String, f64)>,
     dirty: bool,
     saved: Option<Instant>,
     save_error: Option<String>,
@@ -289,7 +313,10 @@ impl State {
             test_until: None,
             would_lock: false,
             last_score: None,
+            before_test: None,
+            vouched: None,
             tabs: Vec::new(),
+            gone_tabs: Vec::new(),
             dirty: false,
             saved: None,
             save_error: None,
@@ -390,11 +417,27 @@ impl State {
         }
     }
 
+    /// Test mode ends: what the person trying it typed counts for nothing,
+    /// and trust is back where it stood when the test began (never higher:
+    /// only the passcode raises trust).
     fn end_test(&mut self) {
         if self.test_until.take().is_some() {
             self.would_lock = false;
-            self.fresh_trust();
+            if let Some((trust, warn, lock, grace, banner)) = self.before_test.take() {
+                self.trust = trust;
+                self.warn_streak = warn;
+                self.lock_streak = lock;
+                self.grace = grace;
+                self.banner = banner;
+            }
+            self.last_score = None;
+            self.clear_buffers();
         }
+    }
+
+    /// Whether the passcode was just given for this step (used up by it).
+    fn vouch(&mut self) -> bool {
+        self.vouched.take().is_some_and(|t| t.elapsed() < VOUCH_FOR)
     }
 
     /// Ends what has run out: Test mode, the post-lock prompt, a keyboard
@@ -415,8 +458,11 @@ impl State {
         let mut gone = false;
         for side in [&mut self.typing, &mut self.pointer] {
             side.pending
-                .retain(|(t, _)| now.duration_since(*t) < PENDING_FOR);
-            if side.learning.is_some_and(|(_, until)| now >= until) {
+                .retain(|(t, _)| now.duration_since(*t) < PENDING_AGE);
+            if side
+                .learning
+                .is_some_and(|(_, until, idle)| now >= until || now >= idle)
+            {
                 gone |= side.stop_learning();
             }
         }
@@ -435,11 +481,19 @@ impl State {
                     let oldest = (0..self.tabs.len())
                         .min_by_key(|&i| self.tabs[i].used)
                         .unwrap_or(0);
-                    self.tabs.remove(oldest);
+                    let gone = self.tabs.remove(oldest);
+                    self.gone_tabs.push((gone.sid, gone.seq));
+                    if self.gone_tabs.len() > 32 {
+                        self.gone_tabs.remove(0);
+                    }
                 }
+                let seq = match self.gone_tabs.iter().position(|(sid, _)| *sid == b.sid) {
+                    Some(i) => self.gone_tabs.remove(i).1,
+                    None => -1.0,
+                };
                 self.tabs.push(Tab {
                     sid: b.sid.clone(),
-                    seq: -1.0,
+                    seq,
                     typing: TypingBuffer::default(),
                     pointer: PointerBuffer::default(),
                     used: now,
@@ -481,20 +535,29 @@ impl State {
             .filter_map(|(i, c)| c.model.as_ref().map(|md| (i, md.score(&x))))
             .max_by(|a, b| a.1.total_cmp(&b.1));
         // A keyboard being learnt after "That was me" takes the windows that
-        // do not look like one already known (Test mode learns nothing: it
-        // scores, as it would without the new keyboard).
-        if let (Some((id, _)), false) = (side.learning, testing) {
+        // do not look like one already known but do look like its own so far;
+        // any other window is scored as usual, so someone else sitting down
+        // meanwhile still moves trust (Test mode learns nothing: it scores,
+        // as it would without the new keyboard).
+        if let (Some((id, until, _)), false) = (side.learning, testing) {
             if best.is_none_or(|(_, score)| score < LEARN_FROM) {
-                if let Some(c) = side.clusters.iter_mut().find(|c| c.id == id) {
-                    c.take(x);
-                    if c.windows.len() >= MIN_WINDOWS {
-                        c.fit_now(m);
-                        side.learning = None;
+                let scale = main_scale(side, m);
+                match side.clusters.iter().position(|c| c.id == id) {
+                    Some(i) if near_seeds(&side.clusters[i].windows, &scale, &x) => {
+                        let c = &mut side.clusters[i];
+                        c.take(x);
+                        if c.windows.len() >= MIN_WINDOWS {
+                            c.fit_now(m);
+                            side.learning = None;
+                        } else {
+                            side.learning = Some((id, until, Instant::now() + LEARN_IDLE));
+                        }
+                        self.dirty = true;
+                        return false;
                     }
-                    self.dirty = true;
-                    return false;
+                    Some(_) => {}
+                    None => side.learning = None,
                 }
-                side.learning = None;
             }
         }
         let Some((best, score)) = best else {
@@ -702,7 +765,7 @@ fn round2(x: f64) -> Value {
 /// What a face may know about typing or the pointer: never a window or a weight.
 fn side_json(s: &State, m: Modality) -> Value {
     let side = s.side(m);
-    let learning = side.learning.map(|(id, _)| id);
+    let learning = side.learning.map(|(id, _, _)| id);
     let main = side.clusters.first();
     let model = main.and_then(|c| c.model.as_ref());
     let (word, note) = match model.map(|md| md.kind) {
@@ -777,7 +840,7 @@ fn model_note(model: Option<&Model>) -> String {
     match (md.kind, md.auroc_ae) {
         (Kind::Ae, _) => "Picked over the simple model on your newest samples, tested against simulated other people.".into(),
         (Kind::Maha, Some(_)) => "Kept over a small neural net, which did no better on your newest samples against simulated other people.".into(),
-        (Kind::Maha, None) => "From 30 samples a small neural net is tried as well.".into(),
+        (Kind::Maha, None) => "After 30 samples Zenith also tries a small neural net and keeps whichever does better.".into(),
     }
 }
 
@@ -1025,6 +1088,16 @@ impl Behaviour {
             state.maybe_save(true);
         }
         for side in [&mut state.typing, &mut state.pointer] {
+            // A keyboard still being learnt when zenithd stopped is dropped:
+            // learning is never saved, and half a keyboard would hold a slot
+            // and never finish.
+            let before = side.clusters.len();
+            let mut i = 0;
+            side.clusters.retain(|c| {
+                i += 1;
+                i == 1 || c.windows.len() >= MIN_WINDOWS
+            });
+            state.dirty |= side.clusters.len() != before;
             for c in &mut side.clusters {
                 c.trained_at = c.accepted;
             }
@@ -1124,9 +1197,6 @@ impl Behaviour {
         let weakening = (enabled == Some(false) && s.enabled)
             || (paused == Some(true) && !s.paused)
             || (test == Some(true) && !s.testing());
-        if weakening && s.careful() {
-            return Err(careful_refusal());
-        }
         if enabled == Some(true) && !passcode_set {
             return Err((
                 409,
@@ -1139,6 +1209,13 @@ impl Behaviour {
         let next_paused = paused.unwrap_or(s.paused && !enabling);
         if test == Some(true) && !s.testing() && (!next_enabled || next_paused) {
             return Err((409, "Turn behaviour sign-in on first".into()));
+        }
+        // Off, Pause and Test mode take the passcode every time, whatever trust
+        // says: someone sitting down at an unlocked desk starts with the
+        // owner's trust, and must not be able to switch the watch off. (With
+        // no passcode it is off already and there is nothing to confirm.)
+        if weakening && passcode_set && !s.vouch() {
+            return Err(passcode_first());
         }
         let before = (s.enabled, s.paused);
         match enabled {
@@ -1164,14 +1241,18 @@ impl Behaviour {
                 s.clear_buffers();
             }
             Some(false) if s.paused => {
+                // Resuming adds a watch, so it needs no passcode, and it keeps
+                // trust as it was: only the passcode raises trust.
                 s.paused = false;
-                s.fresh_trust();
+                s.clear_buffers();
             }
             _ => {}
         }
         match test {
             Some(true) if !s.testing() => {
-                s.fresh_trust();
+                s.before_test = Some((s.trust, s.warn_streak, s.lock_streak, s.grace, s.banner));
+                s.last_score = None;
+                s.clear_buffers();
                 s.would_lock = false;
                 s.test_until = Some((Instant::now() + TEST_FOR, now_ms() + 600_000));
             }
@@ -1195,6 +1276,7 @@ impl Behaviour {
     pub fn confirmed(&self, learn: bool, passcode_set: bool) -> Value {
         let mut s = self.hold();
         s.fresh_trust();
+        s.vouched = Some(Instant::now());
         s.would_lock = false;
         if learn {
             learn_pending(&mut s);
@@ -1224,11 +1306,8 @@ impl Behaviour {
             .and_then(|v| whole(v, f64::from(u32::MAX)))
             .ok_or((400, "id must be a whole number".to_string()))? as u32;
         let mut s = self.hold();
-        if s.careful() {
-            return Err(careful_refusal());
-        }
-        let side = s.side_mut(m);
-        match side.clusters.iter().position(|c| c.id == id) {
+        let at = s.side(m).clusters.iter().position(|c| c.id == id);
+        match at {
             None => return Err((404, "There is no such keyboard or pointer".into())),
             Some(0) => {
                 return Err((
@@ -1236,9 +1315,15 @@ impl Behaviour {
                     "The main one stays; Reset learning starts it again".into(),
                 ))
             }
+            Some(_) if passcode_set && !s.vouch() => return Err(passcode_first()),
+            Some(_) => {}
+        }
+        let side = s.side_mut(m);
+        match at {
+            None | Some(0) => {}
             Some(i) => {
                 side.clusters.remove(i);
-                if side.learning.is_some_and(|(l, _)| l == id) {
+                if side.learning.is_some_and(|(l, _, _)| l == id) {
                     side.learning = None;
                 }
             }
@@ -1251,8 +1336,8 @@ impl Behaviour {
     /// Forgets everything learnt; stays on (or off) as it was.
     pub fn reset(&self, passcode_set: bool) -> Result<Value, Refused> {
         let mut s = self.hold();
-        if s.careful() {
-            return Err(careful_refusal());
+        if passcode_set && !s.vouch() {
+            return Err(passcode_first());
         }
         s.generation += 1;
         s.typing.clear();
@@ -1269,8 +1354,9 @@ impl Behaviour {
     /// copies set aside.
     pub fn delete(&self, passcode_set: bool) -> Result<Value, Refused> {
         let mut s = self.hold();
-        if s.careful() {
-            return Err(careful_refusal());
+        // Without a passcode there is nothing to confirm (and it is off).
+        if passcode_set && !s.vouch() {
+            return Err(passcode_first());
         }
         s.generation += 1;
         s.enabled = false;
@@ -1306,6 +1392,7 @@ impl Behaviour {
     /// does a keyboard still being learnt.
     pub fn on_lock(&self) {
         let mut s = self.hold();
+        s.vouched = None;
         s.clear_buffers();
         s.end_test();
         s.stop_learning();
@@ -1438,16 +1525,48 @@ fn learn_pending(s: &mut State) {
         if c.windows.len() >= MIN_WINDOWS {
             c.fit_now(m);
         } else {
-            side.learning = Some((id, until));
+            side.learning = Some((id, until, Instant::now() + LEARN_IDLE));
         }
         side.clusters.push(c);
         s.dirty = true;
     }
 }
 
-fn careful_refusal() -> Refused {
+/// A weakening step without the passcode just given: the shell asks for it
+/// and tries once more.
+fn passcode_first() -> Refused {
     (
         428,
-        "Typing or mouse rhythm looks unfamiliar. Confirm your passcode to continue.".into(),
+        "Changes that weaken behaviour sign-in need your passcode each time.".into(),
     )
+}
+
+/// The main keyboard's (or pointer's) spread for each number: its model's,
+/// or measured from its windows while it has none.
+fn main_scale(side: &Side, m: Modality) -> Vec<f64> {
+    match side.clusters.first() {
+        Some(c) => match &c.model {
+            Some(md) => md.norm.scale.clone(),
+            None => model::Norm::fit(&c.windows, m.spec()).scale,
+        },
+        None => vec![1.0; m.spec().d],
+    }
+}
+
+/// Whether `x` looks like the windows a keyboard being learnt has so far:
+/// its distance from their median, in `scale`'s spreads, softened past 6
+/// as the models do, at most `LEARN_NEAR` (the first window always does).
+fn near_seeds(seeds: &[Vec<f64>], scale: &[f64], x: &[f64]) -> bool {
+    if seeds.is_empty() {
+        return true;
+    }
+    let d = x.len().min(scale.len());
+    let mut sum = 0.0;
+    for j in 0..d {
+        let col: Vec<f64> = seeds.iter().map(|r| r[j]).collect();
+        let z = (x[j] - features::median(&col)) / scale[j].max(1e-9);
+        let z = 6.0 * (z / 6.0).tanh();
+        sum += z * z;
+    }
+    (sum / d.max(1) as f64).sqrt() <= LEARN_NEAR
 }

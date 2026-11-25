@@ -263,14 +263,24 @@ export function trustTone(trust) {
   return Number(trust) >= 0.65 ? "ok" : "warn";
 }
 
-/** Test mode's live line: the last score, and whether Zenith would have locked by now. */
+/**
+ * Test mode's live line in the banner: trust (the one number the page's meter shows too),
+ * and whether Zenith would have locked by now.
+ */
 export function scoreText(status) {
-  const s = status?.lastScore;
-  const score = typeof s === "number" ? `Score ${s.toFixed(2)}` : "";
-  if (status?.testWouldLock) {
-    return score ? `${score} · would lock now` : "Would lock now";
-  }
-  return score || "Waiting for typing or pointing";
+  const trust = `Trust ${Number(status?.trust ?? 1).toFixed(2)}`;
+  if (status?.testWouldLock) return `${trust} · would lock now`;
+  return typeof status?.lastScore === "number"
+    ? trust
+    : "Waiting for typing or pointing";
+}
+
+/** Test mode's line on the page, beside the meter that already shows trust. */
+export function lockText(status) {
+  if (status?.testWouldLock) return "Would lock now";
+  return typeof status?.lastScore === "number"
+    ? "Would not lock"
+    : "Waiting for typing or pointing";
 }
 
 /**

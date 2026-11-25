@@ -1042,6 +1042,8 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     }
     let local_only =
         || Response::error(403, "That setting can only be changed on the main machine");
+    // Asked before the core's lock is taken (the same order as above).
+    let careful_now = !remote && shared.behaviour.careful();
     let mut core = lock(&shared.core);
     match p {
         "/api/settings" => {
@@ -1072,6 +1074,13 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
                 {
                     return local_only();
                 }
+            }
+            // The careful check once more, under the same hold of the lock as
+            // the step: two undos sent together must not slip a careful change
+            // past the check made above on the change before it.
+            if careful_now && is_careful(&core, p, &body) {
+                drop(core);
+                return careful_refused(shared);
             }
             match core.step_settings(redo) {
                 Ok((what, v)) => Response::json(

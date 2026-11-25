@@ -23,7 +23,7 @@ function build() {
       <p class="zs-lock-time" aria-hidden="true"></p>
       <p class="zs-lock-date"></p>
       <h1 class="zs-lock-title" id="zs-lock-title" tabindex="-1">${LOCKED_TITLE}</h1>
-      <p class="zs-lock-reason" hidden>Locked: the typing or mouse rhythm looked unfamiliar.</p>
+      <p class="zs-lock-reason" hidden>Locked: the rhythm looked unfamiliar.</p>
       <form class="zs-lock-form" novalidate>
         <div class="zs-lock-field">
           <input class="z-input zs-lock-input" type="password" name="zenith-passcode"

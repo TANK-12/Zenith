@@ -760,6 +760,7 @@ fn the_owner_stays_and_a_stranger_is_locked_out_end_to_end() {
         Some(&Value::Bool(false))
     );
     // Nothing but numbers is on disk: no key, code, character or time.
+    b.confirmed(false, true);
     b.settings(&json::obj([("paused", Value::Bool(true))]), true)
         .unwrap();
     let text = fs::read_to_string(file(&home.0)).unwrap();
@@ -918,6 +919,7 @@ fn a_reset_or_delete_during_training_brings_nothing_back() {
         s.typing.clusters.push(c);
     }
     b.kick();
+    b.confirmed(false, true);
     let st = b.delete(true).unwrap();
     b.settle();
     assert_eq!(st.str_of("stage"), Some("off"));
@@ -937,6 +939,7 @@ fn a_reset_or_delete_during_training_brings_nothing_back() {
         s.typing.clusters.push(c);
     }
     b.kick();
+    b.confirmed(false, true);
     b.reset(true).unwrap();
     b.settle();
     assert!(b.hold().typing.clusters.is_empty());
@@ -960,6 +963,7 @@ fn a_damaged_file_turns_behaviour_off_and_is_set_aside() {
     // Turning it on starts fresh; Delete removes the damaged copy too.
     on(&b);
     assert_eq!(b.status(true).str_of("stage"), Some("learning"));
+    b.confirmed(false, true);
     b.delete(true).unwrap();
     assert!(b
         .status(true)
@@ -1230,6 +1234,7 @@ fn learning_a_keyboard_ends_cleanly() {
     b.on_lock();
     assert_eq!(b.hold().typing.clusters.len(), 1);
     assert_eq!(start(&b, 4), 2);
+    b.confirmed(false, true);
     b.settings(&json::obj([("paused", Value::Bool(true))]), true)
         .unwrap();
     assert_eq!(b.hold().typing.clusters.len(), 1);
@@ -1400,4 +1405,214 @@ fn learning_after_a_lock_starts_from_what_tipped_it() {
     assert_eq!(s.typing.clusters.len(), 2);
     assert!(s.typing.learning.is_some());
     assert!(s.pointer.clusters.is_empty());
+}
+
+/// The owner trained on 30 windows (40 settled batch by batch when `settled`).
+fn trained(seed: u64) -> (Home, Behaviour, u64) {
+    let home = Home::new();
+    let (b, _) = Behaviour::load(&home.0, true);
+    on(&b);
+    let mut seq = 0;
+    for chunk in typed(OWNER, 40, seed, 1000.0).chunks(MAX_EVENTS) {
+        send(&b, "t", &mut seq, chunk.to_vec());
+        b.settle();
+    }
+    (home, b, seq)
+}
+
+fn set(b: &Behaviour, k: &str, v: bool) -> Result<Value, Refused> {
+    b.settings(&json::obj([(k, Value::Bool(v))]), true)
+}
+
+#[test]
+fn weakening_steps_always_take_the_passcode() {
+    let (_home, b, _) = trained(301);
+    assert!(!b.careful(), "the owner is trusted");
+    // Trust is full, and still off, pause, Test mode, reset and delete each want it.
+    for (k, v) in [("enabled", false), ("paused", true), ("testMode", true)] {
+        assert_eq!(set(&b, k, v).unwrap_err().0, 428, "{k}");
+    }
+    assert_eq!(b.reset(true).unwrap_err().0, 428);
+    assert_eq!(b.delete(true).unwrap_err().0, 428);
+    // The passcode lets one step through, once; resuming needs none.
+    b.confirmed(false, true);
+    set(&b, "paused", true).unwrap();
+    set(&b, "paused", false).unwrap();
+    assert_eq!(
+        set(&b, "paused", true).unwrap_err().0,
+        428,
+        "one passcode, two steps"
+    );
+    // A passcode given a while ago lets nothing through.
+    b.confirmed(false, true);
+    b.hold().vouched = Instant::now().checked_sub(VOUCH_FOR + Duration::from_secs(1));
+    assert_eq!(set(&b, "paused", true).unwrap_err().0, 428);
+    // A refused change leaves the passcode for the step it was given for.
+    b.confirmed(false, true);
+    let both = json::obj([
+        ("paused", Value::Bool(true)),
+        ("testMode", Value::Bool(true)),
+    ]);
+    assert_eq!(b.settings(&both, true).unwrap_err().0, 409);
+    set(&b, "paused", true).unwrap();
+    // With no passcode at all there is nothing to confirm: Delete works.
+    assert!(b.delete(false).is_ok());
+}
+
+#[test]
+fn a_stranger_cannot_win_trust_back_by_toggling() {
+    // Code critic r2: a Test mode or Pause toggle after each window used to set
+    // trust back to full, so a stranger was never locked out.
+    let (_home, b, mut seq) = trained(311);
+    let mut locked = None;
+    for i in 0..12u64 {
+        let outs = send(
+            &b,
+            "t",
+            &mut seq,
+            typed(HUNTER, 1, 312 + i, 1e7 + i as f64 * 1e5),
+        );
+        if outs.iter().any(|o| o.lock) {
+            locked = Some(i + 1);
+            break;
+        }
+        for (k, v) in [
+            ("testMode", true),
+            ("testMode", false),
+            ("paused", true),
+            ("paused", false),
+        ] {
+            let _ = set(&b, k, v);
+        }
+        assert!(b.hold().trust < 1.0, "trust went back to full");
+    }
+    println!("toggling stranger locked out after {locked:?} windows");
+    assert!(
+        locked.is_some(),
+        "a stranger toggling Test mode and Pause was never locked out"
+    );
+}
+
+#[test]
+fn test_mode_ends_with_trust_where_it_was() {
+    let (_home, b, mut seq) = trained(321);
+    b.confirmed(false, true);
+    set(&b, "testMode", true).unwrap();
+    let before = b.hold().trust;
+    let outs = send(&b, "t", &mut seq, typed(HUNTER, 8, 322, 1e7));
+    assert!(outs.iter().all(|o| !o.lock), "Test mode locked");
+    let during = b.hold().trust;
+    assert!(
+        during < 0.35,
+        "the tester's typing should show in trust: {during}"
+    );
+    set(&b, "testMode", false).unwrap();
+    let s = b.hold();
+    assert_eq!(s.trust, before);
+    assert!(!s.banner && s.lock_streak == 0 && s.warn_streak == 0);
+}
+
+#[test]
+fn learning_takes_only_windows_like_its_own() {
+    // Code critic r2: while a keyboard was being learnt, anyone's windows went
+    // into it unscored, and a stranger became a trusted keyboard.
+    let (_home, b, mut seq) = trained(331);
+    // The owner on a fast keyboard: two low windows, then Learn with the passcode.
+    let outs = send(&b, "t", &mut seq, typed(GAMER, 2, 332, 1e7));
+    assert!(outs.iter().all(|o| !o.lock));
+    b.confirmed(true, true);
+    assert!(b.hold().typing.learning.is_some());
+    let n = b.hold().typing.clusters[1].windows.len();
+    // More of the owner's fast typing is taken, and leaves trust alone.
+    let outs = send(&b, "t", &mut seq, typed(GAMER, 3, 333, 2e7));
+    assert!(outs.iter().all(|o| !o.lock));
+    assert_eq!(
+        b.hold().typing.clusters[1].windows.len(),
+        n + 3,
+        "the owner's windows"
+    );
+    assert!(b.hold().trust >= 0.99);
+    // Someone else sits down: scored, not learnt, and locked out.
+    let outs = send(&b, "t", &mut seq, typed(HUNTER, 10, 334, 3e7));
+    assert!(
+        outs.iter().any(|o| o.lock),
+        "a stranger was learnt instead of locked out"
+    );
+    let mut s = b.hold();
+    assert_eq!(
+        s.typing.clusters[1].windows.len(),
+        n + 3,
+        "a stranger's window was learnt"
+    );
+    // Left alone for two minutes, learning stops and the half keyboard goes.
+    s.expire(Instant::now() + LEARN_IDLE + Duration::from_secs(1));
+    assert!(s.typing.learning.is_none());
+    assert_eq!(s.typing.clusters.len(), 1);
+}
+
+#[test]
+fn the_learning_gate_keeps_the_same_typist_and_not_a_different_one() {
+    // The measured basis of LEARN_NEAR, over many seeds.
+    let m = Modality::Typing;
+    let main = typing_windows(OWNER, 60, 7);
+    let scale = model::Norm::fit(&main, m.spec()).scale;
+    let (mut same, mut same_n, mut other, mut other_n) = (0, 0, 0, 0);
+    for trial in 0..20u64 {
+        for n in [2usize, 5, 9] {
+            let ws = typing_windows(GAMER, n + 10, 1000 + trial);
+            let (seeds, rest) = ws.split_at(n);
+            same += rest.iter().filter(|x| near_seeds(seeds, &scale, x)).count();
+            same_n += rest.len();
+            let hs = typing_windows(HUNTER, 10, 5000 + trial);
+            other += hs.iter().filter(|x| near_seeds(seeds, &scale, x)).count();
+            other_n += hs.len();
+        }
+    }
+    println!("learning gate: same typist {same}/{same_n} taken, other {other}/{other_n}");
+    assert!(
+        same * 100 >= same_n * 98,
+        "same typist taken {same}/{same_n}"
+    );
+    assert_eq!(other, 0, "a different typist was taken {other}/{other_n}");
+}
+
+#[test]
+fn a_keyboard_half_learnt_is_dropped_at_a_restart() {
+    // The same owner and fast keyboard as learning_takes_only_windows_like_its_own.
+    let (home, b, mut seq) = trained(331);
+    send(&b, "t", &mut seq, typed(GAMER, 2, 332, 1e7));
+    b.confirmed(true, true);
+    assert_eq!(b.hold().typing.clusters.len(), 2);
+    drop(b);
+    let (b, _) = Behaviour::load(&home.0, true);
+    assert_eq!(
+        b.hold().typing.clusters.len(),
+        1,
+        "a half-learnt keyboard kept its slot"
+    );
+}
+
+#[test]
+fn a_page_pushed_out_keeps_its_batch_numbers() {
+    let home = Home::new();
+    let (b, _) = Behaviour::load(&home.0, true);
+    on(&b);
+    let first = batch(5, "page-a", typed(OWNER, 1, 351, 1000.0)[..10].to_vec());
+    b.batch(&first, true).unwrap();
+    for sid in ["b", "c", "d", "e"] {
+        b.batch(&batch(1, sid, Vec::new()), true).unwrap();
+    }
+    assert!(
+        b.hold().tabs.iter().all(|t| t.sid != "page-a"),
+        "page-a stayed"
+    );
+    // Its old batch once more: already seen, so not taken again.
+    b.batch(&first, true).unwrap();
+    let s = b.hold();
+    let a = s
+        .tabs
+        .iter()
+        .find(|t| t.sid == "page-a")
+        .expect("page-a is back");
+    assert_eq!(a.seq, 5.0);
 }

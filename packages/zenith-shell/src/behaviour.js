@@ -238,30 +238,29 @@ function drawDot() {
   dot.dataset.tip = label;
 }
 
-// Each action: what it does, its label, and its look (main, plain or quiet). An ellipsis
-// says the passcode comes next.
+// Each action: what it does, its label, and its look (main or plain, one height and one
+// type size side by side). An ellipsis says the passcode comes next.
 const BANNERS = {
   prompt: {
     text:
       "Locked because the rhythm looked unfamiliar. Was that you on another keyboard or mouse?",
-    actions: [["learn", "Learn it…", "main"], ["dismiss", "Not now", "quiet"]],
+    actions: [["learn", "Learn it…", "main"], ["dismiss", "Not now", "plain"]],
   },
   test: {
     text:
-      "Test mode: Zenith will not lock or learn. Hand over the keyboard and watch the score.",
+      "Test mode: Zenith will not lock or learn. Hand over the keyboard, type in the box and watch trust.",
     actions: [["end-test", "End test", "plain"]],
   },
   unfamiliar: {
     text:
       "Typing or pointer rhythm looks unfamiliar. Careful actions need your passcode.",
-    actions: [["me", "That was me…", "main"], ["lock", "Lock now", "quiet"]],
+    actions: [["me", "That was me…", "main"], ["lock", "Lock now", "plain"]],
   },
 };
 
 const lookClass = {
   main: "zs-bh-banner-main",
   plain: "zs-bh-banner-plain",
-  quiet: "zs-quiet-btn",
 };
 
 function bannerKind() {
@@ -292,6 +291,10 @@ function drawBanner() {
       )
       .join("");
   }
+  // Test mode's box: what the next person types is scored here and goes nowhere else.
+  const box = banner.querySelector(".zs-bh-try");
+  box.hidden = kind !== "test";
+  if (kind !== "test") box.value = "";
   const score = banner.querySelector(".zs-bh-banner-score");
   score.hidden = kind !== "test";
   score.textContent = kind === "test" ? scoreText(status) : "";
@@ -319,8 +322,15 @@ async function bannerAction(id) {
       changed();
     }
   } catch (err) {
-    say(`Behaviour sign-in: ${err.message}`, { error: true });
+    // Refused because Zenith locked meanwhile: the lock screen already says so.
+    if (!err.locked) say(`Behaviour sign-in: ${err.message}`, { error: true });
   }
+}
+
+/** Test mode: put the cursor in the banner's test box (the page calls this as it closes). */
+export function focusTry() {
+  const box = banner?.querySelector(".zs-bh-try");
+  if (box && !box.hidden && !banner.hidden) box.focus();
 }
 
 /** A change to behaviour sign-in's settings (careful ones ask for the passcode first). */
@@ -496,7 +506,11 @@ function buildCheck() {
  * offer: offer that as a choice (That was me); what: the careful action it is for, in a few
  * words. Resolves true once zenithd took the passcode (trust is full again), else false.
  */
-export function askPasscode({ learn = false, offer = false, what = "" } = {}) {
+export function askPasscode(
+  { learn = false, offer = false, what = "", always = false } = {},
+) {
+  // Never over the lock screen: the lock's own passcode field is the way in.
+  if (isLocked()) return Promise.resolve(false);
   if (pending) return pending;
   if (!check) check = buildCheck();
   const canAdd = status?.typing?.canAdd || status?.pointer?.canAdd;
@@ -504,6 +518,8 @@ export function askPasscode({ learn = false, offer = false, what = "" } = {}) {
     ? "Type your passcode and Zenith learns this keyboard or mouse."
     : offer
     ? "Type your passcode and Zenith trusts this typing again."
+    : always
+    ? `${what || "This"} needs your passcode each time, so only you can do it.`
     : `${
       what || "This"
     } needs your passcode while the typing or pointer rhythm looks unfamiliar.`;
@@ -528,13 +544,19 @@ function buildUi(header) {
   dot.hidden = true;
   dot.innerHTML = '<span class="zs-bh-dot-mark" aria-hidden="true"></span>';
   dot.addEventListener("click", () => ctx.openPage());
-  header.querySelector(".z-header-tools")?.prepend(dot);
+  // Before Ask in the header's end group, but out of the flow (shell.css): showing or
+  // hiding it never moves Ask or the tools.
+  header.querySelector(".z-header-end")?.prepend(dot);
   banner = document.createElement("div");
   banner.className = "zs-bh-banner";
   banner.setAttribute("role", "status");
   banner.hidden = true;
   banner.innerHTML = `<span class="zs-bh-banner-mark" aria-hidden="true"></span>
-    <p class="zs-bh-banner-text"></p><span class="zs-bh-banner-score" hidden></span>
+    <p class="zs-bh-banner-text"></p>
+    <input class="z-input zs-bh-try" type="text" hidden autocomplete="off" spellcheck="false"
+      autocapitalize="off" placeholder="Type anything here"
+      aria-label="Test typing: scored, never saved or sent">
+    <span class="zs-bh-banner-score" hidden></span>
     <div class="zs-bh-banner-actions"></div>`;
   banner.addEventListener("click", (e) => {
     const b = e.target.closest("[data-do]");
@@ -552,10 +574,17 @@ export async function startBehaviour(c) {
   ctx = c;
   if (c.core.remote) return;
   buildUi(c.header);
-  c.core.onCareful = (_data, path, body) =>
-    askPasscode({ what: carefulWhat(path, body) });
+  // Trust still fine, yet asked: a step that weakens behaviour sign-in itself, which
+  // always takes the passcode (zenithd says which in its answer).
+  c.core.onCareful = (data, path, body) =>
+    askPasscode({
+      what: carefulWhat(path, body),
+      always: data?.behaviour?.careful === false,
+    });
   globalThis.addEventListener("zenith:locked", () => {
     detach();
+    // A check still open answers no (its close listener) and gives way to the lock.
+    if (check?.dialog.open) check.dialog.close();
     draw();
   });
   channel?.addEventListener("message", (e) => {

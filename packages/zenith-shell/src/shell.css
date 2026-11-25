@@ -1587,7 +1587,7 @@ html[data-z-motion="off"] :is(.zs-lock[open], .zs-lock-shake) {
 }
 
 .zs-signin-help {
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 .zs-signin-first {
@@ -1721,9 +1721,23 @@ html[data-z-motion="off"] .zs-signin-chevron {
 
 /* Behaviour sign-in (behaviour.js, behaviour-page.js): the header's dot, the banner under
    the header, the passcode check and its own page. Colours are the theme's roles only. */
+/* Left of Ask and out of the flow: showing or hiding it never moves Ask or the tools
+   (DESIGN.md section 2). The quiet line keeps clear of it, still centred. */
+.z-header-end:has(> .zs-bh-dot) {
+  position: relative;
+}
+
 .z-icon-btn.zs-bh-dot {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + var(--z-space-1));
+  translate: 0 -50%;
   display: inline-grid;
   place-items: center;
+}
+
+.z-header-bar:has(.zs-bh-dot:not([hidden])) .z-quiet {
+  padding-inline: 44px;
 }
 
 .z-icon-btn.zs-bh-dot[hidden] {
@@ -1854,6 +1868,18 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
   min-height: 32px;
 }
 
+/* Test mode's box: where the next person types; scored, never saved or sent. */
+.z-input.zs-bh-try {
+  flex: none;
+  width: 13rem;
+  height: 32px;
+  font-size: var(--z-text-s);
+}
+
+.z-input.zs-bh-try[hidden] {
+  display: none;
+}
+
 .z-btn.zs-bh-banner-plain {
   border: 1px solid var(--z-border-strong);
   background: transparent;
@@ -1864,11 +1890,6 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
   background: var(--z-ink);
   color: var(--z-bg);
   font-weight: 600;
-}
-
-.zs-bh-banner[data-kind="unfamiliar"] .z-btn.zs-bh-banner-main {
-  background: var(--z-warn);
-  color: var(--z-bg);
 }
 
 @media (max-width: 640px) {
@@ -1890,6 +1911,12 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
   .zs-bh-banner-actions .z-btn {
     flex: 1;
     min-height: 36px;
+  }
+
+  .z-input.zs-bh-try {
+    flex: 1 1 100%;
+    width: auto;
+    height: 36px;
   }
 }
 
@@ -1979,6 +2006,7 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
 
 /* Under the Ask box, not over it, with room to breathe; its own thin scrollbar. */
 .z-dialog.zs-bh-dialog {
+  --bh-pad-top: var(--z-space-5);
   margin-top: 48px;
   max-height: calc(100dvh - 96px);
   scrollbar-width: thin;
@@ -1988,9 +2016,23 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
 @media (max-width: 640px) {
   /* Above the phone's bottom bar (56px and the safe area), never under it. */
   .z-dialog.zs-bh-dialog {
+    --bh-pad-top: 18px;
     margin: 12px auto calc(68px + env(safe-area-inset-bottom, 0px));
     max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* The title and Close stay in view while the page scrolls (Delete's question sits low);
+   the head reaches up over the dialog's top padding, so nothing scrolls by above it. */
+.zs-bh-dialog .zs-devices-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-top: calc(-1 * var(--bh-pad-top));
+  margin-bottom: var(--z-space-2);
+  padding-top: calc(var(--bh-pad-top) - 4px);
+  padding-bottom: var(--z-space-2);
+  background: var(--z-surface);
 }
 
 .zs-bh-pill {
@@ -2256,13 +2298,13 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
   color: var(--z-ok);
 }
 
-/* The path on its own line, broken anywhere rather than run past the edge; the size
-   after it, whole. */
+/* The path on its own line, broken after a slash (behaviour-page.js marks the chances),
+   mid-name only if one name is wider than the card; the size after it, whole. */
 .zs-bh-path {
   display: block;
   font-family: var(--z-font-mono);
   font-size: 12px;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .zs-bh-path[hidden] {

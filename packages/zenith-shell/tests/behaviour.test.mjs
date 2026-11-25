@@ -8,6 +8,7 @@ import {
   clickEvent,
   CODE_TO_ZONE,
   keyEvent,
+  lockText,
   MAX_EVENTS,
   minutesLeft,
   pillText,
@@ -184,12 +185,20 @@ test("the pill and the line say where it stands", () => {
   assert.equal(trustTone(0.9), "ok");
   assert.equal(trustTone(0.5), "warn");
   assert.equal(trustTone(0.2), "warn", "red is kept for errors");
-  assert.equal(scoreText({ lastScore: 0.837 }), "Score 0.84");
+  // One number for one thing: the banner says trust, as the page's meter does.
+  assert.equal(scoreText({ lastScore: 0.837, trust: 0.912 }), "Trust 0.91");
   assert.equal(
-    scoreText({ lastScore: 0.1, testWouldLock: true }),
-    "Score 0.10 · would lock now",
+    scoreText({ lastScore: 0.1, trust: 0.07, testWouldLock: true }),
+    "Trust 0.07 · would lock now",
   );
+  assert.equal(scoreText({ trust: 1 }), "Waiting for typing or pointing");
   assert.equal(scoreText({}), "Waiting for typing or pointing");
+  assert.equal(
+    lockText({ lastScore: 0.1, testWouldLock: true }),
+    "Would lock now",
+  );
+  assert.equal(lockText({ lastScore: 0.9 }), "Would not lock");
+  assert.equal(lockText({}), "Waiting for typing or pointing");
   assert.equal(sizeText(undefined), "No file stored");
   assert.equal(sizeText(820), "820 bytes");
   assert.equal(sizeText(13216), "13.2 kB");

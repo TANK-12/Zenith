@@ -83,7 +83,9 @@ export class Core {
       const err = new Error(data?.error ?? `Zenith's core said ${res.status}`);
       err.status = res.status;
       err.data = data;
-      if (res.status === 423 && !path.startsWith("/api/signin")) {
+      // Refused because Zenith is locked: the lock screen says so, so callers need not.
+      err.locked = res.status === 423 && !path.startsWith("/api/signin");
+      if (err.locked) {
         globalThis.dispatchEvent?.(
           new CustomEvent("zenith:locked", { detail: data }),
         );
