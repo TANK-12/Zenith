@@ -784,6 +784,11 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             devices::pair_page(req.query_value("code").unwrap_or(""), None),
         ),
         ("GET", "/api/devices") => Response::json(200, &devices_json(shared, remote)),
+        ("GET", "/api/scrimmage") => {
+            let core = lock(&shared.core);
+            Response::json(200, &core.scrimmage.snapshot(&core.scrimmage_registry))
+                .with("Cache-Control", "no-store")
+        }
         ("POST", "/pair") => pair_post(shared, req, remote, &origins),
         ("POST", _) if p.starts_with("/recovery/") => recovery_action(shared, req, &origins),
         ("POST", _) => api_post(shared, req, remote, &origins),
@@ -801,6 +806,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/music"
             | "/api/forge/apps"
             | "/api/devices"
+            | "/api/scrimmage"
             | "/api/signin"
             | "/api/behaviour",
         )
@@ -1190,6 +1196,65 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
             let kind = p.trim_start_matches("/api/").trim_end_matches("/state");
             let s = |k: &str| body.str_of(k).unwrap_or("");
             match core.records.set_state(kind, s("id"), s("state")) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/scrimmage/skills" => {
+            let s = |k: &str| body.str_of(k).unwrap_or("");
+            let cadence = body
+                .get("cadenceDays")
+                .and_then(Value::as_f64)
+                .map(|n| n.max(1.0) as u64)
+                .unwrap_or(7);
+            match core.scrimmage.save_skill(
+                body.str_of("id"),
+                s("name"),
+                s("lane"),
+                cadence,
+                s("why"),
+            ) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/scrimmage/skills/remove" => {
+            match core.scrimmage.remove_skill(body.str_of("id").unwrap_or("")) {
+                Ok(()) => Response::json(200, &json::obj([("ok", Value::Bool(true))])),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/scrimmage/drills" => {
+            let s = |k: &str| body.str_of(k).unwrap_or("");
+            match core.scrimmage.start_drill(
+                s("skillId"),
+                s("skillName"),
+                s("prompt"),
+                s("humanPass"),
+            ) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/scrimmage/drills/complete" => {
+            let s = |k: &str| body.str_of(k).unwrap_or("");
+            match core.scrimmage.complete_drill(
+                s("id"),
+                s("aiPass"),
+                s("humanCaught"),
+                s("aiCaught"),
+                s("verdict"),
+                s("principle"),
+            ) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/scrimmage/drills/withdraw" => {
+            match core
+                .scrimmage
+                .withdraw_drill(body.str_of("id").unwrap_or(""))
+            {
                 Ok(v) => Response::json(200, &v),
                 Err(e) => Response::error(400, &e),
             }

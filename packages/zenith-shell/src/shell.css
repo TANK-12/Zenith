@@ -2580,3 +2580,235 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
     margin-top: var(--z-space-2);
   }
 }
+
+/* Scrimmage: Decide · Practise · Trade skill map and by-hand vs AI drills. */
+.z-dialog.zs-scrimmage-dialog {
+  width: min(44rem, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  --hist-x: var(--z-space-5);
+}
+
+.z-dialog.zs-scrimmage-dialog:not([open]) {
+  display: none;
+}
+
+.zs-scrimmage-dialog .zs-devices-head {
+  flex: none;
+  margin: 0;
+  padding: var(--z-space-4) var(--hist-x) var(--z-space-2);
+}
+
+.zs-scrimmage-dialog[data-scrolled] .zs-scrimmage-tabs {
+  box-shadow: 0 1px 0 var(--z-border);
+}
+
+.zs-scrimmage-stats {
+  margin: 2px 0 0;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-xs);
+}
+
+.zs-scrimmage-tabs {
+  display: flex;
+  gap: var(--z-space-2);
+  padding: 0 var(--hist-x) var(--z-space-3);
+  border-bottom: 1px solid var(--z-border);
+}
+
+.zs-scrimmage-tab.is-active {
+  border-color: var(--z-accent);
+  background: color-mix(in oklab, var(--z-accent) 14%, transparent);
+  color: var(--z-ink);
+}
+
+.zs-scrimmage-scroll {
+  padding-top: var(--z-space-3);
+  overflow-x: hidden;
+}
+
+.zs-scrimmage-cadence {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--z-space-2);
+}
+
+.zs-scrimmage-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-4);
+  margin-top: var(--z-space-3);
+}
+
+.zs-scrimmage-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-3);
+}
+
+.zs-scrimmage-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+}
+
+.zs-scrimmage-form .z-input {
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: var(--z-space-2) var(--z-space-3);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface);
+  color: var(--z-ink);
+  font: inherit;
+  font-size: var(--z-text-s);
+}
+
+.zs-scrimmage-warn {
+  margin: 0 0 var(--z-space-2);
+  color: var(--z-danger);
+}
+
+.zs-scrimmage-form textarea.z-input {
+  resize: vertical;
+  min-height: 4.5rem;
+}
+
+.zs-scrimmage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-2);
+}
+
+.zs-scrimmage-row > select.z-input {
+  flex: 1 1 12rem;
+}
+
+.zs-scrimmage-num {
+  max-width: 5.5rem;
+}
+
+.zs-scrimmage-starters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2);
+}
+
+.zs-scrimmage-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+}
+
+.zs-scrimmage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-3);
+}
+
+.zs-scrimmage-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--z-space-3);
+  padding: var(--z-space-3);
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface);
+}
+
+.zs-scrimmage-drill {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.zs-scrimmage-main {
+  flex: 1 1 16rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-1);
+}
+
+.zs-scrimmage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2);
+  font-size: var(--z-text-s);
+}
+
+.zs-scrimmage-pill {
+  padding: 2px 8px;
+  border-radius: var(--z-pill);
+  border: 1px solid var(--z-border);
+  background: var(--z-surface-2);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-xs);
+  font-weight: 500;
+}
+
+.zs-scrimmage-pill.is-due {
+  border-color: var(--z-accent);
+  color: var(--z-ink);
+}
+
+.zs-scrimmage-pill.is-verdict {
+  border-color: var(--z-accent);
+  background: color-mix(in oklab, var(--z-accent) 12%, transparent);
+  color: var(--z-ink);
+}
+
+.zs-scrimmage-box {
+  padding: var(--z-space-2) var(--z-space-3);
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface-2);
+  border: 1px solid var(--z-border);
+}
+
+.zs-scrimmage-text {
+  margin: var(--z-space-1) 0 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.zs-scrimmage-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2);
+}
+
+.zs-scrimmage-principle {
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  font-weight: 500;
+}
+
+.zs-scrimmage-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--z-space-2);
+}
+
+@media (max-width: 640px) {
+  .z-dialog.zs-scrimmage-dialog {
+    --hist-x: var(--z-space-4);
+    margin: 12px auto calc(68px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px));
+  }
+}

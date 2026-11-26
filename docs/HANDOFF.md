@@ -736,6 +736,24 @@ verified Linux and Windows `x86_64` release archives, and published the public G
 - **Reasoned only:** interactive click on native Windows X button with a live dirty Forge app
   (`CloseGuard` and `beforeCloseHost` are unit-tested in Rust and Node; Halo runs headless).
 
+## Scrimmage: Decide · Practise · Trade & By-hand vs AI judgement drills (task 1525, 2026-11-26)
+Built from the 2026-11-26 YouTube review (Dylan Davis's quiet-alarm trap and Wall Street/Deloitte
+judgement practice, aligned with Creed 5: Honest and Creed 3: Offline first):
+- **Backend (`crates/zenithd/src/scrimmage.rs`, `crates/zenithd/registry/scrimmage.json`, `crates/zenithd/registry/actions.json`, `crates/zenithd/src/core.rs`, `crates/zenithd/src/server.rs`, `crates/zenithd/src/tests.rs`):**
+  - Declarative lanes (`keep`, `review`, `trade`), quiet-alarm verdicts (`alarm_caught`, `both_learned`, `blind_spot`, `aligned`), and optional starter skills in `crates/zenithd/registry/scrimmage.json`.
+  - Plain atomic JSON files under `ZENITH_HOME/scrimmage/` (skill map and per-drill files, outside the undo store; corrupt skill maps moved aside with a unique suffix; withdrawn drills kept on disk).
+  - Step 1 locks the user's manual first pass with a server timestamp (`humanLockedAt`); Step 2 compares AI output against it without ever altering `humanPass` or `humanLockedAt`, refuses re-completion, and updates `lastPractisedAt`.
+  - Covered by zenithd's 423 lock gate, token/Origin/Sec-Fetch-Site guards, and Ask (`scrimmage`, `judgement`, `practise`, `alarm`, `skills`).
+- **Shell (`packages/zenith-shell/src/scrimmage.js`, `packages/zenith-shell/src/logic/scrimmage.js`, `packages/zenith-shell/src/app.js`, `packages/zenith-shell/src/places.js`, `packages/zenith-shell/src/shell.css`, `packages/zenith-shell/tests/scrimmage.test.mjs`):**
+  - Calm modal dialog opened from Home's Quick places (`Scrimmage`), Settings toolbar, Ask, or `/?open=scrimmage`, using only `--z-*` OKLCH tokens.
+- **Critic round (fresh-context `research` subagent `956868f7`, 7 findings — all 7 fixed):**
+  refused re-completing completed drills, validated drill JSON objects on load/mutate, surfaced unreadable file warnings and propagated rename errors, eliminated dialog horizontal overflow and fixed `.z-input` vertical padding/height, rejected unknown skill ids on update instead of silently creating duplicates, handled 423 (`err.locked`) and `reload()` failures cleanly, and added registry-empty `<option>` fallbacks, Step 2 `maxLength`, backdrop click dismissal, and scroll reset on open.
+- **Verified (post-critic clean run):**
+  - `bin/zenith-dev check --tests`: `check: 0 problems (24 fine, 0 skipped)` (`zenith-core` 37, `zenith-host` 15, `zenithd` 160, `zenith-shell` 71, `zenith-ui` 107, `zenith-dev` 70).
+  - `bin/zenith-dev release --audit-repo`: `ok repo and git history pass release audit`.
+  - Headless Chrome screenshots inspected in light/dark (`~/Forge/outputs/checks/2026-11-26-1525-zenith-scrimmage/{zenith-home-scrimmage,zenith-scrimmage-drills,zenith-scrimmage-skills,zenith-scrimmage-dark}.png`).
+- **Reasoned only:** Windows build and native WebKitGTK/WebView2 rendering of the Scrimmage dialog (verified in headless Chrome on Linux).
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
 (ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and

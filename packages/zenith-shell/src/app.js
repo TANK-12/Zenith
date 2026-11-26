@@ -41,6 +41,7 @@ import { openSignin } from "./signin.js";
 import { refreshBehaviour, startBehaviour } from "./behaviour.js";
 import { openBehaviour } from "./behaviour-page.js";
 import { openHistory } from "./history.js";
+import { openScrimmage } from "./scrimmage.js";
 
 // A stand-in wallpaper for tint mode until the desktop hands Zenith the real one.
 const WALLPAPER = "../zenith-ui/showcase/walls/day.jpg";
@@ -178,6 +179,7 @@ function context() {
     showSetting,
     openDevices: devices,
     openHistory: () => historyDialog(),
+    openScrimmage: () => scrimmageDialog(),
     // On another device (the reach port) Forge's apps and Recovery stay on the main machine.
     remote: core.remote,
     syncSections: sections,
@@ -358,6 +360,7 @@ const ACTIONS = {
   signin: () => signinDialog(),
   behaviour: () => behaviourPage(),
   history: () => historyDialog(),
+  scrimmage: () => scrimmageDialog(),
 };
 
 /** Sign-in (signin.js): set, change or remove the passcode, and lock now. */
@@ -499,6 +502,11 @@ function historyDialog() {
     quiet: () => header.quietText,
     post,
   });
+}
+
+/** Scrimmage (scrimmage.js): Decide · Practise · Trade skill map and by-hand drills. */
+function scrimmageDialog() {
+  return openScrimmage({ core, say });
 }
 
 /**
@@ -871,6 +879,10 @@ async function start() {
   // /?open=history opens History.
   if (new URLSearchParams(location.search).get("open") === "history") {
     await historyDialog();
+  }
+  // /?open=scrimmage opens Scrimmage.
+  if (new URLSearchParams(location.search).get("open") === "scrimmage") {
+    await scrimmageDialog();
   }
   // A lock from elsewhere (another window, zenithd itself) shows here as soon as it is
   // heard of: a 423 on any call, a word from another window, or this window coming back.

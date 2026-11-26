@@ -130,6 +130,22 @@
         "default"
       ],
       "verb": "Open"
+    },
+    {
+      "id": "scrimmage",
+      "title": "Scrimmage",
+      "detail": "Skill map and by-hand vs AI judgement drills",
+      "words": [
+        "scrimmage",
+        "judgement",
+        "judgment",
+        "practise",
+        "practice",
+        "skills",
+        "alarm",
+        "compare"
+      ],
+      "verb": "Open"
     }
   ]
 }

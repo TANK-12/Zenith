@@ -41,6 +41,12 @@ export async function home(page, ctx) {
   // Recovery is only served to the main machine, so another device is not offered it.
   const targets = [
     ...ctx.places.filter((p) => ctx.built.includes(p.id) && p.id !== "home"),
+    {
+      id: "scrimmage",
+      label: "Scrimmage",
+      icon: "check",
+      action: () => ctx.openScrimmage?.(),
+    },
     ...(ctx.remote ? [] : [{
       id: "recovery",
       label: "Recovery",
@@ -53,7 +59,10 @@ export async function home(page, ctx) {
     if (p.href) card.href = p.href;
     else {
       card.type = "button";
-      card.addEventListener("click", () => ctx.go(p.id));
+      card.addEventListener(
+        "click",
+        () => (p.action ? p.action() : ctx.go(p.id)),
+      );
     }
     card.innerHTML = icon(p.icon ?? "more", { size: 20 });
     card.append(el("span", "zs-card-label", p.label));
@@ -113,8 +122,12 @@ export function settings(page, ctx) {
   history.type = "button";
   history.setAttribute("aria-haspopup", "dialog");
   history.addEventListener("click", () => ctx.openHistory());
-  if (ctx.remote) links.append(devices, history);
-  else links.append(recovery, devices, history);
+  const scrimmage = el("button", "zs-link", "Scrimmage");
+  scrimmage.type = "button";
+  scrimmage.setAttribute("aria-haspopup", "dialog");
+  scrimmage.addEventListener("click", () => ctx.openScrimmage?.());
+  if (ctx.remote) links.append(devices, history, scrimmage);
+  else links.append(recovery, devices, history, scrimmage);
   bar.append(box, links);
   const none = el("p", "z-help zs-none");
   none.hidden = true;

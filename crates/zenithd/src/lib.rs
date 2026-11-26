@@ -23,6 +23,7 @@ pub mod music;
 pub mod picks;
 pub mod records;
 pub mod recovery;
+pub mod scrimmage;
 pub mod search;
 pub mod server;
 pub mod settings;

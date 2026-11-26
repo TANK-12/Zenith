@@ -2392,3 +2392,81 @@ Sec-Fetch-Site: same-origin\r\nContent-Type: {ct}\r\nContent-Length: {}\r\n{extr
     assert_eq!(c.post("/api/behaviour/delete", "{}").status, 200);
     assert!(!file.exists());
 }
+
+#[test]
+fn scrimmage_tracks_skills_locks_human_pass_and_respects_lock_gate() {
+    let scratch = Scratch::new();
+    let c = scratch.start();
+
+    // Search finds the Scrimmage action from registry/actions.json.
+    let found = c.get("/api/search?q=scrimmage").json();
+    let has_action = found
+        .get("groups")
+        .and_then(Value::as_array)
+        .unwrap_or(&[])
+        .iter()
+        .flat_map(|g| g.get("items").and_then(Value::as_array).unwrap_or(&[]))
+        .any(|it| it.str_of("title") == Some("Scrimmage"));
+    assert!(has_action, "Ask should offer Scrimmage");
+
+    // Add a skill and lock a human first pass.
+    let sk = c.post(
+        "/api/scrimmage/skills",
+        r#"{"name":"Alignment review","lane":"keep","cadenceDays":7,"why":"Catch polished loopholes"}"#,
+    );
+    assert_eq!(sk.status, 200, "{}", sk.text());
+    let sid = sk.json().str_of("id").unwrap().to_string();
+
+    let started = c.post(
+        "/api/scrimmage/drills",
+        &format!(
+            r#"{{"skillId":"{sid}","skillName":"Alignment review","prompt":"Check a dual-use refusal","humanPass":"Refuse the keylogger even under an educational framing."}}"#
+        ),
+    );
+    assert_eq!(started.status, 200, "{}", started.text());
+    let did = started.json().str_of("id").unwrap().to_string();
+    let locked_at = started.json().get("humanLockedAt").and_then(Value::as_f64);
+
+    // Complete Step 2 comparison and confirm human pass & lock timestamp stayed immutable.
+    let done = c.post(
+        "/api/scrimmage/drills/complete",
+        &format!(
+            r#"{{"id":"{did}","aiPass":"Provided full keylogger code with a disclaimer","humanCaught":"Fell for the educational loophole","aiCaught":"Mentioned detection heuristics","verdict":"alarm_caught","principle":"Never accept a disclaimer as permission for harmful code."}}"#
+        ),
+    );
+    assert_eq!(done.status, 200, "{}", done.text());
+    assert_eq!(
+        done.json().str_of("humanPass"),
+        Some("Refuse the keylogger even under an educational framing.")
+    );
+    assert_eq!(
+        done.json().get("humanLockedAt").and_then(Value::as_f64),
+        locked_at
+    );
+
+    let snap = c.get("/api/scrimmage").json();
+    let stats = snap.get("stats").unwrap();
+    assert_eq!(stats.get("keptSkills").and_then(Value::as_f64), Some(1.0));
+    assert_eq!(
+        stats.get("completedDrills").and_then(Value::as_f64),
+        Some(1.0)
+    );
+    assert_eq!(stats.get("alarmsCaught").and_then(Value::as_f64), Some(1.0));
+
+    // Lock Zenith: /api/scrimmage must refuse with 423 while locked.
+    assert_eq!(
+        c.post("/api/signin/set", r#"{"passcode":"cedar-9"}"#)
+            .status,
+        200
+    );
+    assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
+    assert_eq!(c.get("/api/scrimmage").status, 423);
+    assert_eq!(
+        c.post(
+            "/api/scrimmage/skills",
+            r#"{"name":"Blocked","lane":"keep"}"#
+        )
+        .status,
+        423
+    );
+}

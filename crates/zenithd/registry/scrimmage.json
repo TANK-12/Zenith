@@ -1,0 +1,62 @@
+{
+  "about": "Declarative lanes, quiet-alarm verdicts and optional starter skills for Zenith Scrimmage (By hand -> AI -> Compare judgement practice).",
+  "lanes": [
+    {
+      "id": "keep",
+      "label": "Keep & practise",
+      "detail": "Core judgement you refuse to lose; practise by hand before seeing AI."
+    },
+    {
+      "id": "review",
+      "label": "Review closely",
+      "detail": "AI drafts first; you check for polished errors and explain why."
+    },
+    {
+      "id": "trade",
+      "label": "Trade to AI",
+      "detail": "Proven reliable enough to hand over and only spot-check."
+    }
+  ],
+  "verdicts": [
+    {
+      "id": "alarm_caught",
+      "label": "Caught a polished AI error",
+      "detail": "AI sounded confident, yet your first pass or review spotted a real flaw."
+    },
+    {
+      "id": "both_learned",
+      "label": "Both caught different gaps",
+      "detail": "You saw something AI missed, and AI caught something you overlooked."
+    },
+    {
+      "id": "blind_spot",
+      "label": "AI caught my blind spot",
+      "detail": "AI's pass revealed an edge case or flaw your manual pass missed."
+    },
+    {
+      "id": "aligned",
+      "label": "Agreed cleanly",
+      "detail": "Both passes converged with no material gap."
+    }
+  ],
+  "starters": [
+    {
+      "name": "System architecture",
+      "lane": "keep",
+      "cadence_days": 7,
+      "why": "Sketch boundaries and failure modes by hand before asking an agent to code."
+    },
+    {
+      "name": "Code & diff judgement",
+      "lane": "keep",
+      "cadence_days": 7,
+      "why": "Keep your quiet alarm sharp against plausible but subtly wrong AI patches."
+    },
+    {
+      "name": "Writing & research taste",
+      "lane": "review",
+      "cadence_days": 14,
+      "why": "Spot shallow reasoning, overclaims and missing evidence in AI drafts."
+    }
+  ]
+}

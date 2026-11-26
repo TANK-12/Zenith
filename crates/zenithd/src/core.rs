@@ -13,6 +13,7 @@ use crate::json::{self, Value};
 use crate::music;
 use crate::picks::Picks;
 use crate::records::Records;
+use crate::scrimmage::Scrimmage;
 use crate::settings::{self, Registry, Settings};
 use crate::util::now_ms;
 use std::fs;
@@ -79,6 +80,10 @@ pub struct Core {
     /// Forge's apps as last read, and when.
     pub forge: forge::Listing,
     forge_at: Option<Instant>,
+    /// `registry/scrimmage.json`: lanes, verdicts and optional starters.
+    pub scrimmage_registry: Value,
+    /// Skill map and timestamp-locked scrimmage drills.
+    pub scrimmage: Scrimmage,
 }
 
 impl Core {
@@ -88,6 +93,7 @@ impl Core {
         let mut core = Core {
             records: Records::new(&config.home),
             picks: Picks::load(&config.home),
+            scrimmage: Scrimmage::new(&config.home),
             config,
             store: None,
             store_error: None,
@@ -105,6 +111,7 @@ impl Core {
             forge_registry: Value::Null,
             forge: forge::Listing::default(),
             forge_at: None,
+            scrimmage_registry: Value::Null,
         };
         core.settings_sources = core.own_registry("settings-sources.json");
         core.search_sources = core.own_registry("search-sources.json");
@@ -114,6 +121,7 @@ impl Core {
         core.wishes = core.own_registry("wishes.json");
         core.music_rules = music::Rules::from(&core.own_registry("music.json"));
         core.forge_registry = core.own_registry("forge.json");
+        core.scrimmage_registry = core.own_registry("scrimmage.json");
         core.start_store();
         core
     }
