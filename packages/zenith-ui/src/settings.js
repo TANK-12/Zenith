@@ -8,6 +8,16 @@ import { oklchToSrgb, toHex } from "./oklch.js";
 import { guardHue, HUE_BANDS } from "./tokens-core.js";
 
 /** Registries a choice may take its options from (`optionsFrom`). */
+/** One-line descriptions for styles and arrangements, shown on hover/focus. */
+const OPTION_TIPS = {
+  "look.style": new Map(
+    [looksData.plain, ...looksData.looks].map((l) => [l.id, l.alien]),
+  ),
+  "look.arrangement": new Map(
+    [layoutsData.plain, ...layoutsData.layouts].map((l) => [l.id, l.alien]),
+  ),
+};
+
 const OPTION_SOURCES = {
   looks: [looksData.plain, ...looksData.looks].map((look) => ({
     value: look.id,
@@ -357,6 +367,7 @@ function control(entry, settings) {
       entry.display === "wrap" ? " z-seg-wrap" : ""
     }" role="radiogroup" aria-labelledby="${id}"></div>${help}`;
   const seg = field.querySelector(".z-seg");
+  const tips = OPTION_TIPS[entry.id];
   for (const opt of entry.options) {
     const b = document.createElement("button");
     b.type = "button";
@@ -364,6 +375,8 @@ function control(entry, settings) {
     b.setAttribute("role", "radio");
     b.dataset.value = opt.value;
     b.textContent = opt.label;
+    const tip = tips?.get(opt.value);
+    if (tip) b.dataset.tip = tip;
     b.addEventListener("click", () => settings.commit(entry.id, opt.value));
     seg.append(b);
   }

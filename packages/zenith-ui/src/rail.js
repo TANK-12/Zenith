@@ -46,6 +46,8 @@ export class ZRail extends HTMLElement {
       // (tokens/layouts.json writes data-z-rail-axis).
       orientation: () =>
         document.documentElement.dataset.zRailAxis === "horizontal" ||
+          getComputedStyle(this).getPropertyValue("--z-rail-axis").trim() ===
+            "horizontal" ||
           globalThis.matchMedia?.(PHONE).matches
           ? "horizontal"
           : "vertical",

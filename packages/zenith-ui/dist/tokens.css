@@ -11,6 +11,9 @@
 @import url("../src/looks/corona.css");
 @import url("../src/looks/hive.css");
 @import url("../src/looks/nacre.css");
+@import url("../src/looks/khora.css");
+@import url("../src/looks/solis.css");
+@import url("../src/looks/chiral.css");
 @import url("../src/layouts/across.css");
 @import url("../src/layouts/oculus.css");
 @import url("../src/layouts/stratum.css");
@@ -197,6 +200,24 @@
   --z-radius-l: 30px;
   --z-radius-m: 16px;
   --z-radius-s: 14px;
+}
+
+:root[data-z-look="khora"] {
+  --z-radius-l: 34px;
+  --z-radius-m: 14px;
+  --z-radius-s: 10px;
+}
+
+:root[data-z-look="solis"] {
+  --z-radius-l: 22px;
+  --z-radius-m: 10px;
+  --z-radius-s: 6px;
+}
+
+:root[data-z-look="chiral"] {
+  --z-radius-l: 38px;
+  --z-radius-m: 18px;
+  --z-radius-s: 12px;
 }
 
 :root[data-z-layout="oculus"] {

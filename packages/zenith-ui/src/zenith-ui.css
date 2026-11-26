@@ -3,11 +3,76 @@
    writes the same names). The only extra properties are the shell's own layout values:
    --z-rail-w, --z-top, --z-push-left, --z-push-right and --z-ask-w. */
 
-/* The one bundled font (DESIGN.md section 3): Adwaita Sans, variable weight, OFL (fonts/OFL.txt). */
+/* The bundled fonts (DESIGN.md section 3): Adwaita Sans (OFL), plus Space Grotesk (OFL)
+   and Readex Pro (OFL-1.1) for Zenith's alien UI versions. */
 @font-face {
   font-family: "Adwaita Sans";
   src: url("../fonts/AdwaitaSans.ttf") format("truetype");
   font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("../fonts/SpaceGrotesk-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("../fonts/SpaceGrotesk-Medium.otf") format("opentype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("../fonts/SpaceGrotesk-SemiBold.otf") format("opentype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("../fonts/SpaceGrotesk-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Readex Pro";
+  src: url("../fonts/ReadexPro-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Readex Pro";
+  src: url("../fonts/ReadexPro-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Readex Pro";
+  src: url("../fonts/ReadexPro-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Readex Pro";
+  src: url("../fonts/ReadexPro-Bold.ttf") format("truetype");
+  font-weight: 700;
   font-style: normal;
   font-display: block;
 }
@@ -1275,12 +1340,20 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
 }
 
 /* A segmented control with more choices (Style, Arrangement): the same track and chosen
-   state as every other one, in a single row while each choice gets 4.5rem (Style's five fit
-   one 24rem Settings column); narrower, the choices wrap onto even rows of the same track. */
+   state as every other one, in balanced rows of four on a wide column (Style's eight sit
+   as 4 + 4; Arrangement's four sit in one row) and pairs in a narrow drawer. */
 .z-seg.z-seg-wrap {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(5.2rem, 1fr));
   height: auto;
+}
+
+.z-seg.z-seg-wrap:has(> .z-seg-item:nth-child(6)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+z-drawer .z-seg.z-seg-wrap:has(> .z-seg-item:nth-child(6)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .z-seg.z-seg-wrap > .z-seg-item {
@@ -1742,12 +1815,14 @@ z-drawer:not([data-mode="overlay"]) .z-drawer-quiet {
   z-index: 50;
   top: 0;
   left: 0;
+  max-width: min(24rem, calc(100vw - 16px));
   padding: 6px var(--z-space-2);
   border-radius: 6px;
   background: var(--z-ink);
   color: var(--z-surface);
-  font: 500 var(--z-text-s) / 1.2 var(--z-font);
-  white-space: nowrap;
+  font: 500 var(--z-text-s) / 1.35 var(--z-font);
+  white-space: normal;
+  text-wrap: pretty;
   pointer-events: none;
   box-shadow: var(--z-shadow-2);
 }

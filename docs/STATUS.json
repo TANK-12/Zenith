@@ -1,6 +1,6 @@
 {
   "project": "Zenith",
-  "updated": "2026-11-25",
+  "updated": "2026-11-26",
   "current_phase": "1",
   "about": "The one progress tracker (ADR-003). verified needs evidence: the command run and its result. reasoned means thought through, not run. planned means not started.",
   "phases": [
@@ -225,6 +225,11 @@
           "what": "History you can restore: every settings change with who made it, Restore to here and Reset to defaults as one undoable change each, and a quiet changed-from-default dot (task 1462 item 4)",
           "state": "verified",
           "evidence": "2026-11-25 (task 1462, sessions 9 and 10): crates/zenithd/src/settings.rs (who made each change, values_after, reset_targets, saved_steps skipping steps that change nothing in effect), core.rs and server.rs (GET /api/settings/history, POST /api/settings/restore and /reset as one undoable change each, careful and phone checks on what would really change, 409/400/423 cases, made_by: another device is saved as such), describe() in shown words; packages/zenith-shell/src/history.js and logic/history.js (the dialog: Defaults card, changes by day, Restore to here, Undo in its foot), the Settings drawer's History button, Ask's Settings history, the Settings page link, /?open=history; zenith-ui renderSettings' changed dot (and markChanged for dialog-drawn settings). Verified: cargo test -p zenithd 152 + 4 passed; node zenith-shell 67, zenith-ui 106; ~/Forge/outputs/1462/check_history.py with a real zenithd in headless Chrome: 51 of 51; check_wish.py 23 of 23. Reviews: code critic (0 high, 4 medium fixed, 10 low: 6 fixed, 4 kept and said why in HANDOFF), visual critic round 6 mean 8.49 (fixed), round 7 passes, mean 8.69. Reasoned, not run: a real phone (the device rule is unit-tested, not driven over a paired reach port)."
+        },
+        {
+          "what": "Three alien UI versions as switchable look.style options: Khora, Solis and Chiral (tokens/looks.json, src/looks/, bundled OFL fonts)",
+          "state": "verified",
+          "evidence": "2026-11-26 (task 1479): added Khora (volcanic obsidian & jade-teal bottom horizon keel), Solis (sunlit travertine ceramic & right-hand vertical totem rail) and Chiral (zero-top-chrome forest-obsidian & solar-gold floating mid-left capsule) to packages/zenith-ui/tokens/looks.json and src/looks/{khora,solis,chiral}.css with bundled Space Grotesk and Readex Pro OFL fonts, additive shell/rail/tooltip/menu/settings support, and regression tests in tests/looks.test.mjs. Fresh-context code and visual critic found 6 high and 6 medium issues (calc() in --z-lo-* under rail=words, Khora foot overflow, hardcoded px fonts/heights, long nowrap tooltips, 1536x864 2-pane+2-drawer overlay in Solis/Chiral, Meridian specificity clash, phone Change this height, tab underline, capsule max-height, app tile sizing, Solis drawer motion); all fixed and re-verified. Verified: bin/zenith-dev check --tests 'check: 0 problems (24 fine, 0 skipped)' (zenith-core 37, zenith-host 13, zenithd 156, zenith-shell 67, zenith-ui 107, zenith-dev 67); showcase/selftest.html 'selftest: 58 passed, 0 failed'; showcase/layoutcheck.html 'layoutcheck: 52 passed, 0 failed'; live zenithd served all 8 styles and undid switches cleanly; 21 headless shots plus rail=words&text=125 checks inspected. Reasoned only: WebKitGTK corner-shape fallback."
         }
       ]
     },
@@ -368,6 +373,7 @@
     "Emerson: which of Zenith's own looks (Abyss, Corona, Hive, Nacre) to keep, drop or mix (asked on WhatsApp, task 1430)",
     "Emerson: Gemini's three shell questions (which places stay in the rail, whether Touches allows music, what a stopped Forge app does when picked); see the end of packages/zenith-shell/DESIGN.md",
     "Emerson: which of Zenith's arrangements (Oculus, Stratum, Meridian) to keep (asked on WhatsApp with shots, task 1437)",
-    "Emerson: confirm ADR-010 (Phone and browser reach on a second, opt-in port, plain http on the home network or Tailscale), proposed in slice 4A"
+    "Emerson: confirm ADR-010 (Phone and browser reach on a second, opt-in port, plain http on the home network or Tailscale), proposed in slice 4A",
+    "Emerson: try Khora, Solis and Chiral at home and say which to keep or refine (shots sent on WhatsApp, task 1479)"
   ]
 }

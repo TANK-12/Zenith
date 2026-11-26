@@ -1,6 +1,8 @@
 // Browser self-test: drives the real showcase in an iframe and writes one line per check,
 // then "selftest: N passed, M failed". Run it over http (see the package README).
 
+import looksData from "../tokens/looks.json" with { type: "json" };
+
 const frame = document.getElementById("frame");
 const log = document.getElementById("log");
 const summary = document.getElementById("summary");
@@ -1371,9 +1373,11 @@ await check(
     const before = root.dataset.zMode;
     const field = (id) =>
       d.querySelector(`#z-drawer-right [data-setting="${id}"]`);
+    const expectedLooks = looksData.looks.length + 1;
     expect(
-      field("look.style").querySelectorAll(".z-seg-item").length === 5,
-      "the Look control does not list Zenith and the four looks",
+      field("look.style").querySelectorAll(".z-seg-item").length ===
+        expectedLooks,
+      `the Look control does not list Zenith and all ${looksData.looks.length} looks`,
     );
     settings.commit("look.style", "hive");
     await wait(80);

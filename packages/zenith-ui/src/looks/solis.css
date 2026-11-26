@@ -1,0 +1,461 @@
+/* Solis (tokens/looks.json): Sunlit travertine ceramic & right-hand tectonic totem.
+   Layout & navigation (when Arrangement is plain Zenith, above 640px): flipped spatial
+   polarity — the left reading margin stays pure while navigation stands as a sculpted
+   ceramic totem on the RIGHT edge whose active place juts 10px leftward like a physical
+   index key; a cantilevered drafting bridge floats above, and Ask drops as a framed
+   Architectural Drafting Sheet over a subtle warm ceramic veil.
+   Shape & light: consistent bevelled chamfers across every slab, button, badge and field,
+   with crisp solid press-ledge shadows (zero muddy blurs) and a deep carmine masthead.
+   Typography: Space Grotesk architectural display paired with Readex Pro daylight body.
+   Motion: crisp tectonic seat detent on focus and smooth ceramic tray drawers; calm/off stills. */
+
+:root[data-z-look="solis"] {
+  --z-font: "Readex Pro", "Adwaita Sans", system-ui, sans-serif;
+  --solis-display: "Space Grotesk", "Adwaita Sans", system-ui, sans-serif;
+  --z-corner-shape: bevel;
+  --z-ring: none;
+}
+
+/* Spatial layout & navigation (desktop, default Arrangement) */
+@media (min-width: 641px) {
+  :root[data-z-look="solis"]:not([data-z-layout]) z-shell {
+    --z-lo-rail-x: 0px;
+    --z-lo-outer-left: 14px;
+    --z-lo-outer-right: 88px;
+    --z-lo-inset-left: 14px;
+    --z-lo-inset-right: 88px;
+    --z-lo-pane-gap: 12px;
+    --z-drawer-left: 12.25rem;
+    --z-drawer-right: 15.5rem;
+    --solis-rail-w: 58px;
+    --solis-head-h: 3.5rem;
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) z-shell[data-rail="words"] {
+    --solis-rail-w: 10.5rem;
+    --z-lo-outer-right: 13.125rem;
+    --z-lo-inset-right: 13.125rem;
+  }
+
+  /* Flipped Right-Hand Tectonic Totem */
+  :root[data-z-look="solis"]:not([data-z-layout]) z-rail {
+    --z-tip-side: left;
+    position: absolute;
+    z-index: 6;
+    top: 16px;
+    bottom: 16px;
+    left: auto;
+    right: 14px;
+    width: var(--solis-rail-w);
+    border: 2px solid var(--z-border-strong);
+    border-radius: 6px 20px 6px 20px;
+    corner-shape: bevel;
+    background: var(--z-surface);
+    box-shadow: -5px 5px 0 var(--z-border);
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) .z-rail-nav {
+    padding: 10px 6px 14px;
+    gap: 8px;
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) .z-rail-mark {
+    height: 2.875rem;
+    margin: 0 0 8px;
+    border-bottom: 2px solid var(--z-border);
+    color: var(--z-accent);
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) .z-rail-item {
+    height: 2.875rem;
+    border-radius: 8px;
+    corner-shape: bevel;
+    color: var(--z-ink-2);
+    transition:
+      transform var(--z-dur-med) var(--z-ease),
+      background-color var(--z-dur-fast) var(--z-ease),
+      color var(--z-dur-fast) var(--z-ease);
+  }
+
+  /* Active place juts leftward toward the ceramic slab */
+  :root[data-z-look="solis"]:not([data-z-layout]) .z-rail-item[aria-current="page"] {
+    background: var(--z-accent);
+    color: var(--z-accent-ink);
+    transform: translateX(-10px);
+    box-shadow: 4px 4px 0 var(--z-ink);
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) .z-rail-item[aria-current="page"] .z-rail-word {
+    color: var(--z-accent-ink);
+    font-weight: 600;
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) .z-rail-item[aria-current="page"]::before {
+    display: none;
+  }
+
+  /* Cantilevered Top Drafting Bridge */
+  :root[data-z-look="solis"]:not([data-z-layout]) z-header {
+    position: absolute;
+    z-index: 5;
+    top: 16px;
+    left: 14px;
+    right: var(--z-lo-outer-right);
+    height: var(--solis-head-h);
+    border: 2px solid var(--z-border-strong);
+    border-radius: 18px 4px 18px 4px;
+    corner-shape: bevel;
+    background: var(--z-surface);
+    box-shadow: 5px 5px 0 var(--z-border);
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) .z-header-bar {
+    padding: 0 16px 0 14px;
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) .z-panes {
+    top: calc(var(--solis-head-h) + 30px);
+    bottom: 16px;
+    left: var(--z-pane-left, 14px);
+    right: var(--z-pane-right, 88px);
+    gap: var(--z-lo-pane-gap);
+  }
+
+  /* Ceramic drafting tray drawers: subtle lift/fade so overlay close never sweeps over the right totem */
+  :root[data-z-look="solis"]:not([data-z-layout]) z-drawer {
+    top: calc(var(--solis-head-h) + 30px);
+    bottom: 16px;
+    opacity: 0;
+    transform: translateY(-10px);
+    transition:
+      transform var(--z-dur-med) var(--z-ease-exit),
+      opacity var(--z-dur-med) var(--z-ease-exit),
+      visibility 0s linear var(--z-dur-med);
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) z-drawer[side="left"] {
+    left: 14px;
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) z-drawer[side="right"] {
+    right: var(--z-lo-inset-right);
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) z-drawer[data-state="open"] {
+    opacity: 1;
+    transform: none;
+    transition:
+      transform var(--z-dur-slow) var(--z-ease),
+      opacity var(--z-dur-med) var(--z-ease),
+      visibility 0s;
+  }
+
+  :root[data-z-look="solis"][data-z-motion="calm"]:not([data-z-layout]) z-drawer {
+    transform: none;
+  }
+
+  /* Warm ceramic dimming veil behind the Ask Drafting Sheet */
+  :root[data-z-look="solis"]:not([data-z-layout]) z-shell:has(.z-ask-results:not([hidden])) .z-panes::after {
+    content: "";
+    position: absolute;
+    inset: -16px -14px;
+    z-index: 4;
+    background: var(--z-scrim);
+    pointer-events: none;
+  }
+
+  :root[data-z-look="solis"] .z-header-tools .z-change {
+    height: max(2.375rem, var(--z-pill));
+    border: 2px solid var(--z-accent);
+    border-radius: 10px 2px 10px 2px;
+    background: var(--z-accent-soft);
+    color: var(--z-ink);
+    font-weight: 600;
+  }
+}
+
+/* Narrow desktop (641px–960px): keep compact icon totem even when Rail: words is chosen */
+@media (min-width: 641px) and (max-width: 960px) {
+  :root[data-z-look="solis"]:not([data-z-layout]) z-shell[data-rail="words"] {
+    --solis-rail-w: 58px;
+    --z-lo-outer-right: 88px;
+    --z-lo-inset-right: 88px;
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) z-shell[data-rail="words"] .z-rail-item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout]) z-shell[data-rail="words"] .z-rail-word {
+    display: none;
+  }
+}
+
+/* Chamfered ceramic slab chrome & uniform bevel shape language (yields blade corners to Meridian, flat on phone) */
+@media (min-width: 641px) {
+  :root[data-z-look="solis"]:not([data-z-layout="meridian"]) :is(z-pane, z-drawer, .z-strip-bar) {
+    border-radius: 22px 4px 22px 4px;
+    corner-shape: bevel;
+  }
+
+  :root[data-z-look="solis"]:not([data-z-layout="meridian"]) .z-pane-body {
+    border-radius: 0 0 20px 3px;
+    corner-shape: bevel;
+  }
+}
+
+:root[data-z-look="solis"] z-pane {
+  border: 2px solid var(--z-border-strong);
+  background: linear-gradient(
+    175deg,
+    var(--z-surface) 0%,
+    var(--z-surface) 76%,
+    var(--z-surface-lit) 100%
+  );
+  box-shadow: 7px 7px 0 var(--z-border);
+}
+
+:root[data-z-look="solis"] z-drawer {
+  border: 2px solid var(--z-border-strong);
+  box-shadow: 6px 6px 0 var(--z-border);
+}
+
+/* Full-width carmine bar clipped cleanly by .z-strip-bar's bevel */
+:root[data-z-look="solis"] z-pane[focused] .z-strip-bar::before {
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: var(--z-accent);
+}
+
+/* Double-ruled architectural masthead strip */
+:root[data-z-look="solis"] .z-strip {
+  height: 3.25rem;
+  padding: 0 18px 0 26px;
+  border-bottom: 2px solid var(--z-border);
+  background: var(--z-surface-lit);
+}
+
+:root[data-z-look="solis"] .z-tab {
+  height: 2rem;
+}
+
+:root[data-z-look="solis"] .z-tab[aria-selected="true"]::after {
+  bottom: -0.625rem;
+  height: 2px;
+}
+
+:root[data-z-look="solis"] .z-strip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--solis-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+:root[data-z-look="solis"] .z-strip-title::before {
+  content: "";
+  width: 6px;
+  height: 1.375rem;
+  background: var(--z-accent);
+}
+
+:root[data-z-look="solis"] :is(.zs-title, .zs-heading, .z-card-title, .z-label, .z-btn, .z-seg-item, .z-crumb) {
+  font-family: var(--solis-display);
+}
+
+:root[data-z-look="solis"] .zs-title {
+  font-size: 2.25rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+:root[data-z-look="solis"] .zs-heading {
+  font-size: 1.25rem;
+  font-weight: 700;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--z-border);
+}
+
+/* Architectural Drafting Sheet Launcher & clean carmine chamfer focus */
+:root[data-z-look="solis"] z-header:not([data-fit="ask-icon"]):not([data-fit="icons"]) .z-ask,
+:root[data-z-look="solis"] z-header.z-ask-forced .z-ask {
+  height: max(2.375rem, var(--z-pill));
+  border: 2px solid var(--z-border-strong);
+  border-radius: 10px 2px 10px 2px;
+  corner-shape: bevel;
+  background: var(--z-bg);
+}
+
+@media (max-width: 640px) {
+  :root[data-z-look="solis"] :is(z-pane, .z-strip-bar, .z-pane-body) {
+    border-radius: 0;
+    corner-shape: round;
+  }
+
+  :root[data-z-look="solis"] z-pane {
+    border-inline: 0;
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  :root[data-z-look="solis"] .z-header-tools .z-change {
+    border: 1.5px solid var(--z-accent);
+    border-radius: 8px 2px 8px 2px;
+    background: var(--z-accent-soft);
+    color: var(--z-ink);
+  }
+}
+
+:root[data-z-look="solis"] .z-ask:has(.z-ask-input:focus-visible) {
+  border-color: var(--z-accent);
+  outline: 2.5px solid var(--z-accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+:root[data-z-look="solis"] .z-ask-input {
+  font-size: 0.9375rem;
+}
+
+:root[data-z-look="solis"] .z-ask-results {
+  top: calc(100% + 12px);
+  width: min(35rem, calc(100vw - 36px));
+  padding: 10px;
+  border: 2px solid var(--z-ink);
+  border-radius: 16px 4px 16px 4px;
+  corner-shape: bevel;
+  background: var(--z-surface);
+  box-shadow: 8px 8px 0 var(--z-border-strong);
+}
+
+:root[data-z-look="solis"] .z-ask-results .z-option {
+  min-height: 2.75rem;
+  padding: 6px 14px;
+  border-radius: 6px 2px 6px 2px;
+  corner-shape: bevel;
+  font-size: 0.96875rem;
+}
+
+:root[data-z-look="solis"] .z-ask-results .z-option[aria-selected="true"] {
+  background: var(--z-accent-soft);
+  box-shadow: inset 4px 0 0 var(--z-accent);
+  font-weight: 600;
+}
+
+:root[data-z-look="solis"] .z-option-group {
+  font-family: var(--solis-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--z-accent);
+  border-bottom: 1px solid var(--z-border);
+  margin: 4px 8px;
+  padding: 8px 6px 4px;
+}
+
+/* Uniform bevelled geometry across cards, chips, kbd, verbs, textarea & controls */
+:root[data-z-look="solis"] :is(.z-seg, .z-seg-item, .z-btn, .z-input, .z-textarea, .z-chip, .z-kbd, .z-ask-hint, .z-ask-verb, .z-icon-btn, .z-tab, .z-row) {
+  corner-shape: bevel;
+}
+
+:root[data-z-look="solis"] :is(.z-chip, .z-kbd, .z-ask-hint, .z-ask-verb) {
+  border-radius: 6px 2px 6px 2px;
+  border: 1px solid var(--z-border-strong);
+}
+
+:root[data-z-look="solis"] .z-textarea {
+  border-width: 1.5px;
+  border-radius: 10px 2px 10px 2px;
+}
+
+:root[data-z-look="solis"] .zs-card {
+  border: 1.5px solid var(--z-border-strong);
+  border-radius: 12px 3px 12px 3px;
+  corner-shape: bevel;
+  background: var(--z-surface);
+  box-shadow: 3px 3px 0 var(--z-border);
+  min-height: 3.5rem;
+  font-family: var(--solis-display);
+  font-size: 1rem;
+  font-weight: 600;
+  transition:
+    transform var(--z-dur-fast) var(--z-ease),
+    box-shadow var(--z-dur-fast) var(--z-ease),
+    border-color var(--z-dur-fast) var(--z-ease);
+}
+
+:root[data-z-look="solis"] .zs-card:hover {
+  border-color: var(--z-accent);
+  box-shadow: 1px 1px 0 var(--z-accent);
+}
+
+:root[data-z-look="solis"] .zs-app-tile {
+  width: 2rem;
+  height: 2rem;
+  border: 1.5px solid var(--z-border-strong);
+  border-radius: 8px 2px 8px 2px;
+  corner-shape: bevel;
+  background: var(--z-bg);
+  color: var(--z-ink);
+  font-family: var(--solis-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+:root[data-z-look="solis"] .zs-row-btn {
+  border: 1.5px solid var(--z-border-strong);
+  border-radius: 8px 2px 8px 2px;
+  corner-shape: bevel;
+  box-shadow: 2px 2px 0 var(--z-border);
+  font-weight: 600;
+}
+
+:root[data-z-look="solis"] .z-seg {
+  border: 1.5px solid var(--z-border-strong);
+  background: var(--z-bg);
+}
+
+:root[data-z-look="solis"] .z-seg-item[aria-checked="true"] {
+  background: var(--z-accent);
+  color: var(--z-accent-ink);
+  box-shadow: none;
+}
+
+/* Machined square sliding bolt switch */
+:root[data-z-look="solis"] .z-switch {
+  border-radius: 4px;
+  border-width: 2px;
+  border-color: var(--z-border-strong);
+}
+
+:root[data-z-look="solis"] .z-switch-knob {
+  border-radius: 2px;
+}
+
+:root[data-z-look="solis"] .z-icon-btn[aria-disabled="true"] {
+  color: var(--z-ink-2);
+  opacity: 0.55;
+}
+
+@keyframes z-solis-seat {
+  from {
+    transform: translate(-3px, -3px);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-z-look="solis"]:not([data-z-motion]) z-pane[focused] {
+    animation: z-solis-seat var(--z-dur-slow) var(--z-ease) both;
+  }
+
+  :root[data-z-look="solis"]:not([data-z-motion]) .zs-card:hover {
+    transform: translate(2px, 2px);
+  }
+}

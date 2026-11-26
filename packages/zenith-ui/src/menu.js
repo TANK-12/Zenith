@@ -87,18 +87,31 @@ export function openMenu(anchor, items, { side = "below", label = "" } = {}) {
   });
   document.body.append(el);
   const box = anchor.getBoundingClientRect();
-  // An arrangement that lays the rail across the top opens its menus below (--z-tip-side).
+  // An arrangement or style may turn a region (--z-tip-side: below, above, left).
   const turned = getComputedStyle(anchor).getPropertyValue("--z-tip-side")
     .trim();
-  const beside = side === "right" && turned !== "below";
-  const x = beside ? box.right + 8 : box.left;
-  // Turned below, a menu clears the whole rail, not only its button.
-  const floor = turned === "below"
-    ? (anchor.closest("z-rail")?.getBoundingClientRect().bottom ?? 0) + 4
-    : 0;
-  const y = beside
-    ? box.bottom - el.offsetHeight
-    : Math.max(box.bottom + 6, floor);
+  let x;
+  let y;
+  if (turned === "left") {
+    const railLeft = anchor.closest("z-rail")?.getBoundingClientRect().left ??
+      box.left;
+    x = Math.min(box.left, railLeft) - el.offsetWidth - 8;
+    y = box.bottom - el.offsetHeight;
+  } else if (turned === "above") {
+    const barTop =
+      anchor.closest("z-rail, z-header")?.getBoundingClientRect().top ??
+        box.top;
+    x = box.left;
+    y = Math.min(box.top, barTop) - el.offsetHeight - 8;
+  } else {
+    const beside = side === "right" && turned !== "below";
+    x = beside ? box.right + 8 : box.left;
+    // Turned below, a menu clears the whole rail, not only its button.
+    const floor = turned === "below"
+      ? (anchor.closest("z-rail")?.getBoundingClientRect().bottom ?? 0) + 4
+      : 0;
+    y = beside ? box.bottom - el.offsetHeight : Math.max(box.bottom + 6, floor);
+  }
   el.style.left = `${
     Math.round(Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)))
   }px`;

@@ -218,6 +218,42 @@
       "shows": "the Nacre look: one pane, drawers closed"
     },
     {
+      "name": "look-khora-1536x864",
+      "size": "1536,864",
+      "query": "look=khora&panes=2&left=open&right=open&focus=b",
+      "shows": "the Khora look: volcanic horizon keel, two panes, both drawers pushing, pane B focused"
+    },
+    {
+      "name": "look-khora-1536x864-closed",
+      "size": "1536,864",
+      "query": "look=khora",
+      "shows": "the Khora look: one pane, drawers closed"
+    },
+    {
+      "name": "look-solis-1536x864",
+      "size": "1536,864",
+      "query": "look=solis&panes=2&left=open&right=open&focus=b",
+      "shows": "the Solis look: sunlit travertine ceramic, right-hand totem rail, two panes, pane B focused"
+    },
+    {
+      "name": "look-solis-1536x864-closed",
+      "size": "1536,864",
+      "query": "look=solis",
+      "shows": "the Solis look: one pane, drawers closed"
+    },
+    {
+      "name": "look-chiral-1536x864",
+      "size": "1536,864",
+      "query": "look=chiral&panes=2&left=open&right=open&focus=b",
+      "shows": "the Chiral look: zero-top-chrome optical sanctuary, two panes, pane B focused"
+    },
+    {
+      "name": "look-chiral-1536x864-closed",
+      "size": "1536,864",
+      "query": "look=chiral",
+      "shows": "the Chiral look: one pane, drawers closed"
+    },
+    {
       "name": "layout-oculus-abyss-1536x864",
       "size": "1536,864",
       "query": "layout=oculus&look=abyss&panes=2&left=open&right=open&focus=b",

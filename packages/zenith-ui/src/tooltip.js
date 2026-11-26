@@ -44,6 +44,16 @@ function place(el) {
   if (side === "right") {
     x = box.right + 8;
     y = box.top + box.height / 2 - h / 2;
+  } else if (side === "left") {
+    const rail = el.closest("z-rail");
+    const edge = rail
+      ? Math.min(box.left, rail.getBoundingClientRect().left)
+      : box.left;
+    x = edge - w - 8;
+    y = box.top + box.height / 2 - h / 2;
+  } else if (side === "above") {
+    x = box.left + box.width / 2 - w / 2;
+    y = box.top - h - 8;
   } else {
     x = box.left + box.width / 2 - w / 2;
     y = box.bottom + 6;

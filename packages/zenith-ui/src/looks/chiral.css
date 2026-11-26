@@ -1,0 +1,479 @@
+/* Chiral (tokens/looks.json): Zero-top-chrome bio-optical sanctuary & solar gold.
+   Layout & navigation (when Arrangement is plain Zenith, above 640px): the entire top edge
+   of the viewport is 100% chrome-free so panes rise directly into the forest-obsidian sky;
+   navigation floats as a detached mid-left chiral capsule with generous inner breathing
+   room, the command bridge floats along the bottom horizon, and Ask blooms upward as a
+   luminous solar-gold Chiral Focal Lens over an optical depth-of-field veil.
+   Shape & light: diagonally asymmetric chiral lens vessels (38px/8px squircles) framed by
+   a living solar-gold-to-jade rim light and a purified borderless optical title shelf.
+   Typography: Readex Pro wide-aperture body paired with Space Grotesk display headings.
+   Motion: one-shot optical rim sweep on focus and smooth wing-unfold drawers; calm/off stills. */
+
+@property --z-chiral-turn {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 142deg;
+}
+
+:root[data-z-look="chiral"] {
+  --z-font: "Readex Pro", "Adwaita Sans", system-ui, sans-serif;
+  --chiral-display: "Space Grotesk", "Adwaita Sans", system-ui, sans-serif;
+  --z-corner-shape: squircle;
+  --chiral-gold-soft: color-mix(in oklab, var(--z-accent) 44%, transparent);
+  --chiral-jade-edge: color-mix(in oklab, var(--z-border-strong) 56%, transparent);
+  --z-ring-width: 1.75px;
+  --z-ring-rest: 0.85;
+}
+
+:root[data-z-look="chiral"] :is(z-pane, z-drawer) {
+  --z-ring: linear-gradient(
+    var(--z-chiral-turn),
+    var(--z-accent) 0%,
+    var(--chiral-gold-soft) 24%,
+    transparent 52%,
+    var(--chiral-jade-edge) 100%
+  );
+}
+
+:root[data-z-look="chiral"] z-pane[focused] {
+  --z-chiral-turn: 126deg;
+}
+
+/* Spatial layout & navigation (desktop, default Arrangement) */
+@media (min-width: 641px) {
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-shell {
+    --z-lo-rail-x: 88px;
+    --z-lo-outer-left: 0px;
+    --z-lo-outer-right: 16px;
+    --z-lo-inset-left: 0px;
+    --z-lo-inset-right: 16px;
+    --z-lo-pane-gap: 12px;
+    --z-drawer-left: 12.5rem;
+    --z-drawer-right: 15rem;
+    --chiral-pod-w: 62px;
+    --chiral-bridge-h: 3.625rem;
+    --chiral-bottom: 14px;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-shell[data-rail="words"] {
+    --chiral-pod-w: 10.5rem;
+    --z-lo-rail-x: 12.25rem;
+  }
+
+  /* Mid-left floating detached chiral instrument capsule */
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-rail {
+    position: absolute;
+    z-index: 6;
+    left: 14px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-54%);
+    width: var(--chiral-pod-w);
+    height: auto;
+    max-height: calc(100% - 32px);
+    overflow-y: auto;
+    scrollbar-width: none;
+    border: 1px solid var(--z-edge);
+    border-radius: 30px 10px 30px 10px;
+    corner-shape: squircle;
+    background: linear-gradient(var(--z-glass), var(--z-glass)), var(--z-backdrop);
+    background-attachment: fixed;
+    box-shadow:
+      0 20px 44px -16px rgba(0, 0, 0, 0.88),
+      inset 0 1px 0 color-mix(in oklab, var(--z-accent) 44%, transparent);
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-nav {
+    padding: 14px 8px;
+    gap: 8px;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-mark {
+    height: 2.75rem;
+    margin: 0 0 4px;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle,
+      color-mix(in oklab, var(--z-accent) 22%, transparent),
+      transparent 72%
+    );
+    color: var(--z-accent);
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-list {
+    gap: 6px;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-foot {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--z-border);
+    gap: 6px;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-item {
+    width: 100%;
+    height: 2.75rem;
+    border-radius: 18px 6px 18px 6px;
+    corner-shape: squircle;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-item[aria-current="page"] {
+    background: var(--z-accent);
+    color: var(--z-accent-ink);
+    box-shadow: 0 0 16px -3px var(--z-accent);
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-item[aria-current="page"] .z-rail-word {
+    color: var(--z-accent-ink);
+    font-weight: 600;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-item[aria-current="page"]::before {
+    display: none;
+  }
+
+  /* Bottom floating optical bridge */
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-header {
+    --z-tip-side: above;
+    position: absolute;
+    z-index: 5;
+    top: auto;
+    bottom: var(--chiral-bottom);
+    left: var(--z-lo-rail-x);
+    right: 16px;
+    height: var(--chiral-bridge-h);
+    border: 1px solid var(--z-edge);
+    border-radius: 28px 10px 28px 10px;
+    corner-shape: squircle;
+    background: linear-gradient(var(--z-glass), var(--z-glass)), var(--z-backdrop);
+    background-attachment: fixed;
+    box-shadow:
+      0 14px 36px -12px rgba(0, 0, 0, 0.85),
+      inset 0 1px 0 color-mix(in oklab, var(--z-accent) 28%, transparent);
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-header-bar {
+    padding: 0 16px 0 14px;
+  }
+
+  /* Panes rise uninterrupted into the chrome-free top edge */
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-panes {
+    top: 14px;
+    bottom: calc(var(--chiral-bridge-h) + var(--chiral-bottom) + 12px);
+    left: var(--z-pane-left, var(--z-lo-rail-x));
+    right: var(--z-pane-right, 16px);
+    gap: var(--z-lo-pane-gap);
+  }
+
+  /* Optical wing drawers */
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-drawer {
+    top: 14px;
+    bottom: calc(var(--chiral-bridge-h) + var(--chiral-bottom) + 12px);
+    opacity: 0;
+    transition:
+      transform var(--z-dur-med) var(--z-ease-exit),
+      opacity var(--z-dur-med) var(--z-ease-exit),
+      visibility 0s linear var(--z-dur-med);
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-drawer[side="left"] {
+    left: var(--z-lo-rail-x);
+    transform-origin: left center;
+    transform: translateX(-14px) scaleX(0.95);
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-drawer[side="right"] {
+    right: 16px;
+    transform-origin: right center;
+    transform: translateX(14px) scaleX(0.95);
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-drawer[data-state="open"] {
+    opacity: 1;
+    transform: none;
+    transition:
+      transform var(--z-dur-slow) var(--z-ease),
+      opacity var(--z-dur-med) var(--z-ease),
+      visibility 0s;
+  }
+
+  :root[data-z-look="chiral"][data-z-motion="calm"]:not([data-z-layout]) z-drawer {
+    transform: none;
+  }
+
+  /* Upward-floating Chiral Focal Lens Launcher with depth-of-field veil */
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-ask-results {
+    top: auto;
+    bottom: calc(100% + 16px);
+    right: 0;
+    width: min(35rem, calc(100vw - 36px));
+    padding: 12px;
+    border: 1.5px solid color-mix(in oklab, var(--z-accent) 72%, var(--z-edge));
+    border-radius: 30px 8px 30px 8px;
+    corner-shape: squircle;
+    background: var(--z-surface);
+    box-shadow:
+      0 -24px 58px -12px rgba(0, 0, 0, 0.94),
+      0 0 38px -14px color-mix(in oklab, var(--z-accent) 38%, transparent);
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-shell:has(.z-ask-results:not([hidden])) .z-panes::after {
+    content: "";
+    position: absolute;
+    inset: -14px -16px;
+    z-index: 4;
+    background: var(--z-scrim);
+    pointer-events: none;
+  }
+
+  :root[data-z-look="chiral"] .z-header-tools .z-change {
+    height: max(2.375rem, var(--z-pill));
+    border-radius: 18px 6px 18px 6px;
+    background: color-mix(in oklab, var(--z-accent) 12%, var(--z-surface-2));
+    border-color: color-mix(in oklab, var(--z-accent) 50%, var(--z-edge));
+  }
+}
+
+/* Short desktop viewports: tighten capsule vertical rhythm so all places stay in view */
+@media (min-width: 641px) and (max-height: 760px) {
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-rail {
+    transform: translateY(-50%);
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-nav {
+    padding: 10px 8px;
+    gap: 6px;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) .z-rail-item {
+    height: 2.375rem;
+  }
+}
+
+/* Narrow desktop (641px–960px): keep compact chiral pod when Rail: words is on */
+@media (min-width: 641px) and (max-width: 960px) {
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-shell[data-rail="words"] {
+    --chiral-pod-w: 62px;
+    --z-lo-rail-x: 88px;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-shell[data-rail="words"] .z-rail-item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout]) z-shell[data-rail="words"] .z-rail-word {
+    display: none;
+  }
+}
+
+/* Chiral optical vessel chrome & typography (yields blade corners to Meridian, flat on phone) */
+@media (min-width: 641px) {
+  :root[data-z-look="chiral"]:not([data-z-layout="meridian"]) :is(z-pane, z-drawer, .z-strip-bar) {
+    border-radius: 38px 8px 38px 8px;
+    corner-shape: squircle;
+  }
+
+  :root[data-z-look="chiral"]:not([data-z-layout="meridian"]) .z-pane-body {
+    border-radius: 0 0 37px 7px;
+    corner-shape: squircle;
+  }
+}
+
+:root[data-z-look="chiral"] z-pane {
+  border-color: var(--z-border);
+  background:
+    radial-gradient(58% 260px at 8% 0%, var(--z-surface-lit), transparent 72%),
+    var(--z-surface);
+  box-shadow: 0 24px 56px -28px rgba(0, 0, 0, 0.9), var(--z-shadow-1);
+}
+
+:root[data-z-look="chiral"] z-pane[focused] .z-strip-bar::before {
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    var(--z-accent) 0%,
+    color-mix(in oklab, var(--z-accent) 46%, transparent) 44%,
+    transparent 82%
+  );
+}
+
+/* Purified zero-top-chrome optical title shelf: no heavy full-width horizontal rule */
+:root[data-z-look="chiral"] .z-strip {
+  height: 3.125rem;
+  padding: 0 20px 0 30px;
+  border-bottom-color: transparent;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--z-accent) 8%, transparent) 0%,
+    transparent 42%
+  );
+}
+
+:root[data-z-look="chiral"] .z-tab {
+  height: 2rem;
+}
+
+:root[data-z-look="chiral"] .z-tab[aria-selected="true"]::after {
+  bottom: -0.5625rem;
+}
+
+:root[data-z-look="chiral"] .z-strip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--chiral-display);
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+/* Solar-gold optical aperture jewel */
+:root[data-z-look="chiral"] .z-strip-title::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2.5px solid var(--z-accent);
+  box-shadow: 0 0 12px color-mix(in oklab, var(--z-accent) 60%, transparent);
+}
+
+:root[data-z-look="chiral"] :is(.zs-title, .zs-heading, .z-card-title, .z-label, .z-btn, .z-seg-item, .z-crumb) {
+  font-family: var(--chiral-display);
+}
+
+:root[data-z-look="chiral"] .zs-title {
+  font-size: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+:root[data-z-look="chiral"] .zs-heading {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--z-ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-z-look="chiral"] .zs-heading::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--z-accent);
+}
+
+/* Ask lens & luminous solar-gold focus bezel */
+:root[data-z-look="chiral"] z-header:not([data-fit="ask-icon"]):not([data-fit="icons"]) .z-ask,
+:root[data-z-look="chiral"] z-header.z-ask-forced .z-ask {
+  height: max(2.375rem, var(--z-pill));
+  border-radius: 22px 6px 22px 6px;
+  corner-shape: squircle;
+  border: 1px solid var(--z-edge);
+  background: color-mix(in oklab, var(--z-surface) 72%, var(--z-surface-2));
+  padding: 0 8px 0 14px;
+}
+
+@media (max-width: 640px) {
+  :root[data-z-look="chiral"] :is(z-pane, .z-strip-bar, .z-pane-body) {
+    border-radius: 0;
+    corner-shape: round;
+  }
+
+  :root[data-z-look="chiral"] z-pane {
+    border-inline: 0;
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  :root[data-z-look="chiral"] .z-header-tools .z-change {
+    border-radius: 14px 5px 14px 5px;
+    background: color-mix(in oklab, var(--z-accent) 12%, var(--z-surface-2));
+    border-color: color-mix(in oklab, var(--z-accent) 50%, var(--z-edge));
+  }
+}
+
+:root[data-z-look="chiral"] .z-ask:has(.z-ask-input:focus-visible) {
+  border-color: var(--z-accent);
+  outline: 2.5px solid var(--z-accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 1px var(--z-surface), 0 0 26px -6px var(--z-accent);
+}
+
+:root[data-z-look="chiral"] .z-ask-input {
+  font-size: 0.9375rem;
+}
+
+:root[data-z-look="chiral"] .z-ask-results .z-option {
+  min-height: 2.875rem;
+  padding: 6px 16px;
+  border-radius: 16px 5px 16px 5px;
+  font-size: 0.96875rem;
+}
+
+:root[data-z-look="chiral"] .z-ask-results .z-option[aria-selected="true"] {
+  background: var(--z-accent-soft);
+  box-shadow:
+    inset 3px 0 0 var(--z-accent),
+    inset 0 0 0 1px color-mix(in oklab, var(--z-accent) 45%, transparent);
+}
+
+:root[data-z-look="chiral"] .z-option-group {
+  font-family: var(--chiral-display);
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  color: var(--z-accent);
+  padding: 10px 14px 4px;
+}
+
+/* Chiral lens cards & controls */
+:root[data-z-look="chiral"] .zs-card {
+  border-radius: 20px 6px 20px 6px;
+  corner-shape: squircle;
+  background: linear-gradient(135deg, var(--z-surface-2), var(--z-surface));
+  border-color: var(--z-edge);
+  min-height: 3.5rem;
+  padding: 10px 16px;
+  font-family: var(--chiral-display);
+  font-size: 1rem;
+  transition:
+    border-color var(--z-dur-fast) var(--z-ease),
+    box-shadow var(--z-dur-fast) var(--z-ease);
+}
+
+:root[data-z-look="chiral"] .zs-card:hover {
+  border-color: var(--z-accent);
+  box-shadow: 0 0 22px -10px var(--z-accent);
+}
+
+:root[data-z-look="chiral"] .zs-app-tile {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 14px 4px 14px 4px;
+  corner-shape: squircle;
+  font-family: var(--chiral-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background: var(--z-accent-soft);
+  border-color: color-mix(in oklab, var(--z-accent) 38%, var(--z-border));
+  color: var(--z-accent);
+}
+
+:root[data-z-look="chiral"] :is(.z-btn, .zs-row-btn, .z-seg, .z-seg-item, .z-input) {
+  border-radius: 16px 5px 16px 5px;
+  corner-shape: squircle;
+}
+
+:root[data-z-look="chiral"] .z-icon-btn[aria-disabled="true"] {
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-z-look="chiral"]:not([data-z-motion]) z-pane {
+    transition: --z-chiral-turn 720ms var(--z-ease);
+  }
+}

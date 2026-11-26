@@ -623,6 +623,54 @@ Item 4 of the ranked list: every settings change, who made it, and a way back.
   left: the phone's outlined Restore to here, a thin scrollbar for 6px at one size, the
   quiet line's "Undone: Mode: Dark to Auto" beside the foot's "Undid Mode: Dark → Auto".
 
+## Three alien UI versions: Khora, Solis and Chiral (task 1479, 2026-11-26)
+Emerson asked for a brand-new, completely alien look and UI for Zenith, then asked to build all
+three directions as switchable options of `look.style` in `packages/zenith-ui/tokens/looks.json`,
+keeping Zenith, Abyss/Corona/Hive/Nacre, every Arrangement and the phone layout intact
+(`packages/zenith-ui/DESIGN.md` section 14).
+- **Built:**
+  - **Khora** (`packages/zenith-ui/src/looks/khora.css`): volcanic obsidian and jade-teal, split
+    bottom horizon keel (no top bar or left sidebar), upward-blooming Command Aperture launcher
+    over `--z-scrim`, carved squircle vessels, Space Grotesk + Readex Pro.
+  - **Solis** (`packages/zenith-ui/src/looks/solis.css`): sunlit travertine ceramic and carmine
+    light mode, flipped right-hand vertical totem rail whose active place juts 10px left,
+    cantilevered top drafting bridge, bevelled slabs with solid press-ledge shadows, framed
+    Architectural Drafting Sheet launcher.
+  - **Chiral** (`packages/zenith-ui/src/looks/chiral.css`): zero-top-chrome forest-obsidian and
+    solar gold, floating detached mid-left navigation capsule, floating bottom optical bridge,
+    upward Chiral Focal Lens launcher, diagonally asymmetric lens vessels with solar-gold rim light.
+  - Bundled SIL OFL 1.1 static fonts in `packages/zenith-ui/fonts/` (~770 KB total):
+    `SpaceGrotesk-{Regular,Medium,SemiBold,Bold}.otf`, `SpaceGrotesk-OFL.txt`,
+    `ReadexPro-{Regular,Medium,SemiBold,Bold}.ttf`, `ReadexPro-OFL.txt`.
+  - Additive shared support in `packages/zenith-ui/src/`: `packages/zenith-ui/src/shell.js` watches `data-z-look` for
+    `planLayout()`, `packages/zenith-ui/src/rail.js` reads `--z-rail-axis: horizontal`, `packages/zenith-ui/src/tooltip.js` and `packages/zenith-ui/src/menu.js`
+    support `--z-tip-side: above` and `left` (clearing the rail edge), `packages/zenith-ui/src/settings.js` attaches
+    each Style/Arrangement description as `data-tip`, and `packages/zenith-ui/src/zenith-ui.css` wraps 6+ Style options
+    into a 4x2 grid (2x4 in drawers) and wraps long tooltips to 24rem.
+- **Critic review (fresh-context code + visual critic):** scored initial pass Khora 8.4, Chiral 8.3,
+  Solis 7.9 and found 6 high, 6 medium and 5 low issues. All 6 high and all 6 medium issues were
+  fixed (plus low polish): replaced `calc()` on `--z-lo-*` with plain `rem` lengths so `cssNumber`
+  parses `rail=words`, hid Khora `.z-rail-foot` words and stacked its keel cleanly on narrow/words/125%-150%
+  text, converted all font sizes and bar heights to `rem`, wrapped `.z-tooltip` to 24rem, tuned Solis
+  and Chiral drawer/margin budgets so both drawers push cleanly beside two 480px panes at 1536x864,
+  guarded asymmetric vessel corners from `Arrangement: Meridian` and phone widths, restored Khora's
+  `Ctrl K` hint at 1536px, anchored active tab underlines, added `max-height` scroll safety to Chiral's
+  capsule, matched `.zs-app-tile` to `2rem`, kept Open/Start contrast in Khora, gave Solis vertical
+  tray drawers so overlay close never crosses the right totem, gated hover transforms on motion,
+  matched `packages/zenith-ui/src/tooltip.js` `railLeft` spacing, normalised `packages/zenith-ui/fonts/ReadexPro-Bold.ttf` and `packages/zenith-ui/fonts/SpaceGrotesk-OFL.txt`.
+  Kept: Home's empty-wishes hint still mentions `(top right)` in `packages/zenith-shell`.
+- **Verified:** `bin/zenith-dev check --tests` printed `"check: 0 problems (24 fine, 0 skipped)"`
+  (zenith-core 37, zenith-host 13, zenithd 156, zenith-shell 67, zenith-ui 107, zenith-dev 67);
+  `packages/zenith-ui/showcase/selftest.html` `"selftest: 58 passed, 0 failed"`;
+  `packages/zenith-ui/showcase/layoutcheck.html` `"layoutcheck: 52 passed, 0 failed"`;
+  live `zenithd` on a scratch home served all 8 styles via `/api/settings/registry`, switched
+  cleanly via `POST /api/settings`, and undid cleanly (`Style: Solis to Chiral -> now: solis`);
+  21 headless Chrome screenshots (`docs/shots/zenith-shell-{khora,solis,chiral}-{home,settings,ask,768x864,phone-390x844}.png`
+  and `docs/shots/zenith-ui-look-{khora,solis,chiral}-1536x864*.png`) plus `rail=words&text=125`
+  checks inspected visually; finished shots sent to Emerson on WhatsApp.
+- **Reasoned only:** WebKitGTK (`crates/zenith-host`) lacks `corner-shape`, so squircle/bevel
+  corners fall back to rounded radii there, as for Abyss/Corona/Hive/Nacre.
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
 (ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and

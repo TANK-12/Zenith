@@ -130,11 +130,11 @@ export class ZShell extends HTMLElement {
     this.resizer = new ResizeObserver(() => this.layout());
     this.resizer.observe(this);
     if (this.rail) this.resizer.observe(this.rail);
-    // A new arrangement or text size moves the rail and the header: plan again.
+    // A new look, arrangement or text size moves the rail and the header: plan again.
     this.rooted = new MutationObserver(() => this.layout());
     this.rooted.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-z-layout", "data-z-text"],
+      attributeFilter: ["data-z-layout", "data-z-text", "data-z-look"],
     });
     installTooltips();
     this.layout();

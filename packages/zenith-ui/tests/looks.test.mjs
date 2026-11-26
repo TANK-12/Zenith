@@ -361,7 +361,49 @@ test("showcase look parameter: known looks pass, others are ignored", () => {
   const p = parseParams("?look=corona");
   assert.equal(p.look, "corona");
   assert.equal(settingsFromParams(p)["look.style"], "corona");
+  for (const id of ["khora", "solis", "chiral"]) {
+    const picked = parseParams(`?look=${id}`);
+    assert.equal(picked.look, id);
+    assert.equal(settingsFromParams(picked)["look.style"], id);
+  }
   const bad = parseParams("?look=shiny");
   assert.equal(bad.look, PLAIN_LOOK);
   assert.deepEqual(bad.ignored, ["look=shiny"]);
+});
+
+test("alien UI versions (Khora, Solis, Chiral) keep desktop layout rules above phone width", () => {
+  for (const id of ["khora", "solis", "chiral"]) {
+    const look = lookById(id);
+    const css = readFileSync(path.join(PACKAGE, look.css), "utf8");
+    assert.match(
+      css,
+      /@media \(min-width: 641px\)/,
+      `${id} guards desktop spatial rules above phone width`,
+    );
+    assert.match(
+      css,
+      /:not\(\[data-z-layout\]\)/,
+      `${id} yields spatial placement when an Arrangement is chosen`,
+    );
+    assert.match(
+      css,
+      /\[data-z-motion="calm"\]/,
+      `${id} stills motion under Motion: calm`,
+    );
+    assert.doesNotMatch(
+      css,
+      /--z-lo-[a-z-]+:\s*calc\(/,
+      `${id} uses plain rem/px lengths on --z-lo-* so cssNumber parses them`,
+    );
+    assert.doesNotMatch(
+      css,
+      /font-size:\s*[0-9.]+px/,
+      `${id} scales font sizes in rem (never hardcoded px)`,
+    );
+    assert.match(
+      css,
+      /:not\(\[data-z-layout="meridian"\]\)/,
+      `${id} yields blade pane corners to Arrangement: Meridian`,
+    );
+  }
 });

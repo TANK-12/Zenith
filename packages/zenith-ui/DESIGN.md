@@ -19,8 +19,9 @@ come from arithmetic, not built code; the contrast sweep settles them. That swee
   working. Calm (creed 4): no badges, counters or red dots; danger colour only for destructive
   actions and real errors; Zenith speaks through one quiet line. Undo (creed 1): every setting,
   look and layout change undoes in one move (the quiet line's "Undo", or Ctrl+Z).
-- Light (creed 8): one bundled font, no images but the wallpaper, no live backdrop blur, drawers
-  move by transform. Motion 120-240ms, none when reduced.
+- Light (creed 8): bundled OFL fonts (Adwaita Sans for plain Zenith and Abyss/Corona/Hive/Nacre;
+  Space Grotesk and Readex Pro for the three alien UI versions, section 14), no images but the
+  wallpaper, no live backdrop blur, drawers move by transform. Motion 120-240ms, none when reduced.
 - Readable. Sizes in rem from a "Text size" setting (100, 112, 125, 150%). Body 16px, nothing
   interactive under 14px. Text pairs pass 4.8:1 in tests (so 4.5 survives rounding) at every hue,
   tint and mode, glass included.
@@ -749,3 +750,24 @@ the sections above differ, this wins.
 - Type: quiet buttons are 14px (nothing interactive is smaller) and grow with Text size
   (`min-height: 1.875rem`); History's who line stays 13px ink-2, as it is not interactive,
   beside the key chips and addresses that keep 13px.
+
+## 14. Alien UI versions: Khora, Solis and Chiral (2026-11-26, task 1479)
+Emerson asked for a brand-new, completely alien look and UI for Zenith, then asked to build all
+three distinct directions as switchable options of `look.style` in `tokens/looks.json`, keeping
+Zenith and Abyss/Corona/Hive/Nacre, every Arrangement (`look.arrangement`), and the phone layout
+intact.
+
+| version | mode & palette | layout & navigation (plain Arrangement, > 640px) | launcher (Ask) | shape, type & motion |
+|---|---|---|---|---|
+| Khora | dark volcanic obsidian & jade-teal (hue 42 / accent 175) | no top bar or left sidebar; split bottom horizon keel (mineral compass dock on the left, command keel on the right; stacks cleanly on narrow/words/large text) | upward-blooming Command Aperture over `--z-scrim` | carved 6px/34px squircle vessels, jade rim light, Space Grotesk + Readex Pro, buoyant upward drawers and slow ember glow |
+| Solis | sunlit travertine ceramic & deep carmine (hue 78 / accent 358) | flipped right-hand vertical totem rail whose active place juts 10px left like a mechanical index key; cantilevered top drafting bridge | framed Architectural Drafting Sheet dropping over `--z-scrim` | uniform bevel chamfers with solid press-ledge shadows, Space Grotesk + Readex Pro, tectonic seat detent and vertical tray drawers |
+| Chiral | zero-top-chrome forest-obsidian & solar gold (hue 162 / accent 86) | chrome-free upper horizon; detached floating mid-left navigation capsule (`max-height` scrollable on short screens); floating bottom optical bridge | upward luminous Chiral Focal Lens over `--z-scrim` | diagonally asymmetric 38px/8px squircle lens vessels with dual-tone solar-gold rim light, Readex Pro + Space Grotesk, one-shot rim sweep and optical wing drawers |
+
+Shared additive support in `packages/zenith-ui/src/`:
+- Bundled SIL OFL 1.1 static fonts in `fonts/` (~770 KB total): `SpaceGrotesk-{Regular,Medium,SemiBold,Bold}.otf` (`SpaceGrotesk-OFL.txt`) and `ReadexPro-{Regular,Medium,SemiBold,Bold}.ttf` (`ReadexPro-OFL.txt`), loaded via `@font-face` in `src/zenith-ui.css`.
+- `src/shell.js`: `MutationObserver` watches `data-z-look` alongside `data-z-layout` so switching styles updates `planLayout()`.
+- `src/rail.js`: roving arrow orientation also reads CSS `--z-rail-axis: horizontal` (for Khora's bottom dock).
+- `src/tooltip.js` & `src/menu.js`: support `--z-tip-side: above` and `left` (mirroring `railLeft` so Solis rail tips clear the 2px rail edge); `.z-tooltip` wraps cleanly up to `24rem`.
+- `src/settings.js` & `src/zenith-ui.css`: `OPTION_TIPS` attaches each Style/Arrangement description as `data-tip`; `.z-seg.z-seg-wrap:has(> .z-seg-item:nth-child(6))` draws a balanced 4x2 Style grid in Settings and 2x4 in drawers.
+- Every spatial rule is guarded by `@media (min-width: 641px)` and `:not([data-z-layout])`, asymmetric vessel corners yield to `Arrangement: Meridian` (`:not([data-z-layout="meridian"])`), all font sizes and control heights scale in `rem`, and all three pass the full OKLCH contrast sweep (`tests/looks.test.mjs`).
+

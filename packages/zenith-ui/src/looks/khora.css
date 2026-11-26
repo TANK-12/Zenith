@@ -1,0 +1,560 @@
+/* Khora (tokens/looks.json): Volcanic horizon sanctuary.
+   Layout & navigation (when Arrangement is plain Zenith, above 640px): no top bar and no
+   left sidebar; navigation and command float along a split bottom horizon keel with a
+   fixed-width mineral compass dock on the left (active place expands inside a locked width
+   so the command bridge never shifts), a command keel on the right, and an upward-blooming
+   Command Aperture launcher with a focal dimming scrim.
+   Shape & light: carved basalt vessels (6px/34px asymmetric squircles), jade-teal rim
+   light, purified monolithic chamber header without a full-width top rule.
+   Typography: Space Grotesk display & UI controls paired with Readex Pro body text.
+   Motion: buoyant upward drawer arrival and a slow volcanic glow on the focused vessel;
+   calm, off or reduced motion stills it. */
+
+:root[data-z-look="khora"] {
+  --z-font: "Readex Pro", "Adwaita Sans", system-ui, sans-serif;
+  --khora-display: "Space Grotesk", "Adwaita Sans", system-ui, sans-serif;
+  --z-corner-shape: squircle;
+  --khora-glow: color-mix(in oklab, var(--z-accent) 30%, transparent);
+  --z-ring: linear-gradient(
+    138deg,
+    color-mix(in oklab, var(--z-accent) 62%, transparent) 0%,
+    transparent 38%,
+    transparent 74%,
+    color-mix(in oklab, var(--z-accent) 26%, transparent) 100%
+  );
+  --z-ring-width: 1.5px;
+  --z-ring-rest: 0.85;
+}
+
+/* Spatial layout & navigation (desktop, default Arrangement) */
+@media (min-width: 641px) {
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell {
+    --z-lo-rail-x: 0px;
+    --z-lo-outer-left: 18px;
+    --z-lo-outer-right: 18px;
+    --z-lo-inset-left: 18px;
+    --z-lo-inset-right: 18px;
+    --z-lo-pane-gap: 14px;
+    --khora-keel-h: 3.625rem;
+    --khora-keel-bottom: 14px;
+    --khora-dock-min: 24.5rem;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-rail {
+    --z-rail-axis: horizontal;
+    --z-tip-side: above;
+    position: absolute;
+    z-index: 6;
+    inset: auto auto var(--khora-keel-bottom) 18px;
+    min-width: var(--khora-dock-min);
+    width: fit-content;
+    max-width: calc(100% - 36px);
+    height: var(--khora-keel-h);
+    border: 1px solid var(--z-edge);
+    border-radius: 26px 8px 26px 8px;
+    corner-shape: squircle;
+    background: linear-gradient(var(--z-glass), var(--z-glass)), var(--z-backdrop);
+    background-attachment: fixed;
+    box-shadow:
+      0 14px 36px -14px rgba(0, 0, 0, 0.78),
+      inset 0 1px 0 color-mix(in oklab, var(--z-accent) 26%, transparent);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-nav {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-mark {
+    width: 2.375rem;
+    height: 2.375rem;
+    margin: 0 2px 0 0;
+    border-radius: 14px 4px 14px 4px;
+    background: color-mix(in oklab, var(--z-accent) 14%, var(--z-surface-2));
+    border: 1px solid color-mix(in oklab, var(--z-accent) 42%, transparent);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-list {
+    flex: 1 1 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-foot {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    margin: 0 0 0 auto;
+    padding-left: 11px;
+    gap: 4px;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-foot::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    width: 1px;
+    height: 1.5rem;
+    transform: translateY(-50%);
+    background: var(--z-border);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-item {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 14px 5px 14px 5px;
+    color: var(--z-ink-2);
+  }
+
+  /* Sound and Devices stay icon-only in the bottom dock; tooltips sit above them. */
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-foot .z-rail-word {
+    display: none;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell[data-rail="words"] .z-rail-list .z-rail-item {
+    width: auto;
+    padding: 0 12px 0 10px;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-item[aria-current="page"] {
+    width: auto;
+    padding: 0 12px 0 10px;
+    background: var(--z-accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--z-accent);
+    color: var(--z-accent);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-item[aria-current="page"] .z-rail-word {
+    display: inline;
+    font-family: var(--khora-display);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--z-ink);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-rail-item[aria-current="page"]::before {
+    display: none;
+  }
+
+  /* Bottom-right Horizon Command Keel (tracks dock width; min-width locks 4-place jump to 0) */
+  :root[data-z-look="khora"]:not([data-z-layout]) z-header {
+    --z-tip-side: above;
+    position: absolute;
+    z-index: 5;
+    top: auto;
+    bottom: var(--khora-keel-bottom);
+    left: calc(18px + var(--z-rail-span, var(--khora-dock-min)) + 12px);
+    right: 18px;
+    height: var(--khora-keel-h);
+    border: 1px solid var(--z-edge);
+    border-radius: 8px 26px 8px 26px;
+    corner-shape: squircle;
+    background: linear-gradient(var(--z-glass), var(--z-glass)), var(--z-backdrop);
+    background-attachment: fixed;
+    box-shadow:
+      0 14px 36px -14px rgba(0, 0, 0, 0.78),
+      inset 0 1px 0 color-mix(in oklab, var(--z-ink) 12%, transparent);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-header-bar {
+    padding: 0 14px 0 12px;
+  }
+
+  /* Panes rise all the way to the upper horizon */
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-panes {
+    top: 16px;
+    bottom: calc(var(--khora-keel-h) + var(--khora-keel-bottom) + 14px);
+    left: var(--z-pane-left, 18px);
+    right: var(--z-pane-right, 18px);
+    gap: var(--z-lo-pane-gap);
+  }
+
+  /* Buoyant upward-gliding obsidian drawers */
+  :root[data-z-look="khora"]:not([data-z-layout]) z-drawer {
+    top: 16px;
+    bottom: calc(var(--khora-keel-h) + var(--khora-keel-bottom) + 14px);
+    opacity: 0;
+    transform: translateY(24px);
+    transition:
+      transform var(--z-dur-med) var(--z-ease-exit),
+      opacity var(--z-dur-med) var(--z-ease-exit),
+      visibility 0s linear var(--z-dur-med);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-drawer[side="left"] {
+    left: 18px;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-drawer[side="right"] {
+    right: 18px;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-drawer[data-state="open"] {
+    opacity: 1;
+    transform: none;
+    transition:
+      transform var(--z-dur-slow) var(--z-ease),
+      opacity var(--z-dur-med) var(--z-ease),
+      visibility 0s;
+  }
+
+  :root[data-z-look="khora"][data-z-motion="calm"]:not([data-z-layout]) z-drawer {
+    transform: none;
+  }
+
+  /* Words in the rail or enlarged text (125% / 150%): stack dock over command keel */
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell[data-rail="words"] z-rail,
+  :root[data-z-look="khora"]:is([data-z-text="125"], [data-z-text="150"]):not([data-z-layout]) z-rail {
+    bottom: calc(var(--khora-keel-h) + var(--khora-keel-bottom) + 8px);
+    left: 18px;
+    right: 18px;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell[data-rail="words"] z-header,
+  :root[data-z-look="khora"]:is([data-z-text="125"], [data-z-text="150"]):not([data-z-layout]) z-header {
+    left: 18px;
+    right: 18px;
+    bottom: var(--khora-keel-bottom);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell[data-rail="words"] :is(.z-panes, z-drawer),
+  :root[data-z-look="khora"]:is([data-z-text="125"], [data-z-text="150"]):not([data-z-layout]) :is(.z-panes, z-drawer) {
+    bottom: calc(var(--khora-keel-h) * 2 + var(--khora-keel-bottom) + 20px);
+  }
+
+  /* Upward-blooming Command Aperture (Launcher / Ask) with focal dimming scrim */
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-ask-results {
+    top: auto;
+    bottom: calc(100% + 16px);
+    right: 0;
+    width: min(35rem, calc(100vw - 36px));
+    padding: 12px;
+    border: 1.5px solid color-mix(in oklab, var(--z-accent) 60%, var(--z-edge));
+    border-top: 2px solid var(--z-accent);
+    border-radius: 26px 6px 26px 6px;
+    corner-shape: squircle;
+    background: var(--z-surface);
+    box-shadow:
+      0 -22px 54px -12px rgba(0, 0, 0, 0.92),
+      0 0 32px -12px var(--khora-glow);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell:has(.z-ask-results:not([hidden])) .z-panes::after {
+    content: "";
+    position: absolute;
+    inset: -16px -18px;
+    z-index: 4;
+    background: var(--z-scrim);
+    pointer-events: none;
+  }
+
+  :root[data-z-look="khora"] .z-header-tools .z-change {
+    height: max(2.375rem, var(--z-pill));
+    border-radius: 14px 4px 14px 4px;
+    background: color-mix(in oklab, var(--z-accent) 12%, var(--z-surface-2));
+    border-color: color-mix(in oklab, var(--z-accent) 48%, var(--z-edge));
+  }
+}
+
+/* Narrow desktop (641px–1120px): stack bottom dock cleanly over command keel */
+@media (min-width: 641px) and (max-width: 1120px) {
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell,
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell[data-rail="words"] {
+    --khora-keel-h: 3.125rem;
+    --khora-keel-bottom: 10px;
+    --khora-dock-min: 0px;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-rail {
+    bottom: calc(var(--khora-keel-h) + var(--khora-keel-bottom) + 8px);
+    left: 16px;
+    right: 16px;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    height: var(--khora-keel-h);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-header {
+    left: 16px;
+    right: 16px;
+    bottom: var(--khora-keel-bottom);
+    height: var(--khora-keel-h);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) .z-panes,
+  :root[data-z-look="khora"]:not([data-z-layout]) z-drawer {
+    bottom: calc(var(--khora-keel-h) * 2 + var(--khora-keel-bottom) + 20px);
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell[data-rail="words"] .z-rail-list .z-rail-item:not([aria-current="page"]) {
+    width: 2.5rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout]) z-shell[data-rail="words"] .z-rail-list .z-rail-item:not([aria-current="page"]) .z-rail-word {
+    display: none;
+  }
+}
+
+/* Carved volcanic vessel chrome & typography (yields blade corners to Meridian, flat on phone) */
+@media (min-width: 641px) {
+  :root[data-z-look="khora"]:not([data-z-layout="meridian"]) :is(z-pane, z-drawer, .z-strip-bar) {
+    border-radius: 6px 34px 8px 34px;
+    corner-shape: squircle;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-layout="meridian"]) .z-pane-body {
+    border-radius: 0 0 7px 33px;
+    corner-shape: squircle;
+  }
+}
+
+:root[data-z-look="khora"] z-pane {
+  background:
+    radial-gradient(65% 240px at 10% 0%, var(--z-surface-lit), transparent 72%),
+    var(--z-surface);
+  border-color: var(--z-border);
+  box-shadow: 0 22px 48px -26px rgba(0, 0, 0, 0.85), var(--z-shadow-1);
+}
+
+:root[data-z-look="khora"] z-pane::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  corner-shape: squircle;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 0 0 1px var(--khora-glow), 0 0 36px -4px var(--khora-glow);
+  transition: opacity var(--z-dur-slow) var(--z-ease);
+}
+
+:root[data-z-look="khora"] z-pane[focused]::after {
+  opacity: 0.9;
+}
+
+:root[data-z-look="khora"] z-pane[focused] .z-strip-bar::before {
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    var(--z-accent) 0%,
+    color-mix(in oklab, var(--z-accent) 38%, transparent) 52%,
+    transparent 100%
+  );
+}
+
+/* Purified monolithic chamber header: no full-width divider competing with bottom keel */
+:root[data-z-look="khora"] .z-strip {
+  height: 3rem;
+  padding: 0 18px 0 24px;
+  border-bottom-color: transparent;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--z-accent) 7%, transparent),
+    transparent 42%
+  );
+}
+
+:root[data-z-look="khora"] .z-tab {
+  height: 2rem;
+}
+
+:root[data-z-look="khora"] .z-tab[aria-selected="true"]::after {
+  bottom: -0.5rem;
+}
+
+:root[data-z-look="khora"] .z-strip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  font-family: var(--khora-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+:root[data-z-look="khora"] .z-strip-title::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 3px 1px 3px 1px;
+  transform: rotate(45deg);
+  background: var(--z-accent);
+  box-shadow: 0 0 10px var(--z-accent);
+}
+
+:root[data-z-look="khora"] :is(.zs-title, .zs-heading, .z-card-title, .z-label, .z-btn, .z-seg-item, .z-crumb) {
+  font-family: var(--khora-display);
+}
+
+:root[data-z-look="khora"] .zs-title {
+  font-size: 2.15rem;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+:root[data-z-look="khora"] .zs-heading {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-z-look="khora"] .zs-heading::before {
+  content: "";
+  width: 4px;
+  height: 1rem;
+  border-radius: 2px;
+  background: var(--z-accent);
+}
+
+/* Ask bar, jade focus ring & crisp high-contrast rows */
+:root[data-z-look="khora"] z-header:not([data-fit="ask-icon"]):not([data-fit="icons"]) .z-ask,
+:root[data-z-look="khora"] z-header.z-ask-forced .z-ask {
+  height: max(2.375rem, var(--z-pill));
+  border-radius: 16px 5px 16px 5px;
+  corner-shape: squircle;
+  background: color-mix(in oklab, var(--z-surface) 72%, var(--z-surface-2));
+  border: 1px solid var(--z-edge);
+  padding: 0 8px 0 14px;
+}
+
+@media (max-width: 640px) {
+  :root[data-z-look="khora"] :is(z-pane, .z-strip-bar, .z-pane-body) {
+    border-radius: 0;
+    corner-shape: round;
+  }
+
+  :root[data-z-look="khora"] z-pane {
+    border-inline: 0;
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  :root[data-z-look="khora"] .z-header-tools .z-change {
+    border-radius: 11px 3px 11px 3px;
+    background: color-mix(in oklab, var(--z-accent) 12%, var(--z-surface-2));
+    border-color: color-mix(in oklab, var(--z-accent) 48%, var(--z-edge));
+  }
+}
+
+:root[data-z-look="khora"] .z-ask:has(.z-ask-input:focus-visible) {
+  border-color: var(--z-accent);
+  outline: 2.5px solid var(--z-accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 1px var(--z-surface), 0 0 22px -6px var(--z-accent);
+}
+
+:root[data-z-look="khora"] .z-ask-input {
+  font-size: 0.9375rem;
+}
+
+:root[data-z-look="khora"] .z-ask-results .z-option {
+  min-height: 2.75rem;
+  padding: 6px 14px;
+  border-radius: 12px 4px 12px 4px;
+  font-size: 0.96875rem;
+}
+
+:root[data-z-look="khora"] .z-ask-results .z-option[aria-selected="true"] {
+  background: var(--z-accent-soft);
+  box-shadow: inset 3px 0 0 var(--z-accent);
+}
+
+:root[data-z-look="khora"] .z-option-group {
+  font-family: var(--khora-display);
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  color: var(--z-accent);
+  padding: 10px 14px 4px;
+}
+
+/* High-contrast carved tiles, buttons & controls */
+:root[data-z-look="khora"] .zs-card {
+  border-radius: 16px 4px 16px 4px;
+  corner-shape: squircle;
+  background: linear-gradient(135deg, var(--z-surface-2), var(--z-surface));
+  border-color: var(--z-edge);
+  min-height: 3.5rem;
+  padding: 10px 16px;
+  font-family: var(--khora-display);
+  font-size: 1rem;
+  transition:
+    transform var(--z-dur-fast) var(--z-ease),
+    border-color var(--z-dur-fast) var(--z-ease),
+    box-shadow var(--z-dur-fast) var(--z-ease);
+}
+
+:root[data-z-look="khora"] .zs-card:hover {
+  border-color: var(--z-accent);
+  box-shadow: inset 3px 0 0 var(--z-accent);
+}
+
+:root[data-z-look="khora"] .zs-app-tile {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 11px 3px 11px 3px;
+  corner-shape: squircle;
+  font-family: var(--khora-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background: var(--z-accent-soft);
+  border-color: color-mix(in oklab, var(--z-accent) 42%, var(--z-border));
+  color: var(--z-accent);
+}
+
+:root[data-z-look="khora"] .zs-row-btn {
+  border-color: var(--z-border-strong);
+}
+
+:root[data-z-look="khora"] .zs-row-btn:hover {
+  border-color: var(--z-accent);
+}
+
+:root[data-z-look="khora"] :is(.z-btn, .zs-row-btn, .z-seg, .z-seg-item, .z-input) {
+  border-radius: 11px 3px 11px 3px;
+  corner-shape: squircle;
+}
+
+:root[data-z-look="khora"] .z-switch {
+  border-radius: 10px 3px 10px 3px;
+}
+
+:root[data-z-look="khora"] .z-switch-knob {
+  border-radius: 5px 2px 5px 2px;
+}
+
+:root[data-z-look="khora"] .z-icon-btn[aria-disabled="true"] {
+  opacity: 0.65;
+}
+
+@keyframes z-khora-ember {
+  from {
+    opacity: 0.45;
+  }
+
+  to {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-z-look="khora"]:not([data-z-motion]) z-pane[focused]::after {
+    animation: z-khora-ember 6.4s ease-in-out infinite alternate;
+  }
+
+  :root[data-z-look="khora"]:not([data-z-motion]) .zs-card:hover {
+    transform: translateY(-1px);
+  }
+}
