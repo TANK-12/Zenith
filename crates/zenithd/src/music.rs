@@ -114,7 +114,10 @@ pub struct Library {
 pub fn expand(folder: &str, user_home: &Path) -> PathBuf {
     if folder == "~" {
         user_home.to_path_buf()
-    } else if let Some(rest) = folder.strip_prefix("~/") {
+    } else if let Some(rest) = folder
+        .strip_prefix("~/")
+        .or_else(|| cfg!(windows).then(|| folder.strip_prefix("~\\")).flatten())
+    {
         user_home.join(rest)
     } else {
         PathBuf::from(folder)
@@ -205,6 +208,8 @@ fn walk(root: &Path, folder: &str, rules: &Rules, lib: &mut Library, seen: &mut 
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .into_owned();
+            #[cfg(windows)]
+            let rel = rel.replace('\\', "/");
             let title = Path::new(&name)
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())

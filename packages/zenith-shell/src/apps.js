@@ -273,7 +273,7 @@ function unsavedDialog() {
 }
 
 /** Ask whether to discard an app's unsaved work; Stay, Esc and closing all keep it. */
-function confirmDiscard(label, verb) {
+function confirmDiscard(label, verb, onPrompt) {
   const d = unsavedDialog();
   // One ask at a time: a second leave while the first is asking stays.
   if (d.open) return Promise.resolve(false);
@@ -288,6 +288,7 @@ function confirmDiscard(label, verb) {
       once: true,
     });
     d.showModal();
+    onPrompt?.();
     d.querySelector(".zs-dialog-stay").focus();
   });
 }
@@ -297,13 +298,13 @@ function confirmDiscard(label, verb) {
  * app "unsaved?" and, only when the app says it holds unsaved work, asks the person. An app
  * that does not answer within 180 ms, or says no, is left at once, so this never hangs.
  */
-export async function mayLeaveApp(verb = "leave") {
+export async function mayLeaveApp(verb = "leave", { onPrompt } = {}) {
   const f = framed;
   if (!f?.frame?.contentWindow) return true;
   const on = await askUnsaved(f);
   // The pane moved on while the app was answering: nothing of it is left to keep.
   if (on !== true || framed !== f) return true;
-  return confirmDiscard(f.app.label, verb);
+  return confirmDiscard(f.app.label, verb, onPrompt);
 }
 
 /** Whether a Forge app is framed in the pane now. */

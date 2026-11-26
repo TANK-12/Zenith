@@ -197,3 +197,30 @@ export function nextIndex(i, n) {
   if (!n) return -1;
   return (i + 1 + n) % n;
 }
+
+/**
+ * Answers zenith-host when the native window asks to close: closes straight away unless an
+ * unlocked pane frames a Forge app that says it has unsaved work, in which case `close:prompt`
+ * pauses the host's fallback timer until the person picks Discard (`close:allow`) or Stay
+ * (`close:stay`).
+ */
+export async function beforeCloseHost({
+  token = "",
+  hasApp,
+  locked,
+  mayLeave,
+  post,
+}) {
+  if (!post) return;
+  const reply = (kind) => post(token ? `${kind}:${token}` : kind);
+  if (!hasApp?.() || locked?.()) {
+    reply("close:allow");
+    return;
+  }
+  try {
+    const ok = await mayLeave(() => reply("close:prompt"));
+    reply(ok ? "close:allow" : "close:stay");
+  } catch {
+    reply("close:allow");
+  }
+}

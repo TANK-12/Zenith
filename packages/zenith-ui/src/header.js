@@ -371,8 +371,10 @@ export class ZHeader extends HTMLElement {
     if (!this.bar || !this.isConnected) return;
     const rootPx =
       parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    // Measure start and tools with Ask collapsed to 0px first so a wide 17.5rem Ask field
+    // at 150% text never squeezes .z-header-start in the grid before free space is known.
     this.dataset.fit = "hint";
-    this.style.removeProperty("--z-ask-w");
+    this.style.setProperty("--z-ask-w", "0px");
     this.style.removeProperty("--z-crumb-w");
     const bar = this.bar;
     const css = getComputedStyle(bar);
@@ -387,6 +389,7 @@ export class ZHeader extends HTMLElement {
     const icons = word - change.getBoundingClientRect().width + 2 * rootPx;
     const crumb = bar.querySelector(".z-crumb").getBoundingClientRect().width;
     const end = bar.querySelector(".z-header-end");
+    this.style.removeProperty("--z-ask-w");
     const result = fitHeader({
       free: inner - start - 2 * colGap,
       ask: { full: 17.5 * rootPx, min: 10 * rootPx, icon: 2 * rootPx },

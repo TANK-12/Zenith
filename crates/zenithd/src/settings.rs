@@ -102,13 +102,28 @@ impl Entry {
                             self.id
                         ));
                     }
-                    while text.len() > 1 && text.ends_with('/') {
+                    while text.len() > 1 && (text.ends_with('/') || text.ends_with('\\')) {
+                        if text.len() == 3
+                            && text.as_bytes()[0].is_ascii_alphabetic()
+                            && text.as_bytes()[1] == b':'
+                        {
+                            break;
+                        }
                         text = &text[..text.len() - 1];
                     }
-                    let shaped = text == "~" || text.starts_with('/') || text.starts_with("~/");
+                    let bytes = text.as_bytes();
+                    let drive = bytes.len() >= 3
+                        && bytes[0].is_ascii_alphabetic()
+                        && bytes[1] == b':'
+                        && matches!(bytes[2], b'/' | b'\\');
+                    let shaped = text == "~"
+                        || text.starts_with('/')
+                        || text.starts_with("~/")
+                        || text.starts_with("~\\")
+                        || drive;
                     if !shaped || text.chars().any(char::is_control) {
                         return Err(format!(
-                            "{}: {text:?} is not a folder path (start it with / or ~/)",
+                            "{}: {text:?} is not a folder path (start it with /, ~/ or a drive such as D:\\)",
                             self.id
                         ));
                     }
@@ -1305,5 +1320,38 @@ mod tests {
         assert!(when_holds("look.hue=250", &vals));
         assert!(!when_holds("missing", &vals));
         assert!(when_holds("missing!=x", &vals));
+    }
+
+    #[test]
+    fn folder_entries_accept_unix_tilde_and_windows_drive_paths() {
+        let entry = Entry {
+            id: "music.folders".into(),
+            label: "Music folders".into(),
+            group: "Sound".into(),
+            help: String::new(),
+            kind: Kind::Folders { max: 4 },
+            default: Value::Arr(vec![]),
+            raw: Value::Null,
+        };
+        let got = entry
+            .check(&Value::Arr(vec![
+                Value::from(" ~/Music/ "),
+                Value::from("~\\Music\\"),
+                Value::from("D:\\Music\\"),
+                Value::from("D:\\"),
+            ]))
+            .unwrap();
+        assert_eq!(
+            got,
+            Value::Arr(vec![
+                Value::from("~/Music"),
+                Value::from("~\\Music"),
+                Value::from("D:\\Music"),
+                Value::from("D:\\"),
+            ])
+        );
+        assert!(entry
+            .check(&Value::Arr(vec![Value::from("D:relative")]))
+            .is_err());
     }
 }

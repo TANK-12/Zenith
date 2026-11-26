@@ -126,8 +126,8 @@
         },
         {
           "what": "First commit of Phase 0 (by the controller)",
-          "state": "planned",
-          "evidence": ""
+          "state": "verified",
+          "evidence": "Commit 9cf2d1b ('Zenith Phase 0: dev CLI, Rust undo store, zenith-ui design system, docs and ADRs') recorded on main."
         }
       ]
     },
@@ -230,6 +230,11 @@
           "what": "Three alien UI versions as switchable look.style options: Khora, Solis and Chiral (tokens/looks.json, src/looks/, bundled OFL fonts)",
           "state": "verified",
           "evidence": "2026-11-26 (task 1479): added Khora (volcanic obsidian & jade-teal bottom horizon keel), Solis (sunlit travertine ceramic & right-hand vertical totem rail) and Chiral (zero-top-chrome forest-obsidian & solar-gold floating mid-left capsule) to packages/zenith-ui/tokens/looks.json and src/looks/{khora,solis,chiral}.css with bundled Space Grotesk and Readex Pro OFL fonts, additive shell/rail/tooltip/menu/settings support, and regression tests in tests/looks.test.mjs. Fresh-context code and visual critic found 6 high and 6 medium issues (calc() in --z-lo-* under rail=words, Khora foot overflow, hardcoded px fonts/heights, long nowrap tooltips, 1536x864 2-pane+2-drawer overlay in Solis/Chiral, Meridian specificity clash, phone Change this height, tab underline, capsule max-height, app tile sizing, Solis drawer motion); all fixed and re-verified. Verified: bin/zenith-dev check --tests 'check: 0 problems (24 fine, 0 skipped)' (zenith-core 37, zenith-host 13, zenithd 156, zenith-shell 67, zenith-ui 107, zenith-dev 67); showcase/selftest.html 'selftest: 58 passed, 0 failed'; showcase/layoutcheck.html 'layoutcheck: 52 passed, 0 failed'; live zenithd served all 8 styles and undid switches cleanly; 21 headless shots plus rail=words&text=125 checks inspected. Reasoned only: WebKitGTK corner-shape fallback."
+        },
+        {
+          "what": "Zenith 0.1.0 release: Windows port on Halo, native window-close unsaved guard, relocatable Linux and Windows x86_64 bundles and repo audit",
+          "state": "verified",
+          "evidence": "2026-11-26 (task 1515): bumped workspace and package versions to 0.1.0; added token-authenticated CloseGuard + beforeCloseHost IPC unsaved-work prompt on CloseRequested, strict CLI arg parsing (--version/--help/--install-desktop) and WebView2/log profile isolation in crates/zenith-host; added relocatable repo_from_exe discovery, Windows BCryptGenRandom-seeded random_bytes, Windows ipconfig IPv4 discovery, Windows drive paths in music.folders and '/' music rel normalisation in crates/zenithd, and non-Unix folder sync check in crates/zenith-core; fixed 900x700 text=150% header measurement overlap in packages/zenith-ui/src/header.js (packages/zenith-ui/showcase/layoutcheck.html: 'layoutcheck: 56 passed, 0 failed'); added declarative release packager (shipping day.jpg wallpaper, root/root tar headers, single zenith.exe on Windows) and forbidden-string binary/history scanner in tools/zenith-dev/registry/release.json and tools/zenith-dev/zenith_dev/release.py, plus docs/RELEASE-NOTES.md and THIRD-PARTY-NOTICES.txt; fixed all 16 findings from fresh-context critic review. Verified on Linux: bin/zenith-dev check --tests 'check: 0 problems (24 fine, 0 skipped)' (zenith-core 37, zenith-host 15, zenithd 158, zenith-shell 68, zenith-ui 107, zenith-dev 70); bin/zenith-dev release --audit-repo passed; crates/zenith-host/check-broadway.sh 'check-broadway: 5 runs fine'; unpacked zenith-0.1.0-linux-x86_64.tar.gz started zenithd, served wallpaper tint and rendered shell under headless Broadway and Chrome. Verified on Windows 11 (Halo D:\\Zenith): cargo test passed (zenith-core 33, zenith-host 10, zenithd 153 + 3 live kill-and-corrupt sweep); unpacked zenith-0.1.0-windows-x86_64.zip ran zenith.exe, started zenithd.exe, answered /api/health, switched and undid styles, and rendered Zenith, Khora, Solis and Chiral in headless Edge."
         }
       ]
     },
@@ -374,6 +379,7 @@
     "Emerson: Gemini's three shell questions (which places stay in the rail, whether Touches allows music, what a stopped Forge app does when picked); see the end of packages/zenith-shell/DESIGN.md",
     "Emerson: which of Zenith's arrangements (Oculus, Stratum, Meridian) to keep (asked on WhatsApp with shots, task 1437)",
     "Emerson: confirm ADR-010 (Phone and browser reach on a second, opt-in port, plain http on the home network or Tailscale), proposed in slice 4A",
-    "Emerson: try Khora, Solis and Chiral at home and say which to keep or refine (shots sent on WhatsApp, task 1479)"
+    "Emerson: try Khora, Solis and Chiral at home and say which to keep or refine (shots sent on WhatsApp, task 1479)",
+    "Emerson: choose public or private (and licence) for the new GitHub repo so v0.1.0 and its built Linux/Windows archives can be pushed (task 1515)"
   ]
 }

@@ -122,13 +122,18 @@ export function coerce(entry, value) {
     const out = [];
     for (const raw of list) {
       let f = String(raw).trim();
-      while (f.length > 1 && f.endsWith("/")) f = f.slice(0, -1);
+      while (f.length > 1 && (f.endsWith("/") || f.endsWith("\\"))) {
+        if (/^[A-Za-z]:[\\/]$/.test(f)) break;
+        f = f.slice(0, -1);
+      }
       if (!f) continue;
       // deno-lint-ignore no-control-regex
       const control = /[\u0000-\u001f\u007f]/.test(f);
-      if (control || !(f === "~" || f.startsWith("/") || f.startsWith("~/"))) {
+      const shaped = f === "~" || f.startsWith("/") || f.startsWith("~/") ||
+        f.startsWith("~\\") || /^[A-Za-z]:[\\/]/.test(f);
+      if (control || !shaped) {
         throw new Error(
-          `${entry.label}: "${f}" is not a folder path (start it with / or ~/)`,
+          `${entry.label}: "${f}" is not a folder path (start it with /, ~/ or a drive such as D:\\)`,
         );
       }
       if (!out.includes(f)) out.push(f);

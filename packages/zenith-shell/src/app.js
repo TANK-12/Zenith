@@ -32,6 +32,7 @@ import {
 } from "./logic/sync.js";
 import * as place from "./places.js";
 import * as appsPlace from "./apps.js";
+import { beforeCloseHost } from "./logic/frame.js";
 import { music, Player } from "./music.js";
 import { openDevices } from "./devices.js";
 import { openLearned } from "./learned.js";
@@ -554,6 +555,15 @@ function wire() {
   globalThis.addEventListener("zenith:core-restarted", () => {
     core.start().catch(() => {});
   });
+  // Native window close (zenith-host): ask a framed Forge app about unsaved work first.
+  globalThis.__zenithBeforeClose = (token) =>
+    beforeCloseHost({
+      token: typeof token === "string" ? token : "",
+      hasApp: appsPlace.hasApp,
+      locked: isLocked,
+      mayLeave: (onPrompt) => appsPlace.mayLeaveApp("close", { onPrompt }),
+      post: (msg) => globalThis.ipc?.postMessage(msg),
+    });
   // A setting a dialog draws (drawnIn) stays out of the drawer, as out of the columns.
   const drawable = pageSettings(SETTINGS);
   for (const group of ["Sound", "Look", "Shell"]) {

@@ -1,6 +1,6 @@
 //! Where zenithd lives and listens, from the command line and environment.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The port zenithd listens on unless told otherwise.
 pub const DEFAULT_PORT: u16 = 47860;
@@ -95,6 +95,10 @@ fn default_home() -> PathBuf {
     if let Some(data) = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()) {
         return PathBuf::from(data).join("zenith");
     }
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|d| !d.is_empty()) {
+        return PathBuf::from(local).join("Zenith");
+    }
     let base = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
@@ -115,11 +119,49 @@ fn own_runtime_dir() -> PathBuf {
     std::env::temp_dir().join("zenith-no-runtime-dir")
 }
 
-/// The repo this binary was built from (two folders above this crate).
+/// Whether `dir` looks like a Zenith tree or unpacked release bundle.
+fn is_repo_root(dir: &Path) -> bool {
+    dir.join("crates")
+        .join("zenithd")
+        .join("registry")
+        .join("faces.json")
+        .is_file()
+        && dir.join("packages").join("zenith-shell").is_dir()
+}
+
+/// Finds the Zenith folder beside `exe` or up to three folders above it,
+/// covering an unpacked release (`Zenith/zenithd.exe`, `Zenith/bin/zenithd`)
+/// and a Cargo build (`target/release/zenithd`) without baking a build path
+/// into the release binary.
+pub fn repo_from_exe(exe: Option<PathBuf>) -> Option<PathBuf> {
+    let start = exe?;
+    let mut dir = start.parent()?;
+    for _ in 0..4 {
+        if is_repo_root(dir) {
+            return Some(dir.to_path_buf());
+        }
+        dir = dir.parent()?;
+    }
+    None
+}
+
+/// The Zenith folder this binary serves faces and registries from.
 pub fn default_repo() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
+    if let Some(found) = repo_from_exe(std::env::current_exe().ok()) {
+        return found;
+    }
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    if is_repo_root(&cwd) {
+        return cwd;
+    }
+    #[cfg(debug_assertions)]
+    {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+    }
+    #[cfg(not(debug_assertions))]
+    cwd
 }
 
 #[cfg(test)]
@@ -131,5 +173,28 @@ mod tests {
         assert_eq!(default_reach_port(0), 0);
         assert_eq!(default_reach_port(DEFAULT_PORT), 47861);
         assert_eq!(default_reach_port(u16::MAX), 47861);
+    }
+
+    #[test]
+    fn repo_from_exe_finds_a_bundle_beside_or_above_the_binary() {
+        let root = std::env::temp_dir().join(format!("zenithd-cfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("crates/zenithd/registry")).unwrap();
+        std::fs::create_dir_all(root.join("packages/zenith-shell")).unwrap();
+        std::fs::write(root.join("crates/zenithd/registry/faces.json"), "{}").unwrap();
+        assert_eq!(
+            repo_from_exe(Some(root.join("zenithd.exe"))),
+            Some(root.clone())
+        );
+        assert_eq!(
+            repo_from_exe(Some(root.join("bin/zenithd"))),
+            Some(root.clone())
+        );
+        assert_eq!(
+            repo_from_exe(Some(root.join("target/release/zenithd"))),
+            Some(root.clone())
+        );
+        assert_eq!(repo_from_exe(Some(root.join("a/b/c/d/zenithd"))), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

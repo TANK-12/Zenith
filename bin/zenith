@@ -4,7 +4,11 @@
 # window on the screen; checks use crates/zenith-host/check-broadway.sh, which stays headless.
 # bin/zenith --install-desktop installs zenith.desktop and its icon and opens no window.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SELF=$(readlink -f "$0" 2>/dev/null || printf '%s\n' "$0")
+ROOT=$(cd "$(dirname "$SELF")/.." && pwd)
+if [ -x "$ROOT/bin/zenith-host" ]; then
+  ZENITH_EXEC="$ROOT/bin/zenith" exec "$ROOT/bin/zenith-host" "$@"
+fi
 cd "$ROOT"
 cargo build -q -p zenithd -p zenith-host
 # ZENITH_EXEC names this script, so --install-desktop writes a desktop entry that starts it.

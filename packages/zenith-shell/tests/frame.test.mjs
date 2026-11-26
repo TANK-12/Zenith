@@ -5,6 +5,7 @@ import {
   appMonogram,
   appOrigin,
   BAR,
+  beforeCloseHost,
   forgeTheme,
   frameMessage,
   hexOf,
@@ -264,4 +265,69 @@ test("app tiles carry two-character capital monograms that tell like names apart
   assert.equal(appMonogram("Calendar", "k.o.x"), "KO");
   assert.equal(appMonogram("Calendar", " "), "CA", "a blank one is ignored");
   assert.equal(appMonogram("Calendar", null), "CA");
+});
+
+test("native window close asks a framed app and pauses the host only when prompting", async () => {
+  const sent = [];
+  await beforeCloseHost({
+    hasApp: () => false,
+    locked: () => false,
+    mayLeave: () => assert.fail("no app framed"),
+    post: (m) => sent.push(m),
+  });
+  assert.deepEqual(sent, ["close:allow"]);
+
+  sent.length = 0;
+  await beforeCloseHost({
+    hasApp: () => true,
+    locked: () => true,
+    mayLeave: () => assert.fail("locked does not ask"),
+    post: (m) => sent.push(m),
+  });
+  assert.deepEqual(sent, ["close:allow"]);
+
+  sent.length = 0;
+  await beforeCloseHost({
+    hasApp: () => true,
+    locked: () => false,
+    mayLeave: () => Promise.resolve(true),
+    post: (m) => sent.push(m),
+  });
+  assert.deepEqual(sent, ["close:allow"], "clean app closes without prompt");
+
+  sent.length = 0;
+  await beforeCloseHost({
+    token: "tok1",
+    hasApp: () => true,
+    locked: () => false,
+    mayLeave: (onPrompt) => {
+      onPrompt();
+      return Promise.resolve(false);
+    },
+    post: (m) => sent.push(m),
+  });
+  assert.deepEqual(sent, ["close:prompt:tok1", "close:stay:tok1"]);
+
+  sent.length = 0;
+  await beforeCloseHost({
+    token: "tok2",
+    hasApp: () => true,
+    locked: () => false,
+    mayLeave: (onPrompt) => {
+      onPrompt();
+      return Promise.resolve(true);
+    },
+    post: (m) => sent.push(m),
+  });
+  assert.deepEqual(sent, ["close:prompt:tok2", "close:allow:tok2"]);
+
+  sent.length = 0;
+  await beforeCloseHost({
+    token: "tok3",
+    hasApp: () => true,
+    locked: () => false,
+    mayLeave: () => Promise.reject(new Error("boom")),
+    post: (m) => sent.push(m),
+  });
+  assert.deepEqual(sent, ["close:allow:tok3"]);
 });

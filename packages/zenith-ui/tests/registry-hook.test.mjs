@@ -19,7 +19,13 @@ test("folders: trimmed, unique, absolute or under ~/, at most max", () => {
   };
   assert.deepEqual(coerce(entry, " /a \n~/b\n\n/a"), ["/a", "~/b"]);
   assert.deepEqual(coerce(entry, ["~"]), ["~"]);
+  assert.deepEqual(coerce(entry, "D:\\Music\\\n~\\Songs\\"), [
+    "D:\\Music",
+    "~\\Songs",
+  ]);
+  assert.deepEqual(coerce(entry, ["D:\\", "C:/Music/"]), ["D:\\", "C:/Music"]);
   assert.throws(() => coerce(entry, "music"), /not a folder path/);
+  assert.throws(() => coerce(entry, "D:music"), /not a folder path/);
   assert.throws(() => coerce(entry, "/a\n/b\n/c"), /at most 2/);
   assert.equal(valueLabel(entry, ["/a", "~/b"]), "/a, ~/b");
   assert.equal(valueLabel(entry, []), "No folders");

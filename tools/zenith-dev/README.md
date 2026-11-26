@@ -17,20 +17,21 @@ root `.gitignore`. It reads the repo as files and never imports product code.
   grouped by check, then one line such as `check: 0 problems`; exit 1 on any.
 - `bin/zenith-dev new KIND NAME --summary TEXT`: a new crate, package or tool.
 - `bin/zenith-dev status [--json]`: where status lives and the current phase.
+- `bin/zenith-dev release [--audit-repo] [--target T --bin-dir D]`: audit and pack releases.
 
 ## Key files
 - `zenith_dev/cli.py`: commands and the `new` templates.
 - `zenith_dev/repo.py`: finds units and reads their native manifests.
 - `zenith_dev/graph.py`: import scans and boundary rules.
 - `zenith_dev/check.py`: file, repo and test checks, the summary line.
-- `zenith_dev/docs.py`, `zenith_dev/index.py`, `zenith_dev/status.py`.
+- `zenith_dev/docs.py`, `zenith_dev/index.py`, `zenith_dev/status.py`, `zenith_dev/release.py`.
 - `registry/areas.json`: areas (`crates`, `packages`, `tools`) and templates.
 - `registry/manifests.json`: Cargo.toml, package.json and pyproject.toml.
 - `registry/boundaries.json`: who may use whom; JS, CSS and Rust import scans.
 - `registry/checks.json`: black, ruff, pyright, rustfmt, node, deno lint and
   fmt, json; repo checks cargo clippy (`when_exists` the root Cargo.toml) and
   the zenith-ui tokens check.
-- `registry/docs.json`: doc rules and the status file path.
+- `registry/docs.json` and `registry/release.json`: doc rules and release bundles.
 
 Adding a language, area or check is one registry entry, no code.
 
@@ -50,5 +51,5 @@ shapes, links, text that is not UTF-8, `new` names and summaries.
 - Kind `tool`: may use no other unit (`registry/boundaries.json`).
 - Stdlib only; external tools (black, ruff, pyright, rustfmt, cargo, node,
   deno) are run as programs and a missing one fails its check.
-- Writes only INDEX.md, zenith.index.json, new unit folders and, with
-  `--fix`, the formatters' edits.
+- Writes only INDEX.md, zenith.index.json, new unit folders, `outputs/release/`
+  archives and, with `--fix`, the formatters' edits.

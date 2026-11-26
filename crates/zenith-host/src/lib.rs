@@ -3,11 +3,16 @@
 //! does, which links may leave for the system's browser, the page shown when zenithd
 //! cannot be reached, how often a stopped zenithd is started again, and the desktop entry.
 
+use std::collections::hash_map::RandomState;
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
+use std::hash::{BuildHasher, Hasher};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -94,6 +99,10 @@ pub fn probe(port: u16, wait: Duration) -> Answer {
     let mut stream = match TcpStream::connect_timeout(&addr, wait) {
         Ok(s) => s,
         Err(e) if e.kind() == ErrorKind::ConnectionRefused => return Answer::Nothing,
+        // On Windows, a closed loopback port retries SYN for ~1 s before WSAECONNREFUSED, so a
+        // shorter connect deadline reports TimedOut when nothing is listening; on Unix a closed
+        // loopback port refuses at once and TimedOut means a full backlog (Answer::Other).
+        Err(e) if cfg!(windows) && e.kind() == ErrorKind::TimedOut => return Answer::Nothing,
         Err(_) => return Answer::Other,
     };
     let _ = stream.set_write_timeout(Some(wait));
@@ -127,29 +136,123 @@ pub fn probe(port: u16, wait: Duration) -> Answer {
 }
 
 /// Which zenithd to start: ZENITHD when set, else the zenithd beside this program (the
-/// shared target folder builds both), else zenithd on PATH.
+/// shared target folder and release folders put both together), else zenithd on PATH.
 pub fn zenithd_path(var: Option<String>, me: Option<PathBuf>) -> PathBuf {
     if let Some(v) = var.filter(|v| !v.is_empty()) {
         return PathBuf::from(v);
     }
+    let bin = format!("zenithd{}", std::env::consts::EXE_SUFFIX);
     if let Some(dir) = me.as_deref().and_then(Path::parent) {
-        let beside = dir.join("zenithd");
+        let beside = dir.join(&bin);
         if beside.is_file() {
             return beside;
         }
     }
-    PathBuf::from("zenithd")
+    PathBuf::from(bin)
+}
+
+/// Whether an environment path is absolute on this system.
+fn is_abs_path(s: &str) -> bool {
+    #[cfg(unix)]
+    {
+        s.starts_with('/')
+    }
+    #[cfg(not(unix))]
+    {
+        Path::new(s).is_absolute()
+    }
+}
+
+/// What `zenith-host` should do from its command-line arguments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CliAction {
+    /// Open the window (starting zenithd when nothing answers).
+    Run,
+    /// Print `--version` and exit.
+    Version,
+    /// Print `--help` and exit.
+    Help,
+    /// Install the Linux `.desktop` entry and icon and exit.
+    InstallDesktop,
+}
+
+/// Reads command-line arguments strictly so an unknown flag never falls through into opening
+/// a window on screen.
+pub fn parse_args<I, S>(args: I) -> Result<CliAction, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let list: Vec<String> = args.into_iter().map(|s| s.as_ref().to_string()).collect();
+    match list.as_slice() {
+        [] => Ok(CliAction::Run),
+        [a] if matches!(a.as_str(), "-V" | "--version" | "version") => Ok(CliAction::Version),
+        [a] if matches!(a.as_str(), "-h" | "--help" | "help") => Ok(CliAction::Help),
+        [a] if a == "--install-desktop" => Ok(CliAction::InstallDesktop),
+        [a, ..] => Err(format!("unknown argument {a:?}")),
+    }
+}
+
+/// Resolves a Windows system tool under `%SystemRoot%\System32` so the current directory is
+/// never searched first.
+#[cfg(windows)]
+pub fn system32_exe(name: &str) -> PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    root.join("System32").join(name)
 }
 
 /// Where a zenithd the window starts writes its output: $XDG_STATE_HOME/zenith/zenithd.log,
-/// or ~/.local/state/zenith/zenithd.log; None with neither variable set.
+/// $ZENITH_HOME/logs/zenithd.log when ZENITH_HOME is set, %LOCALAPPDATA%\Zenith\logs\zenithd.log
+/// on Windows, or ~/.local/state/zenith/zenithd.log; None with no usable folder set.
 pub fn log_path(state: Option<String>, home: Option<String>) -> Option<PathBuf> {
-    let base = match (state.filter(|s| s.starts_with('/')), home) {
-        (Some(s), _) => PathBuf::from(s),
-        (None, Some(h)) if h.starts_with('/') => Path::new(&h).join(".local/state"),
-        _ => return None,
-    };
-    Some(base.join("zenith/zenithd.log"))
+    log_path_in(
+        state,
+        std::env::var("ZENITH_HOME").ok(),
+        if cfg!(windows) {
+            std::env::var("LOCALAPPDATA").ok()
+        } else {
+            None
+        },
+        home,
+    )
+}
+
+/// Pure path calculation for [`log_path`].
+pub fn log_path_in(
+    state: Option<String>,
+    zenith_home: Option<String>,
+    local_app_data: Option<String>,
+    home: Option<String>,
+) -> Option<PathBuf> {
+    if let Some(s) = state.filter(|s| is_abs_path(s)) {
+        return Some(Path::new(&s).join("zenith/zenithd.log"));
+    }
+    if let Some(z) = zenith_home.filter(|s| is_abs_path(s)) {
+        return Some(Path::new(&z).join("logs/zenithd.log"));
+    }
+    if let Some(local) = local_app_data.filter(|s| is_abs_path(s)) {
+        return Some(Path::new(&local).join("Zenith/logs/zenithd.log"));
+    }
+    let h = home.filter(|h| is_abs_path(h))?;
+    Some(Path::new(&h).join(".local/state/zenith/zenithd.log"))
+}
+
+/// Where WebView2 keeps its browser profile on Windows: inside ZENITH_HOME/webview when set,
+/// else %LOCALAPPDATA%\Zenith\webview, so unpacked release folders stay clean.
+pub fn webview_data_dir(
+    zenith_home: Option<String>,
+    local_app_data: Option<String>,
+) -> Option<PathBuf> {
+    if let Some(h) = zenith_home.filter(|s| is_abs_path(s)) {
+        return Some(Path::new(&h).join("webview"));
+    }
+    if let Some(l) = local_app_data.filter(|s| is_abs_path(s)) {
+        return Some(Path::new(&l).join("Zenith/webview"));
+    }
+    None
 }
 
 /// What the window found or did before it opened.
@@ -168,22 +271,40 @@ fn last_lines(text: &str, n: usize) -> String {
     lines[lines.len().saturating_sub(n)..].join(" ")
 }
 
-/// The process group a process is in, from /proc (None once it is gone).
+/// The process group a process is in, from /proc (None once it is gone, or on Windows).
+#[cfg(unix)]
 fn group_of(pid: u32) -> Option<u32> {
     let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let after = stat.rsplit_once(')')?.1;
     after.split_whitespace().nth(2)?.parse().ok()
 }
 
+#[cfg(not(unix))]
+fn group_of(_pid: u32) -> Option<u32> {
+    None
+}
+
 /// Stop a started zenithd and everything in its process group (a wrapper script's children
 /// too), then reap it.
 fn stop_group(child: &mut Child) {
-    let group = format!("-{}", child.id());
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &group])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    #[cfg(unix)]
+    {
+        let group = format!("-{}", child.id());
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &group])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    #[cfg(windows)]
+    {
+        let _ = Command::new(system32_exe("taskkill.exe"))
+            .args(["/F", "/T", "/PID", &child.id().to_string()])
+            .creation_flags(0x0800_0000)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -228,13 +349,17 @@ pub fn ensure(
         (Some(p), Some(Ok((a, b, from)))) => (Stdio::from(a), Stdio::from(b), Some((p, from))),
         _ => (Stdio::null(), Stdio::null(), None),
     };
-    let mut child = Command::new(zenithd)
-        .arg("serve")
+    let mut cmd = Command::new(zenithd);
+    cmd.arg("serve")
         .env("ZENITH_PORT", port.to_string())
         .stdin(Stdio::null())
         .stdout(out)
-        .stderr(err)
-        .process_group(0)
+        .stderr(err);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0000_0200 | 0x0800_0000);
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("zenithd could not start ({}): {e}.", zenithd.display()))?;
     let pid = child.id();
@@ -323,7 +448,9 @@ pub fn may_open_outside(url: &str) -> bool {
         .or_else(|| lower.strip_prefix("https://"));
     let host_first = rest.and_then(|r| r.chars().next());
     matches!(host_first, Some(c) if !"/?#-\\".contains(c))
-        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+        && !url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || "\"<>|\\".contains(c))
 }
 
 /// Text made safe to put inside HTML.
@@ -407,6 +534,110 @@ impl Supervisor {
         }
         self.starts.push_back(now);
         Ok(())
+    }
+}
+
+/// How long the window waits on `CloseRequested` for the shell to say an unsaved-work dialog
+/// opened (`close:prompt`) before closing anyway (a plain page or a hung script).
+pub const CLOSE_WAIT: Duration = Duration::from_millis(400);
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+enum ClosePhase {
+    #[default]
+    Idle,
+    Asking {
+        seq: u64,
+        token: String,
+    },
+    Prompting {
+        token: String,
+    },
+}
+
+fn fresh_close_token(seq: u64) -> String {
+    let mut h1 = RandomState::new().build_hasher();
+    h1.write_u64(seq);
+    h1.write_u32(std::process::id());
+    let mut h2 = RandomState::new().build_hasher();
+    h2.write_u64(Instant::now().elapsed().as_nanos() as u64);
+    format!("{:016x}{:016x}", h1.finish(), h2.finish())
+}
+
+/// Coordinates native window close (`CloseRequested`) with the shell's unsaved-work check:
+/// asks once with a per-request token, pauses its fallback timer when `close:prompt:<token>`
+/// arrives, and closes on `close:allow:<token>` or when no prompt arrives within [`CLOSE_WAIT`].
+#[derive(Debug, Default)]
+pub struct CloseGuard {
+    phase: ClosePhase,
+    seq: u64,
+}
+
+impl CloseGuard {
+    /// Starts a close check when idle, returning `(seq, token)` for the main-frame script and
+    /// fallback timer; `None` while a check or Stay/Discard dialog is already open.
+    pub fn request(&mut self) -> Option<(u64, String)> {
+        if self.phase != ClosePhase::Idle {
+            return None;
+        }
+        self.seq += 1;
+        let token = fresh_close_token(self.seq);
+        self.phase = ClosePhase::Asking {
+            seq: self.seq,
+            token: token.clone(),
+        };
+        Some((self.seq, token))
+    }
+
+    /// Clears an in-flight ask or dialog when the top-level page reloads or moves to the
+    /// trouble screen, so the close button can never stay wedged.
+    pub fn reset(&mut self) {
+        self.phase = ClosePhase::Idle;
+    }
+
+    /// Handles a message from the page (`close:prompt:<token>`, `close:stay:<token>`,
+    /// `close:allow:<token>`); ignores unprompted or wrong-token messages so cross-origin
+    /// frames cannot close or stall the window.
+    pub fn on_ipc(&mut self, msg: &str) -> bool {
+        let active = match &self.phase {
+            ClosePhase::Idle => return false,
+            ClosePhase::Asking { token, .. } | ClosePhase::Prompting { token } => token.as_str(),
+        };
+        let Some((kind, got)) = msg.rsplit_once(':') else {
+            return false;
+        };
+        if got != active {
+            return false;
+        }
+        match kind {
+            "close:allow" => {
+                self.phase = ClosePhase::Idle;
+                true
+            }
+            "close:prompt" => {
+                if let ClosePhase::Asking { token, .. } = &self.phase {
+                    self.phase = ClosePhase::Prompting {
+                        token: token.clone(),
+                    };
+                }
+                false
+            }
+            "close:stay" => {
+                self.phase = ClosePhase::Idle;
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Fallback deadline for `seq`: closes (`true`) only if still waiting for a reply from
+    /// that exact ask and no dialog opened.
+    pub fn on_timeout(&mut self, seq: u64) -> bool {
+        if matches!(&self.phase, ClosePhase::Asking { seq: s, .. } if *s == seq) {
+            self.phase = ClosePhase::Idle;
+            true
+        } else {
+            false
+        }
     }
 }
 

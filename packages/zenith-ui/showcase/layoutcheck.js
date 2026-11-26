@@ -165,6 +165,13 @@ async function measure(
       problems.push(`"${label(el)}" sticks out of the header`);
     }
   }
+  const crumbBox = shell.header.querySelector(".z-crumb")
+    ?.getBoundingClientRect();
+  const endBox = shell.header.querySelector(".z-header-end")
+    ?.getBoundingClientRect();
+  if (crumbBox && endBox && overlap(crumbBox, endBox)) {
+    problems.push("the header's right cluster overlaps the address");
+  }
   for (const side of ["left", "right"]) {
     const dr = shell.drawer(side);
     if (dr?.dataset.state !== "open" || dr.dataset.mode !== "push") continue;
@@ -384,6 +391,15 @@ for (const layout of LAYOUTS) {
     look: "corona",
     rail: "words",
     text: "125",
+  });
+  CASES.push({
+    layout,
+    width: 900,
+    height: 700,
+    look: "corona",
+    panes: "1",
+    right: "closed",
+    text: "150",
   });
   CASES.push({ layout, width: 1199, height: 864, look: "abyss", panes: "1" });
   CASES.push({

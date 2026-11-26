@@ -10,9 +10,10 @@
 //! 30 seconds, and tells the page (`zenith:core-restarted`) so the shell fetches its new
 //! token. `zenith-host --install-desktop` installs the desktop entry and icon and exits
 //! without opening a window.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -21,14 +22,40 @@ use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::WindowBuilder;
+#[cfg(windows)]
+use wry::WebContext;
 use wry::{NewWindowResponse, PageLoadEvent, WebViewBuilder};
+#[cfg(target_os = "linux")]
+use zenith_host::APP_ID;
 use zenith_host::{
-    data_home, ensure, home_url, install_desktop, log_path, may_open_outside, port_from, probe,
-    trouble_page, zenithd_path, Answer, Ready, Supervisor, APP_ID,
+    ensure, home_url, log_path, may_open_outside, parse_args, port_from, probe, trouble_page,
+    zenithd_path, Answer, CliAction, CloseGuard, Ready, Supervisor, CLOSE_WAIT,
 };
+#[cfg(windows)]
+use zenith_host::{system32_exe, webview_data_dir};
+
+const HELP: &str = "zenith-host: Zenith's desktop window
+
+Usage:
+  zenith-host                    open Zenith (starts zenithd if nothing answers)
+  zenith-host --install-desktop  install the Linux desktop entry and icon
+  zenith-host --version          print the version and exit
+  zenith-host --help             print this help and exit
+
+Environment:
+  ZENITH_PORT               port zenithd listens on (default 47860)
+  ZENITHD                   path to zenithd (default beside zenith-host, then PATH)
+  ZENITH_HOME               Zenith's data folder
+  ZENITH_HOST_EXIT_AFTER_MS close that many ms after first load (headless checks)";
 
 enum UserEvent {
     Quit,
+    /// Top-level page started loading (clears any stale close dialog state).
+    PageLoadStarted,
+    /// Page IPC message (`close:allow:<token>`, `close:prompt:<token>`, `close:stay:<token>`).
+    Ipc(String),
+    /// Fallback deadline for a `CloseRequested` check.
+    CloseTimeout(u64),
     /// zenithd answers again on this port after it stopped.
     Restarted(u16),
     /// zenithd stopped and could not be started again: why.
@@ -39,34 +66,46 @@ enum UserEvent {
 /// ~/.local/share), starting ZENITH_EXEC when set (bin/zenith sets itself), else this
 /// program. Opens no window.
 fn install() -> ExitCode {
-    let exec = std::env::var("ZENITH_EXEC")
-        .ok()
-        .filter(|v| v.starts_with('/'))
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_exe().ok());
-    let Some(exec) = exec else {
-        eprintln!("zenith-host: could not tell which program the desktop entry should start");
-        return ExitCode::FAILURE;
-    };
-    let Some(data) = data_home(
-        std::env::var("XDG_DATA_HOME").ok(),
-        std::env::var("HOME").ok(),
-    ) else {
+    #[cfg(not(unix))]
+    {
         eprintln!(
-            "zenith-host: neither XDG_DATA_HOME nor HOME is set, so there is nowhere to install"
+            "zenith-host: --install-desktop is for Linux (.desktop files); on Windows, pin zenith.exe to Start or the taskbar"
         );
         return ExitCode::FAILURE;
-    };
-    match install_desktop(&data, &exec) {
-        Ok((icon, entry)) => {
-            println!("installed {}", entry.display());
-            println!("installed {}", icon.display());
-            println!("it starts {}", exec.display());
-            ExitCode::SUCCESS
-        }
-        Err(e) => {
-            eprintln!("zenith-host: the desktop entry was not installed: {e}");
-            ExitCode::FAILURE
+    }
+    #[cfg(unix)]
+    {
+        use std::path::PathBuf;
+        use zenith_host::{data_home, install_desktop};
+        let exec = std::env::var("ZENITH_EXEC")
+            .ok()
+            .filter(|v| v.starts_with('/'))
+            .map(PathBuf::from)
+            .or_else(|| std::env::current_exe().ok());
+        let Some(exec) = exec else {
+            eprintln!("zenith-host: could not tell which program the desktop entry should start");
+            return ExitCode::FAILURE;
+        };
+        let Some(data) = data_home(
+            std::env::var("XDG_DATA_HOME").ok(),
+            std::env::var("HOME").ok(),
+        ) else {
+            eprintln!(
+                "zenith-host: neither XDG_DATA_HOME nor HOME is set, so there is nowhere to install"
+            );
+            return ExitCode::FAILURE;
+        };
+        match install_desktop(&data, &exec) {
+            Ok((icon, entry)) => {
+                println!("installed {}", entry.display());
+                println!("installed {}", icon.display());
+                println!("it starts {}", exec.display());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("zenith-host: the desktop entry was not installed: {e}");
+                ExitCode::FAILURE
+            }
         }
     }
 }
@@ -159,8 +198,21 @@ fn open_outside(url: &str) {
         }
         *last = Some(Instant::now());
     }
-    match Command::new("xdg-open")
-        .arg(url)
+    #[cfg(unix)]
+    let mut cmd = {
+        let mut c = Command::new("xdg-open");
+        c.arg(url);
+        c
+    };
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut c = Command::new(system32_exe("rundll32.exe"));
+        c.args(["url.dll,FileProtocolHandler", url])
+            .creation_flags(0x0800_0000);
+        c
+    };
+    match cmd
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -175,9 +227,39 @@ fn open_outside(url: &str) {
     }
 }
 
+/// Marks the host closing, flushes its lines and ends the window loop (exiting the process
+/// straight away on Windows, where WebView2 COM teardown can stall headless sessions).
+fn finish_host(closing: &AtomicBool, code: i32, control_flow: &mut ControlFlow) {
+    closing.store(true, Ordering::SeqCst);
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    #[cfg(windows)]
+    {
+        let _ = control_flow;
+        std::process::exit(code);
+    }
+    #[cfg(not(windows))]
+    {
+        *control_flow = ControlFlow::ExitWithCode(code);
+    }
+}
+
 fn main() -> ExitCode {
-    if std::env::args().skip(1).any(|a| a == "--install-desktop") {
-        return install();
+    match parse_args(std::env::args().skip(1)) {
+        Ok(CliAction::Run) => {}
+        Ok(CliAction::Version) => {
+            println!("zenith-host {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Ok(CliAction::Help) => {
+            println!("{HELP}");
+            return ExitCode::SUCCESS;
+        }
+        Ok(CliAction::InstallDesktop) => return install(),
+        Err(msg) => {
+            eprintln!("zenith-host: {msg}\n\n{HELP}");
+            return ExitCode::from(2);
+        }
     }
     let port = port_from(std::env::var("ZENITH_PORT").ok());
     let exit_after = std::env::var("ZENITH_HOST_EXIT_AFTER_MS")
@@ -224,21 +306,40 @@ fn main() -> ExitCode {
     #[cfg(target_os = "linux")]
     pin_dpi_if_unset();
 
-    let builder = WebViewBuilder::new()
+    #[cfg(windows)]
+    let mut web_context = WebContext::new(webview_data_dir(
+        std::env::var("ZENITH_HOME").ok(),
+        std::env::var("LOCALAPPDATA").ok(),
+    ));
+    #[cfg(windows)]
+    let builder = WebViewBuilder::new_with_web_context(&mut web_context);
+    #[cfg(not(windows))]
+    let builder = WebViewBuilder::new();
+
+    let ipc_proxy = event_loop.create_proxy();
+    let builder = builder
+        .with_ipc_handler(move |req| {
+            let _ = ipc_proxy.send_event(UserEvent::Ipc(req.body().clone()));
+        })
         .with_new_window_req_handler(|url, _| {
             open_outside(&url);
             NewWindowResponse::Deny
         })
         .with_on_page_load_handler(move |event, url| {
             static TIMING: AtomicBool = AtomicBool::new(false);
-            if let PageLoadEvent::Finished = event {
-                println!("loaded {url}");
-                if let Some(ms) = exit_after.filter(|_| !TIMING.swap(true, Ordering::SeqCst)) {
-                    let proxy = proxy.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(ms));
-                        let _ = proxy.send_event(UserEvent::Quit);
-                    });
+            match event {
+                PageLoadEvent::Started => {
+                    let _ = proxy.send_event(UserEvent::PageLoadStarted);
+                }
+                PageLoadEvent::Finished => {
+                    println!("loaded {url}");
+                    if let Some(ms) = exit_after.filter(|_| !TIMING.swap(true, Ordering::SeqCst)) {
+                        let proxy = proxy.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(ms));
+                            let _ = proxy.send_event(UserEvent::Quit);
+                        });
+                    }
                 }
             }
         });
@@ -276,7 +377,12 @@ fn main() -> ExitCode {
         std::thread::spawn(move || watch(port, &zenithd, log.as_deref(), &closing, &proxy));
     }
 
+    let mut close_guard = CloseGuard::default();
+    let close_proxy = event_loop.create_proxy();
+
     event_loop.run(move |event, _, control_flow| {
+        #[cfg(windows)]
+        let _keep = &web_context;
         *control_flow = ControlFlow::Wait;
         match event {
             Event::UserEvent(UserEvent::Restarted(port)) => {
@@ -285,17 +391,47 @@ fn main() -> ExitCode {
                      {{ detail: {{ port: {port} }} }}));"
                 ));
             }
+            Event::UserEvent(UserEvent::PageLoadStarted) => {
+                close_guard.reset();
+            }
             Event::UserEvent(UserEvent::Trouble(reason)) => {
                 code = 1;
+                close_guard.reset();
                 let _ = webview.load_html(&trouble_page(&reason));
             }
-            Event::UserEvent(UserEvent::Quit)
-            | Event::WindowEvent {
+            Event::UserEvent(UserEvent::Ipc(msg)) => {
+                if close_guard.on_ipc(&msg) {
+                    finish_host(&closing, code, control_flow);
+                }
+            }
+            Event::UserEvent(UserEvent::CloseTimeout(seq)) => {
+                if close_guard.on_timeout(seq) {
+                    finish_host(&closing, code, control_flow);
+                }
+            }
+            Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                closing.store(true, Ordering::SeqCst);
-                *control_flow = ControlFlow::ExitWithCode(code);
+                if let Some((seq, token)) = close_guard.request() {
+                    let check = format!(
+                        "if (typeof window.__zenithBeforeClose === 'function') \
+                         window.__zenithBeforeClose('{token}'); \
+                         else if (window.ipc) window.ipc.postMessage('close:allow:{token}');"
+                    );
+                    if webview.evaluate_script(&check).is_err() {
+                        finish_host(&closing, code, control_flow);
+                    } else {
+                        let proxy = close_proxy.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(CLOSE_WAIT);
+                            let _ = proxy.send_event(UserEvent::CloseTimeout(seq));
+                        });
+                    }
+                }
+            }
+            Event::UserEvent(UserEvent::Quit) => {
+                finish_host(&closing, code, control_flow);
             }
             _ => {}
         }

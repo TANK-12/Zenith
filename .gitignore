@@ -6,3 +6,4 @@ target/
 .venv/
 /outputs/
 /docs/shots/
+*.WebView2/

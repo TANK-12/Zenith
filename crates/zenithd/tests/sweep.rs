@@ -9,6 +9,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -48,7 +49,16 @@ impl Drop for Scratch {
 }
 
 fn make_readable(dir: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
     fs::set_permissions(dir, fs::Permissions::from_mode(0o755))?;
+    #[cfg(not(unix))]
+    {
+        let mut p = fs::metadata(dir)?.permissions();
+        if p.readonly() {
+            p.set_readonly(false);
+            fs::set_permissions(dir, p)?;
+        }
+    }
     for e in fs::read_dir(dir)?.flatten() {
         if e.file_type()?.is_dir() {
             make_readable(&e.path())?;
@@ -540,6 +550,7 @@ fn both_settings_copies_damaged_fall_back_to_defaults_and_say_so() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_store_zenithd_cannot_read_is_said_plainly() {
     let scratch = Scratch::new("locked");
@@ -564,6 +575,7 @@ fn a_store_zenithd_cannot_read_is_said_plainly() {
     fs::set_permissions(&store, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+#[cfg(unix)]
 fn pss_kib(pid: u32) -> u64 {
     fs::read_to_string(format!("/proc/{pid}/smaps_rollup"))
         .unwrap()
@@ -571,6 +583,11 @@ fn pss_kib(pid: u32) -> u64 {
         .find_map(|l| l.strip_prefix("Pss:"))
         .and_then(|v| v.split_whitespace().next()?.parse().ok())
         .unwrap()
+}
+
+#[cfg(not(unix))]
+fn pss_kib(_pid: u32) -> u64 {
+    0
 }
 
 fn tree_bytes(dir: &Path) -> u64 {

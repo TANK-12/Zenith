@@ -1,0 +1,22 @@
+Third-party notices for Zenith
+==============================
+
+Zenith's core (`zenith-core` and `zenithd`), developer CLI (`zenith-dev`), UI
+library (`zenith-ui`) and shell (`zenith-shell`) use only platform standard
+libraries and have no third-party runtime packages, with two exceptions:
+
+1. Bundled fonts in `packages/zenith-ui/fonts/` (SIL Open Font License 1.1)
+   - Adwaita Sans — `packages/zenith-ui/fonts/OFL.txt`
+   - Space Grotesk — `packages/zenith-ui/fonts/SpaceGrotesk-OFL.txt`
+   - Readex Pro — `packages/zenith-ui/fonts/ReadexPro-OFL.txt`
+
+2. Desktop window host (`crates/zenith-host`)
+   - `wry` 0.57 (Apache-2.0 OR MIT) and `tao` 0.37 (Apache-2.0) by the Tauri
+     Programme within The Commons Conservancy, together with unmodified
+     permissive transitive Rust crates from crates.io (MIT, Apache-2.0,
+     Unicode-3.0, BSD-2-Clause/3-Clause, ISC, Zlib and MPL-2.0).
+   - On Linux, `gtk` 0.18 bindings (MIT) linking against the system's GTK 3 and
+     WebKitGTK libraries (LGPL-2.0-or-later, dynamically linked).
+   - On Windows, `windows` / `webview2-com` bindings (MIT OR Apache-2.0) and
+     `WebView2Loader.dll` (Microsoft Corporation, BSD-style redistributable
+     licence) using the system's Microsoft Edge WebView2 Runtime.

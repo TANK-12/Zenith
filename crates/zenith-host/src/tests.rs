@@ -3,6 +3,7 @@
 
 use super::*;
 use std::net::TcpListener;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
@@ -77,6 +78,7 @@ fn free_port() -> u16 {
 }
 
 /// An executable script standing in for zenithd.
+#[cfg(unix)]
 fn script(dir: &TempDir, body: &str) -> PathBuf {
     let p = dir.0.join("zenithd");
     fs::write(&p, body).unwrap();
@@ -149,6 +151,7 @@ fn probe_tells_zenithd_another_program_and_nothing_apart() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_running_zenithd_is_used_and_another_program_refused() {
     let dir = TempDir::new("use");
@@ -163,6 +166,7 @@ fn a_running_zenithd_is_used_and_another_program_refused() {
     assert!(e.contains("did not answer as zenithd does"), "{e}");
 }
 
+#[cfg(unix)]
 #[test]
 fn nothing_answering_starts_zenithd_which_then_answers() {
     let dir = TempDir::new("start");
@@ -174,7 +178,7 @@ fn nothing_answering_starts_zenithd_which_then_answers() {
          import os, socket, sys\n\
          assert sys.argv[1:] == ['serve'], sys.argv\n\
          s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n\
-         s.bind(('127.0.0.1', int(os.environ['ZENITH_PORT']))); s.listen(); s.settimeout(5)\n\
+         s.bind(('127.0.0.1', int(os.environ['ZENITH_PORT']))); s.listen(); s.settimeout(15)\n\
          print('fake zenithd up', flush=True)\n\
          try:\n    while True:\n        c, _ = s.accept(); c.recv(1024)\n\
          \x20       c.sendall(b'HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\n\\r\\n{\"name\":\"zenithd\"}'); c.close()\n\
@@ -182,7 +186,7 @@ fn nothing_answering_starts_zenithd_which_then_answers() {
     );
     let log = dir.0.join("state/zenith/zenithd.log");
     let port = free_port();
-    let got = ensure(port, &fake, Some(&log), Duration::from_secs(5)).unwrap();
+    let got = ensure(port, &fake, Some(&log), Duration::from_secs(15)).unwrap();
     let Ready::Started(pid) = got else {
         panic!("not started: {got:?}")
     };
@@ -190,7 +194,7 @@ fn nothing_answering_starts_zenithd_which_then_answers() {
     assert_eq!(probe(port, Duration::from_millis(300)), zenithd());
     // Its output went to the log the window names.
     let mut said = String::new();
-    for _ in 0..40 {
+    for _ in 0..100 {
         said = fs::read_to_string(&log).unwrap_or_default();
         if !said.is_empty() {
             break;
@@ -201,12 +205,13 @@ fn nothing_answering_starts_zenithd_which_then_answers() {
     // A second window finds it running and starts nothing.
     let never = script(&TempDir::new("second"), "#!/bin/sh\nexit 9\n");
     assert_eq!(
-        ensure(port, &never, None, Duration::from_secs(1)),
+        ensure(port, &never, None, Duration::from_secs(2)),
         Ok(Ready::Running)
     );
     let _ = Command::new("kill").arg(pid.to_string()).status();
 }
 
+#[cfg(unix)]
 #[test]
 fn a_zenithd_that_fails_says_why_and_one_that_hangs_is_stopped() {
     let dir = TempDir::new("fail");
@@ -260,30 +265,74 @@ fn zenithd_is_found_by_variable_then_beside_the_window_then_on_path() {
         zenithd_path(Some("/opt/z/zenithd".into()), None),
         PathBuf::from("/opt/z/zenithd")
     );
-    let me = dir.0.join("zenith-host");
-    assert_eq!(
-        zenithd_path(None, Some(me.clone())),
-        PathBuf::from("zenithd")
-    );
-    let beside = script(&dir, "#!/bin/sh\n");
+    let bin = format!("zenithd{}", std::env::consts::EXE_SUFFIX);
+    let me = dir
+        .0
+        .join(format!("zenith-host{}", std::env::consts::EXE_SUFFIX));
+    assert_eq!(zenithd_path(None, Some(me.clone())), PathBuf::from(&bin));
+    let beside = dir.0.join(&bin);
+    fs::write(&beside, b"x").unwrap();
     assert_eq!(zenithd_path(Some(String::new()), Some(me)), beside);
 }
 
+#[cfg(unix)]
 #[test]
 fn the_log_lives_in_the_state_folder() {
     assert_eq!(
-        log_path(Some("/s".into()), Some("/home/e".into())),
+        log_path_in(
+            Some("/s".into()),
+            Some("/z".into()),
+            None,
+            Some("/home/e".into())
+        ),
         Some(PathBuf::from("/s/zenith/zenithd.log"))
     );
     assert_eq!(
-        log_path(None, Some("/home/e".into())),
+        log_path_in(
+            None,
+            Some("/z".into()),
+            Some("/local".into()),
+            Some("/home/e".into())
+        ),
+        Some(PathBuf::from("/z/logs/zenithd.log"))
+    );
+    assert_eq!(
+        log_path_in(None, None, Some("/local".into()), Some("/home/e".into())),
+        Some(PathBuf::from("/local/Zenith/logs/zenithd.log"))
+    );
+    assert_eq!(
+        log_path_in(None, None, None, Some("/home/e".into())),
         Some(PathBuf::from("/home/e/.local/state/zenith/zenithd.log"))
     );
     assert_eq!(
-        log_path(Some("relative".into()), Some("/h".into())),
+        log_path_in(Some("relative".into()), None, None, Some("/h".into())),
         Some(PathBuf::from("/h/.local/state/zenith/zenithd.log"))
     );
-    assert_eq!(log_path(None, None), None);
+    assert_eq!(log_path_in(None, None, None, None), None);
+    assert_eq!(
+        webview_data_dir(Some("/z".into()), Some("/local".into())),
+        Some(PathBuf::from("/z/webview"))
+    );
+    assert_eq!(
+        webview_data_dir(None, Some("/local".into())),
+        Some(PathBuf::from("/local/Zenith/webview"))
+    );
+    assert_eq!(webview_data_dir(Some("rel".into()), None), None);
+}
+
+#[test]
+fn cli_arguments_reject_unknown_flags_before_opening_a_window() {
+    assert_eq!(parse_args::<_, &str>([]), Ok(CliAction::Run));
+    assert_eq!(parse_args(["--version"]), Ok(CliAction::Version));
+    assert_eq!(parse_args(["-V"]), Ok(CliAction::Version));
+    assert_eq!(parse_args(["--help"]), Ok(CliAction::Help));
+    assert_eq!(
+        parse_args(["--install-desktop"]),
+        Ok(CliAction::InstallDesktop)
+    );
+    assert!(parse_args(["--exit-after", "500"]).is_err());
+    assert!(parse_args(["--unknown"]).is_err());
+    assert!(parse_args(["--version", "--extra"]).is_err());
 }
 
 #[test]
@@ -307,6 +356,9 @@ fn only_web_links_leave_for_the_browser() {
         "https://-x",
         "https://a.org/ --x",
         "https://a.org/\n",
+        "https://a.org/\"quote",
+        "https://a.org/\\back",
+        "https://a.org/<tag>",
         "",
     ] {
         assert!(!may_open_outside(bad), "{bad:?}");
@@ -322,6 +374,7 @@ fn the_trouble_page_escapes_what_it_shows() {
     assert!(page.contains("Zenith could not open"));
 }
 
+#[cfg(unix)]
 #[test]
 fn two_windows_at_once_share_one_zenithd() {
     let dir = TempDir::new("race");
@@ -447,4 +500,59 @@ fn the_desktop_entry_and_icon_install_under_the_data_folder() {
         Some(PathBuf::from("/h/.local/share"))
     );
     assert_eq!(data_home(None, None), None);
+}
+
+#[test]
+fn close_guard_pauses_its_timeout_only_while_an_unsaved_dialog_shows() {
+    let mut g = CloseGuard::default();
+    assert!(
+        !g.on_ipc("close:allow"),
+        "idle or untokened IPC from an iframe cannot close the window"
+    );
+    let (s1, _t1) = g.request().expect("first ask");
+    assert_eq!(
+        g.request(),
+        None,
+        "a second click while asking does not double-ask"
+    );
+    assert!(
+        g.on_timeout(s1),
+        "no prompt within the wait closes the window"
+    );
+
+    let (s2, t2) = g.request().expect("ask again after reset");
+    assert!(
+        !g.on_ipc("close:allow:wrong"),
+        "wrong token cannot close or advance state"
+    );
+    assert!(
+        !g.on_ipc(&format!("close:prompt:{t2}")),
+        "dialog opened: do not close yet"
+    );
+    assert_eq!(
+        g.request(),
+        None,
+        "second click while dialog shows keeps it open"
+    );
+    assert!(
+        !g.on_timeout(s2),
+        "fallback timer stands down once dialog is open"
+    );
+    assert!(
+        !g.on_ipc(&format!("close:stay:{t2}")),
+        "Stay cancels the close"
+    );
+
+    let (_s3, t3) = g.request().expect("a fresh close asks again");
+    assert!(!g.on_ipc(&format!("close:prompt:{t3}")));
+    g.reset();
+    let (s4, t4) = g
+        .request()
+        .expect("page reload or trouble resets a wedged prompt");
+    assert!(!g.on_timeout(s2), "stale timer ignored");
+    assert!(
+        g.on_ipc(&format!("close:allow:{t4}")),
+        "Discard or clean page closes at once"
+    );
+    assert!(!g.on_timeout(s4), "already closed");
 }

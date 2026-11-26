@@ -671,25 +671,79 @@ keeping Zenith, Abyss/Corona/Hive/Nacre, every Arrangement and the phone layout 
 - **Reasoned only:** WebKitGTK (`crates/zenith-host`) lacks `corner-shape`, so squircle/bevel
   corners fall back to rounded radii there, as for Abyss/Corona/Hive/Nacre.
 
+## Zenith 0.1.0 release, Windows port and open-item sweep (task 1515, 2026-11-26)
+Brought Zenith up to date across docs, open items and Windows support, bumped to `0.1.0`, built
+and headlessly verified Linux and Windows `x86_64` release archives, and prepared the GitHub
+repo and release upload (held locally until Emerson confirms `public` vs `private` and licence).
+- **Open items closed:**
+  - Native window-close unsaved-work guard: `CloseGuard` in `crates/zenith-host/src/lib.rs`,
+    IPC wiring in `crates/zenith-host/src/main.rs`, and `beforeCloseHost` in
+    `packages/zenith-shell/src/logic/frame.js` + `packages/zenith-shell/src/app.js` ask framed
+    Forge apps `unsaved?` on `CloseRequested` (400 ms fallback, paused while Stay/Discard is open).
+  - Header fit at 900x700 and 150% text: `packages/zenith-ui/src/header.js` collapses `--z-ask-w`
+    to `0px` while measuring `.z-header-start` and `.z-header-tools` so the 17.5rem Ask box never
+    squeezes `.z-header-start` in CSS Grid before free space is computed; regression case and
+    crumb/tools overlap assertion added to `packages/zenith-ui/showcase/layoutcheck.js`.
+  - Removed `(top right)` from Home's empty-wishes hint in `packages/zenith-shell/src/places.js`
+    so bottom-bar looks (Khora, Chiral) and phone layouts read accurately.
+  - Reconciled `README.md`, `docs/MAP.md`, `INDEX.md`, `crates/zenith-host/README.md` and
+    `docs/STATUS.json` with Phase 1 reality; added `docs/RELEASE-NOTES.md` and
+    `THIRD-PARTY-NOTICES.txt`.
+- **Windows port & relocatable bundles:**
+  - `crates/zenithd/src/config.rs`: `repo_from_exe()` locates `crates/zenithd/registry` and
+    `packages/zenith-shell` beside or above `current_exe()`, eliminating baked build-machine
+    paths in release binaries; `%LOCALAPPDATA%\Zenith` default home on Windows.
+  - `crates/zenithd`: Windows `BCryptGenRandom` thread-seeded `random_bytes` (zero `unsafe`,
+    zero crates.io deps) and `ipconfig` LAN IP discovery in `crates/zenithd/src/devices.rs`;
+    `/` separator normalisation and `~\` expansion in `crates/zenithd/src/music.rs`; `--version`.
+  - `crates/zenith-core/src/fsx.rs`: non-Unix `sync_dir` directory check on Windows NTFS.
+  - `crates/zenith-host`: Windows `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` spawn and
+    `taskkill /F /T`, Winsock `TimedOut` connect handling on closed loopback ports, `rundll32`
+    external URL handler, `WebContext` profile inside `ZENITH_HOME/webview`, clean Windows exit,
+    and `--version`/`--help`.
+  - `tools/zenith-dev`: declarative release packager and binary/repo forbidden-string scanner in
+    `tools/zenith-dev/registry/release.json` and `tools/zenith-dev/zenith_dev/release.py`
+    (`bin/zenith-dev release --audit-repo` and `--target`), shipping `WebView2Loader.dll` beside
+    `zenith.exe` and `zenithd.exe` on Windows.
+- **Verified:**
+  - Linux: `bin/zenith-dev check --tests` -> `"check: 0 problems (24 fine, 0 skipped)"`
+    (zenith-core 37, zenith-host 15, zenithd 158, zenith-shell 68, zenith-ui 107, zenith-dev 70);
+    `packages/zenith-ui/showcase/layoutcheck.html` -> `"layoutcheck: 56 passed, 0 failed"`;
+    `crates/zenith-host/check-broadway.sh` -> `"check-broadway: 5 runs fine"`; unpacked
+    `outputs/release/0.1.0/zenith-0.1.0-linux-x86_64.tar.gz` started `zenithd`, answered
+    `/api/health` (`version: "0.1.0"`), served `packages/zenith-ui/showcase/walls/day.jpg`
+    wallpaper tint, and rendered cleanly under headless Broadway and Chrome.
+  - Windows 11 (Halo `D:\Zenith`, portable `stable-x86_64-pc-windows-gnullvm` + `llvm-mingw`,
+    isolated `ZENITH_HOME` on `D:\Zenith`): `cargo test` passed (`zenith-core` 33, `zenith-host`
+    10, `zenithd` 153 + 3 live kill-and-corrupt sweep); unpacked
+    `outputs/release/0.1.0/zenith-0.1.0-windows-x86_64.zip` ran `zenith.exe`, started `zenithd.exe`,
+    isolated `WebView2` and logs under `ZENITH_HOME`, switched and undid styles, self-exited
+    cleanly, and rendered `Zenith`, `Khora`, `Solis` and `Chiral` in headless Microsoft Edge
+    (`outputs/release/0.1.0/shots/windows-release-*.png`).
+  - Clean check & fresh critic: `bin/zenith-dev release --audit-repo` and Forge's `clean.Checker`
+    scanned all tracked/untracked files, git history and release archives (zero secrets, zero
+    leaked builder or user profile paths, `root/root` tar headers). Fresh-context critic reviewed
+    all 1515 changes (7 blocking, 6 medium, 3 minor: `packages/zenith-ui/showcase/walls/day.jpg`
+    wallpaper shipping, Windows drive paths in `music.folders`, `ipconfig` gateway filtering, `root/root` tar filter, token-authenticated
+    `CloseGuard` with reload/trouble reset, strict CLI arg check, Unix vs Windows `TimedOut` probe,
+    single `zenith.exe` in Windows zip, `System32` tool paths, `publish-github.sh` guards); all 16
+    fixed and re-verified.
+- **Reasoned only:** interactive click on native Windows X button with a live dirty Forge app
+  (`CloseGuard` and `beforeCloseHost` are unit-tested in Rust and Node; Halo runs headless).
+
 ## Waiting on Emerson
-His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
-(ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and
-aesthetic picks in `docs/STATUS.json` `waiting_on`.
+His choice of `public` or `private` and licence for the new GitHub repo (ready to publish via
+`outputs/release/0.1.0/publish-github.sh`); his reading of "fresh copies, check and redo"
+(ADR-008, proposed) and paired network reach (ADR-010, proposed); the seed direction in
+`docs/CREED.md` (candidate); the business and aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
-0. Task 1462: items 1 to 4 of the ranked list are built (Ask that acts, behaviour sign-in,
-   wishes that come true, History). The open question above is closed (a shell race,
-   fixed); the ranked list's later items wait for a new task.
-1. Native window-close (`CloseRequested`) unsaved-work prompt in `crates/zenith-host` and
-   network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
-2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked
+1. Once Emerson confirms `public` or `private` (and licence), run
+   `outputs/release/0.1.0/publish-github.sh` to create `TANK-12/Zenith`, push `main` + `v0.1.0`,
+   and attach the Linux and Windows `0.1.0` archives and `SHA256SUMS`.
+2. Network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
+3. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked
    changes with slow rollout, health checks with automatic rollback, and headless core sync
    with the Halo.
-3. Phase 0 leftovers below still stand.
-
-### Phase 0 leftovers
-1. Showcase look/tint panel pass (`packages/zenith-ui/DESIGN.md` section 7) if Emerson wants a
-   third round beyond 8.07.
-2. Phase 0 exit items still open: a fresh session from another provider adds a toy unit
-   using only `AGENTS.md`; a measured cheap-laptop profile.
-3. Rust builds on the Halo's Zenith drive (Phase 2).
+4. Phase 0 leftovers: showcase look/tint panel pass (`packages/zenith-ui/DESIGN.md` section 7) if
+   Emerson wants a third round beyond 8.07; fresh-session toy-unit trial; cheap-laptop profile.

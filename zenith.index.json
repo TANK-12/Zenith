@@ -261,6 +261,10 @@
       "title": "Zenith map"
     },
     {
+      "path": "docs/RELEASE-NOTES.md",
+      "title": "Zenith release notes"
+    },
+    {
       "path": "docs/ROADMAP.md",
       "title": "Zenith roadmap"
     },
@@ -371,6 +375,10 @@
     {
       "command": "bin/zenith-dev status",
       "does": "Show where status lives and the current phase from it"
+    },
+    {
+      "command": "bin/zenith-dev release",
+      "does": "Audit the repo and pack relocatable release archives"
     }
   ]
 }

@@ -1,0 +1,83 @@
+{
+  "about": "What a Zenith release archive carries and what may never appear inside one. Driven by bin/zenith-dev release.",
+  "version_manifest": "Cargo.toml",
+  "sync_manifests": [
+    "packages/zenith-ui/package.json",
+    "packages/zenith-shell/package.json",
+    "tools/zenith-dev/pyproject.toml"
+  ],
+  "ship": [
+    "README.md",
+    "THIRD-PARTY-NOTICES.txt",
+    "docs/CREED.md",
+    "docs/RELEASE-NOTES.md",
+    "crates/zenithd/registry",
+    "packages/zenith-ui/package.json",
+    "packages/zenith-ui/README.md",
+    "packages/zenith-ui/dist",
+    "packages/zenith-ui/fonts",
+    "packages/zenith-ui/tokens",
+    "packages/zenith-ui/src",
+    "packages/zenith-ui/showcase/walls/day.jpg",
+    "packages/zenith-shell/package.json",
+    "packages/zenith-shell/README.md",
+    "packages/zenith-shell/index.html",
+    "packages/zenith-shell/manifest.webmanifest",
+    "packages/zenith-shell/icon.svg",
+    "packages/zenith-shell/src"
+  ],
+  "targets": {
+    "linux-x86_64": {
+      "os": "linux",
+      "arch": "x86_64",
+      "format": "tar.gz",
+      "top": "zenith-{version}-linux-x86_64",
+      "launcher": "bin/zenith",
+      "binaries": {
+        "zenith-host": "bin/zenith-host",
+        "zenithd": "bin/zenithd"
+      }
+    },
+    "windows-x86_64": {
+      "os": "windows",
+      "arch": "x86_64",
+      "format": "zip",
+      "top": "Zenith",
+      "binaries": {
+        "zenith-host.exe": "zenith.exe",
+        "zenithd.exe": "zenithd.exe",
+        "WebView2Loader.dll": "WebView2Loader.dll"
+      }
+    }
+  },
+  "forbid": [
+    {
+      "name": "builder home path",
+      "re": "{home}"
+    },
+    {
+      "name": "Linux user home path",
+      "re": "/home/(?!someone\\b|user\\b|<)[a-z_][a-z0-9_-]{1,31}(?=/|\\b)"
+    },
+    {
+      "name": "Windows user profile path",
+      "re": "[A-Za-z]:\\\\Users\\\\(?!Public\\b|Default\\b|someone\\b|user\\b|Alice\\b|<)[A-Za-z0-9_.-]+"
+    },
+    {
+      "name": "mounted removable drive path",
+      "re": "/run/media/[a-z_][a-z0-9_-]*"
+    },
+    {
+      "name": "GitHub token",
+      "re": "\\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})"
+    },
+    {
+      "name": "API secret key",
+      "re": "\\b(?:sk-ant-[A-Za-z0-9_\\-]{20,}|sk-(?:proj-|or-v1-)?[A-Za-z0-9]{32,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\\-]{35})"
+    },
+    {
+      "name": "private key block",
+      "re": "-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----"
+    }
+  ]
+}

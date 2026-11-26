@@ -8,7 +8,9 @@
 use crate::json::{self, Value};
 use crate::util::{html, now_ms, random_u64, same_secret};
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+#[cfg(unix)]
+use std::io::Read;
+use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -386,11 +388,53 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     result
 }
 
-/// `N` random bytes from the system's random source (`/dev/urandom`).
+/// `N` random bytes from the system's cryptographic random source (`/dev/urandom`
+/// on Unix; fresh OS-seeded `BCryptGenRandom` thread keys whitened with SHA-256 on
+/// Windows, keeping `unsafe_code = "forbid"` and zero external crates).
 /// There is no weaker fallback: without it, pairing is refused.
+#[cfg(unix)]
 pub fn random_bytes<const N: usize>() -> io::Result<[u8; N]> {
     let mut out = [0u8; N];
     File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut out))?;
+    Ok(out)
+}
+
+/// `N` random bytes from Windows' cryptographic random source (`BCryptGenRandom`
+/// seeds each new thread's `RandomState`). Four fresh OS seeds (512 bits) are
+/// whitened per block with SHA-256; if a thread cannot spawn, `Err` refuses pairing.
+#[cfg(not(unix))]
+pub fn random_bytes<const N: usize>() -> io::Result<[u8; N]> {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    let mut out = [0u8; N];
+    let mut filled = 0;
+    let mut block: u64 = 0;
+    while filled < N {
+        let mut pool = Vec::with_capacity(80);
+        pool.extend_from_slice(&block.to_le_bytes());
+        pool.extend_from_slice(&std::process::id().to_le_bytes());
+        pool.extend_from_slice(&now_ms().to_le_bytes());
+        for round in 0u64..4 {
+            let pair = std::thread::Builder::new()
+                .spawn(move || {
+                    let s = RandomState::new();
+                    let mut h1 = s.build_hasher();
+                    h1.write_u64(round);
+                    let mut h2 = s.build_hasher();
+                    h2.write_u64(round ^ 0x9e37_79b9_7f4a_7c15);
+                    (h1.finish(), h2.finish())
+                })?
+                .join()
+                .map_err(|_| io::Error::other("random seed thread failed"))?;
+            pool.extend_from_slice(&pair.0.to_le_bytes());
+            pool.extend_from_slice(&pair.1.to_le_bytes());
+        }
+        let digest = crate::crypto::sha256(&pool);
+        let take = (N - filled).min(digest.len());
+        out[filled..filled + take].copy_from_slice(&digest[..take]);
+        filled += take;
+        block += 1;
+    }
     Ok(out)
 }
 
@@ -468,10 +512,37 @@ fn source_towards(probe: &str) -> Option<Ipv4Addr> {
 }
 
 /// This machine's IPv4 addresses another device could use, in
-/// [`order_ips`] order: from `ip -4 -o addr show` when it is there, the
-/// default-route address (towards a test address) and Tailscale's.
+/// Extracts interface IPv4 addresses from `ipconfig` output, ignoring Subnet Mask and
+/// Default Gateway rows and stripping trailing `(Preferred)`-style markers.
+#[cfg(any(windows, test))]
+fn parse_ipconfig_ipv4(text: &str) -> Vec<Ipv4Addr> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let Some((lhs, rhs)) = line.split_once(':') else {
+            continue;
+        };
+        let label = lhs.to_ascii_lowercase();
+        if !(label.contains("ipv4") || label.contains("ip address")) {
+            continue;
+        }
+        let rhs = rhs.trim();
+        let candidate = match rhs.find('(') {
+            Some(i) => rhs[..i].trim(),
+            None => rhs,
+        };
+        if let Ok(ip) = candidate.parse::<Ipv4Addr>() {
+            out.push(ip);
+        }
+    }
+    out
+}
+
+/// Every reachable IPv4 address this machine holds, best first, in
+/// [`order_ips`] order: from `ip -4 -o addr show` (Unix) or `ipconfig`
+/// (Windows) when there, the default-route address and Tailscale's.
 pub fn discover_ips() -> Vec<Ipv4Addr> {
     let mut found: Vec<Ipv4Addr> = Vec::new();
+    #[cfg(unix)]
     if let Ok(out) = std::process::Command::new("ip")
         .args(["-4", "-o", "addr", "show"])
         .stderr(std::process::Stdio::null())
@@ -492,6 +563,21 @@ pub fn discover_ips() -> Vec<Ipv4Addr> {
                     break;
                 }
             }
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let root = std::env::var_os("SystemRoot")
+            .filter(|s| !s.is_empty())
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+        if let Ok(out) = std::process::Command::new(root.join(r"System32\ipconfig.exe"))
+            .creation_flags(0x0800_0000)
+            .stderr(std::process::Stdio::null())
+            .output()
+        {
+            found.extend(parse_ipconfig_ipv4(&String::from_utf8_lossy(&out.stdout)));
         }
     }
     found.extend(source_towards("100.100.100.100:80"));
@@ -739,6 +825,17 @@ mod tests {
         for ip in discover_ips() {
             assert!(is_reachable_private(ip));
         }
+        let sample = "\
+Ethernet adapter Ethernet:\r\n\
+   IPv4 Address. . . . . . . . . . . : 192.168.1.42(Preferred)\r\n\
+   Subnet Mask . . . . . . . . . . . : 255.255.255.0\r\n\
+   Default Gateway . . . . . . . . . : 192.168.1.1\r\n\
+Wireless LAN adapter Wi-Fi:\r\n\
+   IPv4-Adresse  . . . . . . . . . . : 10.0.0.15(Bevorzugt)\r\n";
+        assert_eq!(
+            parse_ipconfig_ipv4(sample),
+            ips(&["192.168.1.42", "10.0.0.15"])
+        );
     }
 
     #[test]

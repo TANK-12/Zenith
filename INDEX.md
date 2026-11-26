@@ -6,7 +6,7 @@ folders, manifests and docs; never edit it by hand. `bin/zenith-dev check`
 fails when it is out of date.
 
 ## Areas
-- `bin/`: the one entry command, `bin/zenith-dev`.
+- `bin/`: the desktop launcher `bin/zenith` and the dev command `bin/zenith-dev`.
 - `tools/`: developer tools for this repo, stdlib Python, outside the
   product (ADR-007). They read the repo as files and import no product code.
 - `packages/`: shared front-end packages, plain ES modules and CSS with no
@@ -64,6 +64,7 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Add a unit](docs/GUIDES/add-a-unit.md)
 - [Zenith handoff](docs/HANDOFF.md)
 - [Zenith map](docs/MAP.md)
+- [Zenith release notes](docs/RELEASE-NOTES.md)
 - [Zenith roadmap](docs/ROADMAP.md)
 - [Zenith design panel, result round 1](docs/reviews/2026-11-24-design-round-1.md)
 - [Zenith design panel, result round 2](docs/reviews/2026-11-24-design-round-2.md)
@@ -99,4 +100,5 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 | `bin/zenith-dev check` | Run docs, index, boundary, format, lint, type and (with --tests) test checks |
 | `bin/zenith-dev new` | Start a new unit from its area's template, then reindex |
 | `bin/zenith-dev status` | Show where status lives and the current phase from it |
+| `bin/zenith-dev release` | Audit the repo and pack relocatable release archives |
 <!-- zenith-dev index: end -->

@@ -17,10 +17,22 @@ pub(crate) fn io(what: &'static str, path: &Path) -> impl FnOnce(io::Error) -> E
 }
 
 /// Flushes a folder, so the names created or renamed in it survive a crash.
+#[cfg(unix)]
 pub(crate) fn sync_dir(path: &Path) -> Result<()> {
     File::open(path)
         .and_then(|dir| dir.sync_all())
         .map_err(io("flush the folder", path))
+}
+
+#[cfg(not(unix))]
+pub(crate) fn sync_dir(path: &Path) -> Result<()> {
+    let meta = fs::metadata(path).map_err(io("flush the folder", path))?;
+    if !meta.is_dir() {
+        return Err(io("flush the folder", path)(io::Error::other(
+            "not a folder",
+        )));
+    }
+    Ok(())
 }
 
 fn sync_parent(path: &Path) -> Result<()> {

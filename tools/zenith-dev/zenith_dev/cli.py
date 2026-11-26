@@ -7,6 +7,7 @@ bin/zenith-dev graph [--json]      unit dependencies and boundary problems
 bin/zenith-dev check [FILES] [--tests] [--fix]
 bin/zenith-dev new KIND NAME --summary TEXT
 bin/zenith-dev status [--json]     the current phase from docs/STATUS.json
+bin/zenith-dev release ...         audit and package release archives
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from . import check, docs, graph, index, status
+from . import check, docs, graph, index, release, status
 from .repo import SKIP_DIRS, Repo
 
 # Lower-case ASCII words joined by single hyphens, starting with a letter:
@@ -66,6 +67,17 @@ def parser() -> argparse.ArgumentParser:
         "status", help="Show where status lives and the current phase from it"
     )
     s.add_argument("--json", action="store_true")
+    r = sub.add_parser(
+        "release", help="Audit the repo and pack relocatable release archives"
+    )
+    r.add_argument(
+        "--audit-repo", action="store_true", help="scan git files and history"
+    )
+    r.add_argument("--target", help="target from registry/release.json")
+    r.add_argument("--bin-dir", type=Path, help="folder holding built release binaries")
+    r.add_argument(
+        "--out", type=Path, help="output folder (default outputs/release/<ver>)"
+    )
     return p
 
 
@@ -278,4 +290,32 @@ def main(argv: list[str] | None = None) -> int:
             else status.text(now)
         )
         return 1 if now.get("problem") else 0
+    if args.command == "release":
+        return run_release(repo, args)
     return 2
+
+
+def run_release(repo: Repo, args: argparse.Namespace) -> int:
+    if not args.audit_repo and not args.target:
+        print("give --audit-repo and/or --target TARGET --bin-dir DIR", file=sys.stderr)
+        return 2
+    if args.audit_repo:
+        problems = release.audit_repo(repo)
+        if problems:
+            for p in problems:
+                print(f"problem: {p}", file=sys.stderr)
+            return 1
+        print("ok repo and git history pass release audit")
+    if args.target:
+        if args.bin_dir is None:
+            print("--target requires --bin-dir", file=sys.stderr)
+            return 2
+        archive, problems = release.pack_target(
+            repo, args.target, args.bin_dir, args.out
+        )
+        if problems or archive is None:
+            for p in problems:
+                print(f"problem: {p}", file=sys.stderr)
+            return 1
+        print(f"packed {archive}")
+    return 0

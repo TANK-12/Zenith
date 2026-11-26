@@ -80,7 +80,7 @@ export async function home(page, ctx) {
         el(
           "p",
           "z-help",
-          "No wishes yet. Use “Change this” (top right) on any screen to say what you want reshaped.",
+          "No wishes yet. Use “Change this” on any screen to say what you want reshaped.",
         ),
       );
     }

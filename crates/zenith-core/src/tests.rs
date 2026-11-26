@@ -43,6 +43,7 @@ fn chmod(path: &Path, mode: u32) {
 }
 
 /// Every path under `dir` with its size, readable or not.
+#[cfg(unix)]
 fn digest_unreadable_ok(dir: &Path) -> BTreeMap<String, u64> {
     let mut out = BTreeMap::new();
     let mut todo = vec![dir.to_path_buf()];

@@ -20,15 +20,21 @@ Usage:
                              (FORGE_CONFIG); writes nothing
   zenithd signin-reset       forget a forgotten passcode and unlock Zenith
                              (works whether zenithd is running or not)
+  zenithd --version          print the version and exit
 
-Home: ZENITH_HOME (default ~/.local/share/zenith). Repo: ZENITH_REPO.
+Home: ZENITH_HOME (default ~/.local/share/zenith, or %LOCALAPPDATA%\\Zenith on Windows).
+Repo: ZENITH_REPO.
 recover, rollback and roll-forward refuse while zenithd is running:
 use its recovery page then, at http://127.0.0.1:PORT/recovery.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let config = Config::from_env();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if matches!(words.as_slice(), ["-V" | "--version" | "version"]) {
+        println!("zenithd {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+    let config = Config::from_env();
     match words.as_slice() {
         [] | ["serve"] => serve(config),
         ["status"] => status(config),
