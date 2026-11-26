@@ -2,6 +2,7 @@
 name = "zenithd"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 description = "Zenith's core service: one local server for the faces, settings with one-move undo, wishes, search and the recovery page"
 

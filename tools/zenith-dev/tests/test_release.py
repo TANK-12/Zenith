@@ -21,7 +21,7 @@ class ReleaseTest(unittest.TestCase):
     def make_repo(self, root: Path, version: str = "0.1.0") -> Repo:
         shutil.copytree(REGISTRY_DIR, root / "tools" / "zenith-dev" / "registry")
         (root / "Cargo.toml").write_text(
-            f'[workspace]\nmembers = ["crates/*"]\n[workspace.package]\nversion = "{version}"\n',
+            f'[workspace]\nmembers = ["crates/*"]\n[workspace.package]\nversion = "{version}"\nlicense = "GPL-3.0-only"\n',
             encoding="utf-8",
         )
         for pkg in ["zenith-ui", "zenith-shell"]:
@@ -55,6 +55,9 @@ class ReleaseTest(unittest.TestCase):
         (root / "docs" / "CREED.md").write_text("# Creed\n", encoding="utf-8")
         (root / "docs" / "RELEASE-NOTES.md").write_text("# Notes\n", encoding="utf-8")
         (root / "README.md").write_text("# Zenith\n", encoding="utf-8")
+        (root / "LICENSE").write_text(
+            "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n", encoding="utf-8"
+        )
         (root / "THIRD-PARTY-NOTICES.txt").write_text("Notices\n", encoding="utf-8")
         (root / "bin").mkdir(parents=True)
         (root / "bin" / "zenith").write_text("#!/bin/sh\n", encoding="utf-8")
@@ -109,6 +112,7 @@ class ReleaseTest(unittest.TestCase):
             self.assertTrue(zip_path.is_file())
             with tarfile.open(tar_path) as tf:
                 names = tf.getnames()
+                self.assertIn("zenith-0.1.0-linux-x86_64/LICENSE", names)
                 self.assertIn("zenith-0.1.0-linux-x86_64/bin/zenithd", names)
                 self.assertIn("zenith-0.1.0-linux-x86_64/bin/zenith-host", names)
                 self.assertIn(
@@ -120,6 +124,7 @@ class ReleaseTest(unittest.TestCase):
                     self.assertEqual(member.uname, "root")
             with zipfile.ZipFile(zip_path) as zf:
                 znames = zf.namelist()
+                self.assertIn("Zenith/LICENSE", znames)
                 self.assertIn("Zenith/zenith.exe", znames)
                 self.assertIn("Zenith/zenithd.exe", znames)
                 self.assertNotIn("Zenith/zenith-host.exe", znames)
@@ -128,6 +133,7 @@ class ReleaseTest(unittest.TestCase):
                 )
             manifest = json.loads((out / "release-manifest.json").read_text("utf-8"))
             self.assertEqual(manifest["version"], "0.1.0")
+            self.assertEqual(manifest["license"], "GPL-3.0-only")
             self.assertEqual(len(manifest["files"]), 2)
             sums = (out / "SHA256SUMS").read_text("utf-8")
             self.assertIn("zenith-0.1.0-linux-x86_64.tar.gz", sums)
@@ -195,6 +201,26 @@ class ReleaseTest(unittest.TestCase):
             leak.unlink()
             self.assertEqual(
                 cli.main(["--root", str(root), "release", "--audit-repo"]), 0
+            )
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(root),
+                    "-c",
+                    "user.name=Alice",
+                    "-c",
+                    "user.email=alice@" + "outlook.com",
+                    "commit",
+                    "--allow-empty",
+                    "-q",
+                    "-m",
+                    "init",
+                ],
+                check=True,
+            )
+            self.assertEqual(
+                cli.main(["--root", str(root), "release", "--audit-repo"]), 1
             )
 
 

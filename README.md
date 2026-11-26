@@ -4,7 +4,8 @@ Zenith is a personal desktop workspace with a Rust core and plain web faces.
 Every change undoes in one move, everything works offline first in plain files,
 and nothing tracks you or begs for attention.
 
-Version 0.1.0 (Phase 1: core and window). Release notes: `docs/RELEASE-NOTES.md`.
+Version 0.1.0 (Phase 1: core and window) · GNU GPL v3.0 (`LICENSE`).
+Release notes: `docs/RELEASE-NOTES.md`.
 
 ## The creed in one line each
 Full text and pillars: `docs/CREED.md`.
@@ -88,3 +89,9 @@ bin/zenith-dev index           # regenerate INDEX.md's table and zenith.index.js
 - `docs/STATUS.json` and `docs/HANDOFF.md`: verified progress and running notes.
 - `docs/DECISIONS/`: architecture decision records (ADRs).
 - `docs/GUIDES/add-a-unit.md`: adding a crate, package or tool.
+
+## Licence
+Copyright (C) 2026 TANK-12. Zenith is free software under the GNU General
+Public License v3.0 (`LICENSE`). Source and releases live at
+<https://github.com/TANK-12/Zenith>. Bundled font and window-host notices are
+listed in `THIRD-PARTY-NOTICES.txt`.

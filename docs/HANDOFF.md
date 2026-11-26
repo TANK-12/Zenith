@@ -672,9 +672,9 @@ keeping Zenith, Abyss/Corona/Hive/Nacre, every Arrangement and the phone layout 
   corners fall back to rounded radii there, as for Abyss/Corona/Hive/Nacre.
 
 ## Zenith 0.1.0 release, Windows port and open-item sweep (task 1515, 2026-11-26)
-Brought Zenith up to date across docs, open items and Windows support, bumped to `0.1.0`, built
-and headlessly verified Linux and Windows `x86_64` release archives, and prepared the GitHub
-repo and release upload (held locally until Emerson confirms `public` vs `private` and licence).
+Brought Zenith up to date across docs, open items and Windows support, bumped to `0.1.0`, added
+the GNU General Public License v3.0 (`LICENSE`, confirmed by Emerson with a public `TANK-12/Zenith`
+GitHub repository), and built and headlessly verified Linux and Windows `x86_64` release archives.
 - **Open items closed:**
   - Native window-close unsaved-work guard: `CloseGuard` in `crates/zenith-host/src/lib.rs`,
     IPC wiring in `crates/zenith-host/src/main.rs`, and `beforeCloseHost` in
@@ -732,18 +732,14 @@ repo and release upload (held locally until Emerson confirms `public` vs `privat
   (`CloseGuard` and `beforeCloseHost` are unit-tested in Rust and Node; Halo runs headless).
 
 ## Waiting on Emerson
-His choice of `public` or `private` and licence for the new GitHub repo (ready to publish via
-`outputs/release/0.1.0/publish-github.sh`); his reading of "fresh copies, check and redo"
-(ADR-008, proposed) and paired network reach (ADR-010, proposed); the seed direction in
-`docs/CREED.md` (candidate); the business and aesthetic picks in `docs/STATUS.json` `waiting_on`.
+His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
+(ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and
+aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
-1. Once Emerson confirms `public` or `private` (and licence), run
-   `outputs/release/0.1.0/publish-github.sh` to create `TANK-12/Zenith`, push `main` + `v0.1.0`,
-   and attach the Linux and Windows `0.1.0` archives and `SHA256SUMS`.
-2. Network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
-3. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked
+1. Network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
+2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked
    changes with slow rollout, health checks with automatic rollback, and headless core sync
    with the Halo.
-4. Phase 0 leftovers: showcase look/tint panel pass (`packages/zenith-ui/DESIGN.md` section 7) if
+3. Phase 0 leftovers: showcase look/tint panel pass (`packages/zenith-ui/DESIGN.md` section 7) if
    Emerson wants a third round beyond 8.07; fresh-session toy-unit trial; cheap-laptop profile.

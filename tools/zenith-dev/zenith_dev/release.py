@@ -20,6 +20,13 @@ from typing import Any
 from .repo import Repo
 
 
+def read_license(repo: Repo, spec: dict[str, Any]) -> str | None:
+    """Return the workspace SPDX licence string when declared in Cargo.toml."""
+    cargo = tomllib.loads((repo.root / spec["version_manifest"]).read_text("utf-8"))
+    raw = cargo.get("workspace", {}).get("package", {}).get("license")
+    return str(raw) if isinstance(raw, str) and raw.strip() else None
+
+
 def read_version(repo: Repo, spec: dict[str, Any]) -> tuple[str, list[str]]:
     """Return the workspace version and any manifest version mismatches."""
     problems: list[str] = []
@@ -73,6 +80,9 @@ def audit_repo(repo: Repo) -> list[str]:
     """Scan tracked and unignored files plus git history for secrets or personal paths."""
     spec = repo.registry("release")
     _, problems = read_version(repo, spec)
+    for rel in spec.get("ship", []):
+        if not (repo.root / rel).exists():
+            problems.append(f"missing shipped path {rel}")
     patterns = compiled_forbid(spec)
     listed = subprocess.run(
         [
@@ -98,7 +108,16 @@ def audit_repo(repo: Repo) -> list[str]:
         if path.is_file():
             problems.extend(scan_bytes(rel, path.read_bytes(), patterns))
     log = subprocess.run(
-        ["git", "-C", str(repo.root), "log", "--all", "-p", "--text"],
+        [
+            "git",
+            "-C",
+            str(repo.root),
+            "log",
+            "--all",
+            "--format=fuller",
+            "-p",
+            "--text",
+        ],
         capture_output=True,
         check=False,
     )
@@ -106,6 +125,20 @@ def audit_repo(repo: Repo) -> list[str]:
         problems.extend(scan_bytes("git history", log.stdout, patterns))
     elif b"does not have any commits yet" not in log.stderr:
         problems.append("git log failed")
+    tags = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo.root),
+            "for-each-ref",
+            "refs/tags",
+            "--format=%(refname) %(taggername) %(taggeremail) %(contents)",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    if tags.returncode == 0 and tags.stdout:
+        problems.extend(scan_bytes("git tags", tags.stdout, patterns))
     return problems
 
 
@@ -170,6 +203,7 @@ def write_archive(stage_top: Path, archive: Path, fmt: str) -> None:
 def update_manifest(
     out_dir: Path,
     version: str,
+    license_id: str | None,
     target_name: str,
     target: dict[str, Any],
     archive: Path,
@@ -186,6 +220,8 @@ def update_manifest(
             "files": [],
         }
     doc["version"] = version
+    if license_id:
+        doc["license"] = license_id
     digest = sha256_file(archive)
     entry = {
         "target": target_name,
@@ -264,5 +300,6 @@ def pack_target(
             repo.root / "docs" / "RELEASE-NOTES.md",
             dest_dir / f"RELEASE-NOTES-{version}.md",
         )
-        update_manifest(dest_dir, version, target_name, target, archive)
+        license_id = read_license(repo, spec)
+        update_manifest(dest_dir, version, license_id, target_name, target, archive)
         return archive, []

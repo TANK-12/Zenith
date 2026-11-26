@@ -2,7 +2,7 @@
 
 ## Zenith 0.1.0 (2026-11-26)
 
-First release of Zenith: a Rust core and thin native window with plain web faces, built for Linux (`x86_64`) and Windows (`x86_64`).
+First public release of Zenith under the GNU General Public License v3.0 (`LICENSE`): a Rust core and thin native window with plain web faces, built for Linux (`x86_64`) and Windows (`x86_64`).
 
 ### Core and storage (`zenith-core`, `zenithd`)
 - **One-move undo store:** immutable version folders, atomic pointer flips, data snapshots, rollback and roll forward without losing data, store file locks, and crash recovery (`zenithd recover` and script-free `/recovery`), verified across randomised crash sweeps and 300 live `SIGKILL` rounds.

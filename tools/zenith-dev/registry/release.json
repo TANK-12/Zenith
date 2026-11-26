@@ -7,6 +7,7 @@
     "tools/zenith-dev/pyproject.toml"
   ],
   "ship": [
+    "LICENSE",
     "README.md",
     "THIRD-PARTY-NOTICES.txt",
     "docs/CREED.md",
@@ -78,6 +79,10 @@
     {
       "name": "private key block",
       "re": "-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----"
+    },
+    {
+      "name": "personal email address",
+      "re": "(?i)\\b[a-z0-9._%+\\-]+@(?:gmail|googlemail|outlook|hotmail|live|msn|yahoo|icloud|me|proton|protonmail|aol|gmx)\\.[a-z.]{2,6}\\b"
     }
   ]
 }

@@ -2,6 +2,7 @@
 name = "zenith-host"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 description = "Zenith's window: a thin wry window that opens zenithd's address and starts zenithd if nothing answers"
 

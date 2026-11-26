@@ -7,7 +7,7 @@
       "about": "Rust crates of the core, members of the root Cargo workspace",
       "new": {
         "manifest": "Cargo.toml",
-        "content": "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\ndescription = \"{summary}\"\npublish = false\n\n[package.metadata.zenith]\nentry = [\"src/lib.rs\"]\ntests = [\"cargo\", \"test\", \"-q\"]\nuses = []\n",
+        "content": "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\nlicense = \"GPL-3.0-only\"\ndescription = \"{summary}\"\npublish = false\n\n[package.metadata.zenith]\nentry = [\"src/lib.rs\"]\ntests = [\"cargo\", \"test\", \"-q\"]\nuses = []\n",
         "files": {
           "src/lib.rs": "//! {summary}\n\n/// This crate's name, as the dev map and logs show it.\npub const NAME: &str = \"{name}\";\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn name_matches_the_folder() {\n        assert_eq!(super::NAME, \"{name}\");\n    }\n}\n"
         },
@@ -23,6 +23,7 @@
         "content": {
           "name": "@zenith/{name}",
           "version": "0.0.0",
+          "license": "GPL-3.0-only",
           "private": true,
           "type": "module",
           "description": "{summary}",
@@ -43,7 +44,7 @@
       "about": "Developer tools for this repo (stdlib Python, no venv needed)",
       "new": {
         "manifest": "pyproject.toml",
-        "content": "[project]\nname = \"{name}\"\nversion = \"0.0.0\"\ndescription = \"{summary}\"\nrequires-python = \">=3.11\"\ndependencies = []\n\n[tool.zenith]\nentry = []\ntests = [\"python3\", \"-m\", \"unittest\", \"discover\", \"-s\", \"tests\", \"-q\"]\nuses = []\n"
+        "content": "[project]\nname = \"{name}\"\nversion = \"0.0.0\"\ndescription = \"{summary}\"\nlicense = { text = \"GPL-3.0-only\" }\nrequires-python = \">=3.11\"\ndependencies = []\n\n[tool.zenith]\nentry = []\ntests = [\"python3\", \"-m\", \"unittest\", \"discover\", \"-s\", \"tests\", \"-q\"]\nuses = []\n"
       }
     }
   ]
