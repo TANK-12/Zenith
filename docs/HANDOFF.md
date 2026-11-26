@@ -673,8 +673,10 @@ keeping Zenith, Abyss/Corona/Hive/Nacre, every Arrangement and the phone layout 
 
 ## Zenith 0.1.0 release, Windows port and open-item sweep (task 1515, 2026-11-26)
 Brought Zenith up to date across docs, open items and Windows support, bumped to `0.1.0`, added
-the GNU General Public License v3.0 (`LICENSE`, confirmed by Emerson with a public `TANK-12/Zenith`
-GitHub repository), and built and headlessly verified Linux and Windows `x86_64` release archives.
+the GNU General Public License v3.0 (`LICENSE`, confirmed by Emerson), built and headlessly
+verified Linux and Windows `x86_64` release archives, and published the public GitHub repository
+<https://github.com/TANK-12/Zenith> and `v0.1.0` release
+(<https://github.com/TANK-12/Zenith/releases/tag/v0.1.0>).
 - **Open items closed:**
   - Native window-close unsaved-work guard: `CloseGuard` in `crates/zenith-host/src/lib.rs`,
     IPC wiring in `crates/zenith-host/src/main.rs`, and `beforeCloseHost` in
@@ -720,14 +722,17 @@ GitHub repository), and built and headlessly verified Linux and Windows `x86_64`
     isolated `WebView2` and logs under `ZENITH_HOME`, switched and undid styles, self-exited
     cleanly, and rendered `Zenith`, `Khora`, `Solis` and `Chiral` in headless Microsoft Edge
     (`outputs/release/0.1.0/shots/windows-release-*.png`).
-  - Clean check & fresh critic: `bin/zenith-dev release --audit-repo` and Forge's `clean.Checker`
-    scanned all tracked/untracked files, git history and release archives (zero secrets, zero
-    leaked builder or user profile paths, `root/root` tar headers). Fresh-context critic reviewed
-    all 1515 changes (7 blocking, 6 medium, 3 minor: `packages/zenith-ui/showcase/walls/day.jpg`
-    wallpaper shipping, Windows drive paths in `music.folders`, `ipconfig` gateway filtering, `root/root` tar filter, token-authenticated
-    `CloseGuard` with reload/trouble reset, strict CLI arg check, Unix vs Windows `TimedOut` probe,
-    single `zenith.exe` in Windows zip, `System32` tool paths, `publish-github.sh` guards); all 16
-    fixed and re-verified.
+  - Clean check, fresh critics & live GitHub release: `bin/zenith-dev release --audit-repo` and
+    Forge's `clean.scan_repo` verified zero secrets, zero personal emails/names across all commit
+    headers (`TANK-12` repo-local author/committer), zero leaked builder/profile paths, and
+    `root/root` tar headers. Two fresh-context critic rounds reviewed all 1515 changes (round 1:
+    16 code/packaging items; round 2 pre-publish: commit author header scrub, full BSD-3-Clause /
+    MIT / Unicode-3.0 / Apache-2.0 binary redistribution notices in `THIRD-PARTY-NOTICES.txt`,
+    GPLv3 copyright & source URL in `README.md`, `tools/zenith-dev/registry/areas.json` licence defaults, and
+    `publish-github.sh` detached-worktree pre-flight); all confirmed findings fixed and
+    re-verified. Published `https://github.com/TANK-12/Zenith` (`public`, `gpl-3.0`) and release
+    `v0.1.0` with `zenith-0.1.0-linux-x86_64.tar.gz`, `zenith-0.1.0-windows-x86_64.zip`,
+    `SHA256SUMS` and `outputs/release/0.1.0/release-manifest.json` (both archives verified HTTP `200` via `curl -fsSLI`).
 - **Reasoned only:** interactive click on native Windows X button with a live dirty Forge app
   (`CloseGuard` and `beforeCloseHost` are unit-tested in Rust and Node; Halo runs headless).
 
