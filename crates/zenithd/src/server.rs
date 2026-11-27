@@ -29,6 +29,7 @@ use crate::devices::{self, DeviceStore};
 use crate::forge::{self, Asked};
 use crate::http::{self, Body, ReadError, Request, Response};
 use crate::json::{self, Value};
+use crate::media;
 use crate::music;
 use crate::recovery;
 use crate::search;
@@ -61,7 +62,7 @@ const SIGNIN_BODY: usize = 4096;
 
 const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; \
 style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; \
-frame-src http://127.0.0.1:* http://localhost:*; frame-ancestors 'self'; object-src 'none'; \
+frame-src 'self' http://127.0.0.1:* http://localhost:*; frame-ancestors 'self'; object-src 'none'; \
 base-uri 'none'; form-action 'self'";
 
 struct Shared {
@@ -635,6 +636,9 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
         if let Some(id) = p.strip_prefix("/api/music/play/") {
             return music_play(shared, id, req);
         }
+        if let Some(id) = p.strip_prefix("/api/media/stream/") {
+            return media_stream(shared, id, req);
+        }
     }
     match (m, p) {
         ("GET", "/api/health") if remote => {
@@ -729,6 +733,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             let q = req.query_value("q").unwrap_or("");
             refresh_forge(shared, false);
             refresh_music(shared, false);
+            refresh_media(shared, false);
             Response::json(200, &search::search(&lock(&shared.core), q, remote))
         }
         ("GET", "/api/search/learned") => {
@@ -745,6 +750,24 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             let level = core.sound_level();
             let plays = core.music_rules.plays_at(&level);
             Response::json(200, &core.music.to_json(&level, plays))
+        }
+        ("GET", "/api/media") => {
+            refresh_music(shared, true);
+            refresh_media(shared, true);
+            let core = lock(&shared.core);
+            let level = core.sound_level();
+            let plays = core.music_rules.plays_at(&level);
+            let mut v = core.media.to_json();
+            v.set("level", Value::from(level.as_str()));
+            v.set("plays", Value::from(plays));
+            v.set("music", core.music.to_json(&level, plays));
+            v.set("state", core.media_state.to_json());
+            Response::json(200, &v).with("Cache-Control", "no-store")
+        }
+        ("GET", "/api/apps/groups") => {
+            refresh_forge(shared, false);
+            let core = lock(&shared.core);
+            Response::json(200, &core.app_groups_json()).with("Cache-Control", "no-store")
         }
         ("GET", "/api/forge/apps") => forge_apps(shared),
         ("GET", "/api/wishes") | ("GET", "/api/asks") => {
@@ -804,6 +827,8 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/search"
             | "/api/search/learned"
             | "/api/music"
+            | "/api/media"
+            | "/api/apps/groups"
             | "/api/forge/apps"
             | "/api/devices"
             | "/api/scrimmage"
@@ -1259,6 +1284,79 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
                 Err(e) => Response::error(400, &e),
             }
         }
+        "/api/media/favourite" => {
+            let id = body.str_of("id").unwrap_or("");
+            match core.media_state.toggle_favourite(id) {
+                Ok(favourite) => Response::json(
+                    200,
+                    &json::obj([
+                        ("favourite", Value::Bool(favourite)),
+                        ("state", core.media_state.to_json()),
+                    ]),
+                ),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/media/playlist" => {
+            let name = body.str_of("name").unwrap_or("");
+            let items = body.get("items").and_then(Value::as_array).map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            });
+            match core
+                .media_state
+                .save_playlist(body.str_of("id"), name, items)
+            {
+                Ok(pl) => Response::json(
+                    200,
+                    &json::obj([
+                        ("id", Value::from(pl.id.as_str())),
+                        ("name", Value::from(pl.name.as_str())),
+                        ("state", core.media_state.to_json()),
+                    ]),
+                ),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/media/playlist/item" => {
+            let pid = body.str_of("playlistId").unwrap_or("");
+            let iid = body.str_of("itemId").unwrap_or("");
+            let remove = body.str_of("action") == Some("remove");
+            match core.media_state.edit_playlist_item(pid, iid, remove) {
+                Ok(()) => Response::json(200, &json::obj([("state", core.media_state.to_json())])),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/media/playlist/delete" => {
+            let id = body.str_of("id").unwrap_or("");
+            match core.media_state.delete_playlist(id) {
+                Ok(true) => Response::json(
+                    200,
+                    &json::obj([
+                        ("deleted", Value::Bool(true)),
+                        ("state", core.media_state.to_json()),
+                    ]),
+                ),
+                Ok(false) => Response::error(404, "there is no playlist with that id"),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/media/position" => {
+            let id = body.str_of("id").unwrap_or("");
+            let kind = body.str_of("kind").unwrap_or("audio");
+            let title = body.str_of("title").unwrap_or("");
+            let seconds = body.get("seconds").and_then(Value::as_f64).unwrap_or(0.0);
+            let duration = body.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
+            let clear = matches!(body.get("clear"), Some(Value::Bool(true)));
+            match core
+                .media_state
+                .set_position(id, kind, title, seconds, duration, clear)
+            {
+                Ok(()) => Response::json(200, &json::obj([("state", core.media_state.to_json())])),
+                Err(e) => Response::error(400, &e),
+            }
+        }
         _ => Response::text(404, "not found"),
     }
 }
@@ -1656,6 +1754,60 @@ fn refresh_music(shared: &Shared, always: bool) {
         }
         job = Some(core.music_job());
     }
+}
+
+/// Scans local videos, readable documents and images outside the core's lock.
+fn refresh_media(shared: &Shared, always: bool) {
+    let job = {
+        let core = lock(&shared.core);
+        if always || !core.media.listed {
+            Some(core.media_job())
+        } else {
+            None
+        }
+    };
+    if let Some(j) = job {
+        let listing = j.run();
+        lock(&shared.core).store_media(listing);
+    }
+}
+
+/// Streams a scanned video, document or image by id with byte-range support.
+fn media_stream(shared: &Shared, id: &str, req: &Request) -> Response {
+    let find = || -> (Option<media::Item>, u64) {
+        let core = lock(&shared.core);
+        (
+            core.media.find(id).cloned(),
+            core.media_rules.max_read_bytes,
+        )
+    };
+    refresh_media(shared, false);
+    let (found, max_read_bytes) = find();
+    let item = match found {
+        Some(it) => Some(it),
+        None => {
+            refresh_media(shared, true);
+            find().0
+        }
+    };
+    let Some(item) = item else {
+        return Response::error(404, "That file is not in the media folders");
+    };
+    let Some((file, size)) = item.open() else {
+        return Response::error(404, "That file is no longer in its media folder");
+    };
+    if item.kind == "read" && item.ext != "pdf" && size > max_read_bytes {
+        return Response::error(413, "That text file is larger than Zenith opens inline");
+    }
+    let mut resp = file_response(file, size, &item.rel, req.header("range"), "no-store");
+    if resp.status == 200 || resp.status == 206 {
+        for (k, v) in &mut resp.headers {
+            if k == "Content-Type" {
+                v.clone_from(&item.mime);
+            }
+        }
+    }
+    resp
 }
 
 /// Reads Forge's manifests again when the last reading is stale (or

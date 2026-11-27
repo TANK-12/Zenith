@@ -430,6 +430,63 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 needs: Vec::new(),
             })
             .collect(),
+        Some("app-groups") => core
+            .app_groups
+            .get("groups")
+            .and_then(Value::as_array)
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|g| {
+                let id = g.str_of("id")?;
+                let label = g.str_of("label")?;
+                let summary = g.str_of("summary").unwrap_or("");
+                let place = g.str_of("place").unwrap_or("apps");
+                let apps_words = g
+                    .get("forgeApps")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .unwrap_or_default();
+                Some(Item {
+                    title: label.to_string(),
+                    detail: summary.to_string(),
+                    words: format!("{id} {apps_words}"),
+                    open: json::obj([("group", Value::from(id)), ("place", Value::from(place))]),
+                    target: format!("group:{id}"),
+                    acts: false,
+                    value_words: None,
+                    setting: None,
+                    verb: "Open".to_string(),
+                    needs: Vec::new(),
+                })
+            })
+            .collect(),
+        Some("media") => core
+            .media
+            .videos
+            .iter()
+            .chain(core.media.reads.iter())
+            .chain(core.media.images.iter())
+            .map(|m| Item {
+                title: m.title.clone(),
+                detail: format!("{} · {}/{}", m.kind, m.folder.trim_end_matches('/'), m.rel),
+                words: format!("{} {}", m.kind, m.ext),
+                open: json::obj([
+                    ("media", Value::from(m.id.as_str())),
+                    ("kind", Value::from(m.kind.as_str())),
+                ]),
+                target: format!("media:{}", m.id),
+                acts: false,
+                value_words: None,
+                setting: None,
+                verb: String::new(),
+                needs: Vec::new(),
+            })
+            .collect(),
         Some("music") => core
             .music
             .tracks

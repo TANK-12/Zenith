@@ -47,6 +47,11 @@
       }
     },
     {
+      "id": "zenith-apps",
+      "label": "Zenith apps",
+      "builtin": "app-groups"
+    },
+    {
       "id": "apps",
       "label": "Apps",
       "builtin": "apps"
@@ -63,6 +68,11 @@
       "id": "music",
       "label": "Music",
       "builtin": "music"
+    },
+    {
+      "id": "media",
+      "label": "Media files",
+      "builtin": "media"
     },
     {
       "id": "wishes",

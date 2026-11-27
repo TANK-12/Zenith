@@ -33,7 +33,7 @@
     },
     {
       "id": "music",
-      "label": "Music",
+      "label": "Media",
       "icon": "music",
       "address": "zenith://music"
     },

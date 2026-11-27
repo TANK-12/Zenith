@@ -57,6 +57,14 @@ impl Scratch {
             include_str!("../registry/music.json"),
         );
         w(
+            "crates/zenithd/registry/media.json",
+            include_str!("../registry/media.json"),
+        );
+        w(
+            "crates/zenithd/registry/app-groups.json",
+            include_str!("../registry/app-groups.json"),
+        );
+        w(
             "crates/zenithd/registry/forge.json",
             include_str!("../registry/forge.json"),
         );
@@ -2467,6 +2475,145 @@ fn scrimmage_tracks_skills_locks_human_pass_and_respects_lock_gate() {
             r#"{"name":"Blocked","lane":"keep"}"#
         )
         .status,
+        423
+    );
+}
+
+#[test]
+fn media_api_lists_streams_persists_state_and_obeys_lock() {
+    let s = Scratch::new();
+    fs::create_dir_all(s.root.join("Videos")).unwrap();
+    fs::create_dir_all(s.root.join("Documents")).unwrap();
+    fs::create_dir_all(s.root.join("Pictures")).unwrap();
+    fs::write(s.root.join("Videos/clip.mp4"), b"0123456789abcdef").unwrap();
+    fs::write(s.root.join("Documents/notes.md"), b"# Plan\nSimple apps.").unwrap();
+    fs::write(s.root.join("Pictures/shot.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+    let c = s.start();
+
+    let groups = c.get("/api/apps/groups");
+    assert_eq!(groups.status, 200, "{}", groups.text());
+    let gj = groups.json();
+    assert_eq!(
+        gj.get("groups").and_then(Value::as_array).map(|a| a.len()),
+        Some(6)
+    );
+    assert!(gj
+        .get("simplicityRules")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty()));
+
+    let listing = c.get("/api/media");
+    assert_eq!(listing.status, 200, "{}", listing.text());
+    let j = listing.json();
+    let vid = j
+        .get("videos")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .and_then(|v| v.str_of("id"))
+        .unwrap()
+        .to_string();
+    let doc_id = j
+        .get("reads")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .and_then(|v| v.str_of("id"))
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        j.get("images").and_then(Value::as_array).map(|a| a.len()),
+        Some(1)
+    );
+
+    // Byte-range stream on video and full read on document; path escape refused.
+    let ranged = c.get_with(&format!("/api/media/stream/{vid}"), "Range: bytes=2-5\r\n");
+    assert_eq!(ranged.status, 206, "{}", ranged.text());
+    assert_eq!(ranged.body, b"2345");
+    let doc = c.get(&format!("/api/media/stream/{doc_id}"));
+    assert_eq!(doc.status, 200);
+    assert_eq!(doc.text(), "# Plan\nSimple apps.");
+    assert_eq!(c.get("/api/media/stream/../../secret.txt").status, 404);
+
+    // Favourite, playlist and carry-on position persist cleanly.
+    let fav = c.post("/api/media/favourite", &format!(r#"{{"id":"{vid}"}}"#));
+    assert_eq!(fav.status, 200, "{}", fav.text());
+    assert_eq!(fav.json().get("favourite"), Some(&Value::Bool(true)));
+
+    let pl = c.post("/api/media/playlist", r#"{"name":"Chill Mix"}"#);
+    assert_eq!(pl.status, 200, "{}", pl.text());
+    let pid = pl.json().str_of("id").unwrap().to_string();
+    let add = c.post(
+        "/api/media/playlist/item",
+        &format!(r#"{{"playlistId":"{pid}","itemId":"{vid}","action":"add"}}"#),
+    );
+    assert_eq!(add.status, 200, "{}", add.text());
+
+    let pos = c.post(
+        "/api/media/position",
+        &format!(r#"{{"id":"{vid}","kind":"video","title":"clip","seconds":14.5,"duration":120}}"#),
+    );
+    assert_eq!(pos.status, 200, "{}", pos.text());
+    let after = c.get("/api/media").json();
+    let state = after.get("state").unwrap();
+    assert_eq!(
+        state
+            .get("favourites")
+            .and_then(Value::as_array)
+            .map(|a| a.len()),
+        Some(1)
+    );
+    assert_eq!(
+        state
+            .get("playlists")
+            .and_then(Value::as_array)
+            .map(|a| a.len()),
+        Some(1)
+    );
+    assert_eq!(
+        state
+            .get("positions")
+            .and_then(Value::as_array)
+            .map(|a| a.len()),
+        Some(1)
+    );
+
+    // Delete playlist.
+    let del = c.post(
+        "/api/media/playlist/delete",
+        &format!(r#"{{"id":"{pid}"}}"#),
+    );
+    assert_eq!(del.status, 200, "{}", del.text());
+
+    // Unified Ask search finds both Zenith app groups and scanned media files.
+    let search_media = c.get("/api/search?q=notes").json();
+    let media_found = search_media
+        .get("groups")
+        .and_then(Value::as_array)
+        .unwrap_or(&[])
+        .iter()
+        .any(|g| g.str_of("id") == Some("media"));
+    assert!(media_found, "expected media file hit in Ask search");
+    let search_group = c.get("/api/search?q=studio").json();
+    let group_found = search_group
+        .get("groups")
+        .and_then(Value::as_array)
+        .unwrap_or(&[])
+        .iter()
+        .any(|g| g.str_of("id") == Some("zenith-apps"));
+    assert!(group_found, "expected zenith-apps hit in Ask search");
+
+    // Lock Zenith: /api/media, /api/media/stream and /api/apps/groups must answer 423.
+    assert_eq!(
+        c.post("/api/signin/set", r#"{"passcode":"cedar-9"}"#)
+            .status,
+        200
+    );
+    assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
+    assert_eq!(c.get("/api/media").status, 423);
+    assert_eq!(c.get(&format!("/api/media/stream/{vid}")).status, 423);
+    assert_eq!(c.get("/api/apps/groups").status, 423);
+    assert_eq!(
+        c.post("/api/media/favourite", &format!(r#"{{"id":"{vid}"}}"#))
+            .status,
         423
     );
 }

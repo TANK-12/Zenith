@@ -19,6 +19,7 @@ pub mod fuzzy;
 pub mod http;
 pub mod import;
 pub mod json;
+pub mod media;
 pub mod music;
 pub mod picks;
 pub mod records;

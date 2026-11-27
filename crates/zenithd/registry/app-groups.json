@@ -1,0 +1,202 @@
+{
+  "about": "Declarative registry mapping every Forge and Store app into Zenith's consolidated native apps. Every Forge app stays untouched and runnable through the bridge until Emerson chooses to retire it; this registry drives Zenith's Apps overview and consolidation progress. Adding or moving a group is one entry here.",
+  "simplicityRules": [
+    "One home per group: 6 native Zenith apps instead of 140+ separate tools and 30 nested suites.",
+    "No second top bar: Zenith's single header stays on top; views switch with one calm inline control.",
+    "Two clicks to act: play a track, open a video, read a note or start a job straight from the first screen.",
+    "Readable text everywhere: Zenith's OKLCH tokens, generous line height, zero ALL-CAPS shouting, zero cramped pills.",
+    "One Settings place: every preference lives in Zenith's undoable Settings registry, never scattered across per-app settings tabs.",
+    "Light by construction: one Rust core (zenithd, ~2.6 MiB PSS) serves every built-in app with zero per-app Python venvs or idle CPU.",
+    "Browser navigation everywhere: mouse Back/Forward buttons and Alt+Left/Right step cleanly through places, views and opened items.",
+    "Nothing gets lost: one Ask search (Ctrl+K) finds every Zenith app, Forge app, setting, place, song, video, document and picture."
+  ],
+  "groups": [
+    {
+      "id": "media",
+      "label": "Media",
+      "icon": "music",
+      "place": "music",
+      "status": "built",
+      "order": 1,
+      "summary": "Listen, watch, read and visualise your music, videos, books, comics and pictures in one calm place.",
+      "takes": [
+        "Local music library, instant filter, playlists, favourites, queue, shuffle, repeat, seek, playback speed and carry-on resume positions (Media, iPod Music, Beets)",
+        "Built-in live audio visualiser synced to Zenith's Sound setting and look tokens, with zero idle CPU when paused or hidden (Visualiser)",
+        "Local video and anime playback with HTTP byte-range streaming, playback speed and carry-on timestamps (Media, Codec Player, MediaForge library)",
+        "Distraction-free reading and picture gallery for PDFs, Markdown, books, comics and wallpapers with adjustable text size (Reader, Shelf, Calibre-Web, InkForge, Comix, Wallpapers)",
+        "Long-form audio controls (-15s / +30s skip, speed, resume) and future device/VR bridge hooks (CastForge playback, VR)"
+      ],
+      "droppedDuplicates": [
+        { "app": "beets", "why": "Duplicate music table and separate daemon; zenithd's Rust folder scan replaces it." },
+        { "app": "ipod", "why": "15-icon mini-OS duplicating songs, videos, voice, web and visualiser; iPod Wi-Fi sync becomes a device option." },
+        { "app": "visualiser", "why": "Separate server and window just for audio bars; built right into Media using Web Audio API." },
+        { "app": "calibre-web", "why": "Heavy separate Python server just to list ebooks; folded into Read & Look." },
+        { "app": "reader", "why": "Separate PDF/report viewer; merged into Read & Look with one text-size control." },
+        { "app": "shelf", "why": "Separate offline article shelf; merged into Read & Look." },
+        { "app": "inkforge", "why": "Separate manga/comics/PDF viewer; merged into Read & Look." }
+      ],
+      "forgeApps": [
+        "media", "ipod", "visualiser", "beets", "mediaforge", "codec-player",
+        "inkforge", "comix", "calibre-web", "reader", "shelf", "castforge",
+        "vr", "wallpapers", "codec-lab"
+      ]
+    },
+    {
+      "id": "studio",
+      "label": "Studio",
+      "icon": "make",
+      "place": "make",
+      "status": "planned",
+      "order": 2,
+      "summary": "Write, edit PDFs, sketch, cut videos, make beats and prepare 3D files in one calm workspace.",
+      "takes": [
+        "Plain-Markdown notes, checklists, long-form book drafting, Office files and Typst PDF export (Notes, SilverBullet, NovelForge, Office, Typeset)",
+        "One PDF workbench: merge, split, rotate, compress and pull tables to spreadsheets (PDF, BentoPDF, Tablepull)",
+        "Unified visual canvas for sketches, pixel art, light photo edits, screenshots and diagrams (Paint, Pixel art, Excalidraw, Draw.io, Screenshots)",
+        "Timeline video and music-video studio with timed notes, AMV cuts and AI image/video generation (Cutroom, PulseForge, PanelForge, AI Studio)",
+        "Music creation deck: step-grid beats, MIDI piano roll, reusable prompts and Suno link (Loops, MIDI Studio, Prompts, Suno)",
+        "3D assets and print preparation: model shelf, parametric sliders, pre-flight check and slicing (Vault, Blockbench, PrintForge, Print Studio, Slicer, Exo Lab)"
+      ],
+      "droppedDuplicates": [
+        { "app": "silverbullet", "why": "Duplicates plain-Markdown Notes with a second background server." },
+        { "app": "pdf", "why": "Duplicates BentoPDF; one PDF workbench handles merge, split, rotate and sign." },
+        { "app": "excalidraw", "why": "Overlaps Draw.io; one Canvas view handles both freehand sketches and structured diagrams." },
+        { "app": "typeset", "why": "Nested tab inside Office; becomes one export mode in Studio Write." },
+        { "app": "tablepull", "why": "Nested tab inside Office; becomes one action inside Studio PDF." },
+        { "app": "printforge", "why": "Nested tab inside Vault; becomes the pre-flight check inside Studio 3D." }
+      ],
+      "forgeApps": [
+        "notes", "silverbullet", "office", "pdf", "bentopdf", "tablepull",
+        "typeset", "novelforge", "paint", "pixelforge", "excalidraw", "drawio",
+        "snap", "cutroom", "pulseforge", "panelforge", "ai-studio", "loops",
+        "midi", "suno", "prompts", "vault", "blockbench", "printforge",
+        "printstudio", "slicer", "exolab"
+      ]
+    },
+    {
+      "id": "assistant",
+      "label": "Assistant",
+      "icon": "search",
+      "place": "apps",
+      "status": "planned",
+      "order": 3,
+      "summary": "One calm home for AI chat, local models, voice, companions, background Relay jobs and private messaging.",
+      "takes": [
+        "Unified AI chat across Claude, Gemini and local models with project folders and memory (Parley, Kotone, Parley Projects)",
+        "Voice in and out plus live voice conversation using small on-demand CPU models per Creed (Voice, Voice Call, Advisers)",
+        "One Local Models view: download, benchmark, tune and compare models side by side (Forge Models, Model Lab, DynoForge, Ladder)",
+        "Clean Background Jobs view: what needs you, running Relay jobs, crew notes and chat routing (Mission Control, Relay, Switchboard, Board, Crew Room)",
+        "Encrypted chat, community forum and account login status (Chat, Forum, Logins)"
+      ],
+      "droppedDuplicates": [
+        { "app": "acchan", "why": "Nested proxy tab inside Parley; local-model chat is just a model picker in Assistant." },
+        { "app": "enjoy", "why": "Nested Projects tab inside Parley; projects live in one list inside Assistant." },
+        { "app": "board", "why": "Nested tab inside Mission Control; crew notes show inside the Jobs view." },
+        { "app": "crewroom", "why": "Nested pixel view inside Mission Control; optional visual toggle inside Jobs." },
+        { "app": "switchboard", "why": "Nested tab inside Relay; routing rules live inside Assistant Relay settings." },
+        { "app": "jan-tune", "why": "Nested tab inside Forge Models; auto-tuning is one button on a model card." },
+        { "app": "modellab", "why": "Nested tab inside Forge Models; try-and-delete is one toggle when picking a model." },
+        { "app": "ladder", "why": "Nested tab inside Forge Models; side-by-side compare lives in Models." }
+      ],
+      "forgeApps": [
+        "claude", "acchan", "enjoy", "advisers", "voicecall", "voice",
+        "forge-models", "modellab", "jan-tune", "ladder", "mission", "board",
+        "crewroom", "relay", "switchboard", "forge-chat", "forge-help", "logins",
+        "seed"
+      ]
+    },
+    {
+      "id": "play",
+      "label": "Play",
+      "icon": "apps",
+      "place": "apps",
+      "status": "planned",
+      "order": 4,
+      "summary": "Your PC games, quick arcade and retro titles, chess, story RPGs and living physics sandboxes in one shelf.",
+      "takes": [
+        "Unified PC game library with frame-rate benchmarks and launch checks (PC games, Eighty Six)",
+        "Instant browser arcade, retro consoles and preserved Flash games (Quick games, Retro, Flash, Farm and adventure, Snowboard ride, Space station)",
+        "Strategy and tabletop corner: chess with move explanations, bot Arena, story RPGs and tabletop GM (Chess, Arena, Story games, Tabletop)",
+        "Interactive science and art sandboxes (Toys, Light and chords, Line prints, Space, Black hole, Evolution, World history)"
+      ],
+      "droppedDuplicates": [
+        { "app": "twinlight", "why": "Nested tab inside Toys (Afterglow); becomes a shelf card inside Play Sandboxes." },
+        { "app": "palimpsest", "why": "Nested tab inside Toys (Afterglow); becomes a shelf card inside Play Sandboxes." },
+        { "app": "singularity", "why": "Nested tab inside Space (Cosmos); becomes a mode inside Space." },
+        { "app": "tavern", "why": "Nested tab inside Story games (TaleForge); solo and GM tabletop share one RPG screen." }
+      ],
+      "forgeApps": [
+        "games", "eightysix", "arcade", "retro", "flash", "emberfield",
+        "driftpeaks", "janhollow", "gambit", "arena", "taleforge", "tavern",
+        "afterglow", "twinlight", "palimpsest", "cosmos", "singularity",
+        "walkers", "chronicle"
+      ]
+    },
+    {
+      "id": "knowledge",
+      "label": "Knowledge",
+      "icon": "library",
+      "place": "library",
+      "status": "planned",
+      "order": 5,
+      "summary": "Browse, search, learn, plan your day and keep sourced research, finance and life records in one calm library.",
+      "takes": [
+        "Private web and local search: browser, SearXNG, offline Wikipedia, arXiv summaries, RSS feeds, bookmarks, page watcher and Librarian (Browser, SearXNG, Kiwix, Papers, yarr, Linkding, Watch, Librarian, OCR, Notebook)",
+        "Sourced intelligence and personal finance: Dossier, Foresight, savings plans, paper trading and envelope budget (Dossier, Foresight, Mint, Trader, Budget)",
+        "Calm daily life: timeline Calendar, Focus timers/alarms, workout Reps, Bible and Devotion, offline Atlas maps, Recipes and Homebox inventory (Calendar, Focus, Reps, Bible, Devotion, Atlas, Recipes, Homebox, Mind test)",
+        "Unified Learn deck: daily lessons, flashcards, Japanese from anime, course notes, typing drills and AI token lessons (Learn, Study Companion, Recall, Kotoba, Typing, Tokens)"
+      ],
+      "droppedDuplicates": [
+        { "app": "trader", "why": "Nested tab inside Mint; paper trading lives as one tab in Finance." },
+        { "app": "study-companion", "why": "Nested tab inside Learn (Tutor); course notes live inside Learn." },
+        { "app": "recall", "why": "Nested tab inside Learn; flashcards are the core review loop in Learn." },
+        { "app": "kotoba", "why": "Nested tab inside Learn; anime vocabulary decks share the same flashcard queue." },
+        { "app": "typing", "why": "Nested tab inside Learn; typing and keybind drills sit in Practice." },
+        { "app": "tokens", "why": "Nested tab inside Learn; short interactive lessons belong in Subjects." },
+        { "app": "linkding", "why": "Overlaps Browser bookmarks and Shelf; one saved-links index serves both." }
+      ],
+      "forgeApps": [
+        "browser", "searxng", "linkding", "yarr", "watch", "kiwix",
+        "librarian", "papers", "ocr", "notebook", "dossier", "foresight",
+        "mint", "trader", "budget", "calendar", "focus", "reps",
+        "devotion", "bible", "atlas", "recipes", "homebox", "mind",
+        "tutor", "study-companion", "recall", "kotoba", "typing", "tokens"
+      ]
+    },
+    {
+      "id": "system",
+      "label": "System",
+      "icon": "settings",
+      "place": "settings",
+      "status": "in_progress",
+      "order": 6,
+      "summary": "Files, drives, backups, machine health, power, developer tools, paired devices and all Zenith settings in one place.",
+      "takes": [
+        "Files, drive space map, NAS shares, offline snapshots, Syncthing sync, quick format Convert and Clipboard history (Files, Disk, NAS, Backup, Syncthing, Convert, Clipboard)",
+        "Live machine health, memory, power profiles, security tripwires and searchable logs (Monitor, Gauge, Glances, Power, Overdrive, Logs, Sentry, Tester)",
+        "Developer and external tools: VS Code, Terminal, IT-Tools, CyberChef, external Programs and app manager (Code, Terminal, IT-Tools, CyberChef, Programs, Apps/Store)",
+        "One Fleet and Devices hub: paired phones, Halo/XPS compute offload, SSH workers, calendar sync and push alerts (Devices, Phone, Computers/Petal, Workers, Calendar sync, ntfy)",
+        "Zenith's built-in Settings registry, undo history, keybinds, setup guide and future Habit Net (Settings, Forge Desktop, Setups, Keymap, Setup guide, Habit Net)"
+      ],
+      "droppedDuplicates": [
+        { "app": "glances", "why": "Duplicates Monitor and Power with a third Python daemon; one Rust stats endpoint replaces all three." },
+        { "app": "gauge", "why": "Nested Memory tab inside Monitor; shown directly in Machine Health." },
+        { "app": "overdrive", "why": "Nested Tuning tab inside Power; advanced power profiles sit under Power." },
+        { "app": "disk", "why": "Nested tab inside Files; drive space map is one view inside Files." },
+        { "app": "backup", "why": "Nested tab inside NAS; snapshots and rescue drive live in Storage & Backups." },
+        { "app": "phone", "why": "Nested tab inside Devices; merged into Zenith's built-in Devices & Reach dialog." },
+        { "app": "workers", "why": "Nested tab inside Computers (Petal); SSH offload sits inside Machines." },
+        { "app": "forge-desktop", "why": "Nested tab inside Settings; visual toggles belong in Zenith's Look settings." },
+        { "app": "keymap", "why": "Nested tab inside Setups; shortcuts belong in Zenith's Settings." },
+        { "app": "cyberchef", "why": "Heavy overlap with IT-Tools; common encoders/hashes sit in one lightweight Utilities view." }
+      ],
+      "forgeApps": [
+        "files", "disk", "nas", "backup", "syncthing", "convert", "clipboard",
+        "code", "terminal", "it-tools", "cyberchef", "programs", "store",
+        "monitor", "gauge", "glances", "power", "overdrive", "logs", "sentry",
+        "tester", "devices", "phone", "petal", "workers", "radicale", "ntfy",
+        "settings", "forge-desktop", "setups", "keymap", "guide", "habitnet"
+      ]
+    }
+  ]
+}

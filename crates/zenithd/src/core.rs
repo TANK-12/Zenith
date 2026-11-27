@@ -10,6 +10,7 @@ use crate::calc;
 use crate::config::Config;
 use crate::forge;
 use crate::json::{self, Value};
+use crate::media;
 use crate::music;
 use crate::picks::Picks;
 use crate::records::Records;
@@ -75,6 +76,14 @@ pub struct Core {
     pub music_rules: music::Rules,
     /// The music folders as last listed.
     pub music: music::Library,
+    /// `registry/media.json`: local video, read and image scan rules.
+    pub media_rules: media::Rules,
+    /// Local videos, readable documents and images as last scanned.
+    pub media: media::Library,
+    /// Persisted favourites, playlists and carry-on positions.
+    pub media_state: media::MediaState,
+    /// `registry/app-groups.json`: declarative consolidation map of Forge apps.
+    pub app_groups: Value,
     /// `registry/forge.json`.
     pub forge_registry: Value,
     /// Forge's apps as last read, and when.
@@ -90,6 +99,7 @@ impl Core {
     /// Opens everything, repairing the store after a crash. Never fails:
     /// what goes wrong becomes a notice.
     pub fn open(config: Config) -> Core {
+        let (media_state, media_note) = media::MediaState::load(&config.home);
         let mut core = Core {
             records: Records::new(&config.home),
             picks: Picks::load(&config.home),
@@ -108,11 +118,18 @@ impl Core {
             wishes: Value::Null,
             music_rules: music::Rules::from(&Value::Null),
             music: music::Library::default(),
+            media_rules: media::Rules::from(&Value::Null),
+            media: media::Library::default(),
+            media_state,
+            app_groups: Value::Null,
             forge_registry: Value::Null,
             forge: forge::Listing::default(),
             forge_at: None,
             scrimmage_registry: Value::Null,
         };
+        if let Some(note) = media_note {
+            core.notice(note);
+        }
         core.settings_sources = core.own_registry("settings-sources.json");
         core.search_sources = core.own_registry("search-sources.json");
         core.calc_units = calc::Units::from(&core.own_registry("units.json"));
@@ -120,6 +137,8 @@ impl Core {
         core.careful = core.own_registry("careful.json");
         core.wishes = core.own_registry("wishes.json");
         core.music_rules = music::Rules::from(&core.own_registry("music.json"));
+        core.media_rules = media::Rules::from(&core.own_registry("media.json"));
+        core.app_groups = core.own_registry("app-groups.json");
         core.forge_registry = core.own_registry("forge.json");
         core.scrimmage_registry = core.own_registry("scrimmage.json");
         core.start_store();
@@ -533,6 +552,67 @@ impl Core {
         true
     }
 
+    /// What listing local videos, documents and images needs, copied out so
+    /// the server scans the disk outside the core lock.
+    pub fn media_job(&self) -> MediaJob {
+        MediaJob {
+            user_home: self.config.user_home.clone(),
+            rules: self.media_rules.clone(),
+        }
+    }
+
+    /// Stores a completed media scan.
+    pub fn store_media(&mut self, listing: media::Library) {
+        self.media = listing;
+    }
+
+    /// Consolidates `registry/app-groups.json` with live Forge manifest counts.
+    pub fn app_groups_json(&self) -> Value {
+        let installed: Vec<&str> = self.forge.apps.iter().map(|a| a.name.as_str()).collect();
+        let mut mapped_names: Vec<&str> = Vec::new();
+        let groups: Vec<Value> = self
+            .app_groups
+            .get("groups")
+            .and_then(Value::as_array)
+            .unwrap_or(&[])
+            .iter()
+            .map(|g| {
+                let mut item = g.clone();
+                let mut total = 0usize;
+                let mut present = 0usize;
+                if let Some(arr) = g.get("forgeApps").and_then(Value::as_array) {
+                    total = arr.len();
+                    for name in arr.iter().filter_map(Value::as_str) {
+                        mapped_names.push(name);
+                        if installed.contains(&name) {
+                            present += 1;
+                        }
+                    }
+                }
+                item.set("forgeTotal", Value::from(total));
+                item.set("installedCount", Value::from(present));
+                item
+            })
+            .collect();
+        let unmapped: Vec<Value> = installed
+            .iter()
+            .filter(|n| !mapped_names.contains(*n))
+            .map(|n| Value::from(*n))
+            .collect();
+        json::obj([
+            (
+                "simplicityRules",
+                self.app_groups
+                    .get("simplicityRules")
+                    .cloned()
+                    .unwrap_or_else(|| Value::Arr(Vec::new())),
+            ),
+            ("groups", Value::Arr(groups)),
+            ("forgeInstalledTotal", Value::from(installed.len())),
+            ("unmappedForgeApps", Value::Arr(unmapped)),
+        ])
+    }
+
     /// The folders the `music.folders` setting names now.
     pub fn music_folders(&self) -> Vec<String> {
         self.value_of("music.folders")
@@ -839,6 +919,19 @@ impl MusicJob {
     /// Lists the folders (reads the disk).
     pub fn run(&self) -> music::Library {
         music::scan(&self.folders, &self.user_home, &self.rules)
+    }
+}
+
+/// A media scan (videos, documents, images) to run outside the core's lock.
+pub struct MediaJob {
+    user_home: PathBuf,
+    rules: media::Rules,
+}
+
+impl MediaJob {
+    /// Lists the configured media folders (reads the disk).
+    pub fn run(&self) -> media::Library {
+        media::scan(&self.user_home, &self.rules)
     }
 }
 

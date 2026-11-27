@@ -127,6 +127,29 @@ export class ZShell extends HTMLElement {
     });
     this.keyHandler = (e) => this.#onKey(e);
     document.addEventListener("keydown", this.keyHandler);
+    // Mouse side buttons (3 = Back, 4 = Forward) step pane history everywhere like a browser,
+    // except while locked (inert), behind an open modal dialog, or over an overlay drawer.
+    const mouseNavBlocked = () =>
+      this.inert ||
+      Boolean(this.dataset.overlay) ||
+      Boolean(document.querySelector("dialog[open]"));
+    this.mouseNavDown = (e) => {
+      if ((e.button === 3 || e.button === 4) && !mouseNavBlocked()) {
+        e.preventDefault();
+      }
+    };
+    this.mouseNavUp = (e) => {
+      if (mouseNavBlocked()) return;
+      if (e.button === 3) {
+        e.preventDefault();
+        this.navigate(-1);
+      } else if (e.button === 4) {
+        e.preventDefault();
+        this.navigate(1);
+      }
+    };
+    document.addEventListener("mousedown", this.mouseNavDown);
+    document.addEventListener("mouseup", this.mouseNavUp);
     this.resizer = new ResizeObserver(() => this.layout());
     this.resizer.observe(this);
     if (this.rail) this.resizer.observe(this.rail);
@@ -147,6 +170,8 @@ export class ZShell extends HTMLElement {
   disconnectedCallback() {
     if (this.isConnected) return;
     document.removeEventListener("keydown", this.keyHandler);
+    document.removeEventListener("mousedown", this.mouseNavDown);
+    document.removeEventListener("mouseup", this.mouseNavUp);
     this.resizer?.disconnect();
     this.rooted?.disconnect();
   }

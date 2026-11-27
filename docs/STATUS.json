@@ -1,6 +1,6 @@
 {
   "project": "Zenith",
-  "updated": "2026-11-26",
+  "updated": "2026-11-27",
   "current_phase": "1",
   "about": "The one progress tracker (ADR-003). verified needs evidence: the command run and its result. reasoned means thought through, not run. planned means not started.",
   "phases": [
@@ -240,6 +240,11 @@
           "what": "Scrimmage: Decide · Practise · Trade skill map and timestamp-locked By hand -> AI -> Compare judgement drills",
           "state": "verified",
           "evidence": "2026-11-26 (task 1525): added crates/zenithd/src/scrimmage.rs, crates/zenithd/registry/scrimmage.json, Ask action in registry/actions.json, /api/scrimmage* routes under token/Origin/423-lock guards in server.rs, and packages/zenith-shell/src/{scrimmage.js,logic/scrimmage.js} (wired into Home Quick places, Settings toolbar, Ask and /?open=scrimmage). Fresh-context critic (956868f7) found 7 issues (re-completing completed drills, unvalidated non-object drill JSON, hidden unreadable warning + ignored rename error, dialog horizontal overflow + .z-input height clip, unknown skill id silent create, 423/reload error handling, registry fallback/maxLength/backdrop close); all 7 fixed with regression tests. Verified: bin/zenith-dev check --tests 'check: 0 problems (24 fine, 0 skipped)' (zenith-core 37, zenith-host 15, zenithd 160, zenith-shell 71, zenith-ui 107, zenith-dev 70); bin/zenith-dev release --audit-repo passed; headless Chrome screenshots inspected (light, dark, drills and skill map)."
+        },
+        {
+          "what": "Declarative 143-to-6 app consolidation registry, Zenith Media (Listen, Visualiser, Watch, Read & Look), mouse Back/Forward and unified Ask search",
+          "state": "verified",
+          "evidence": "2026-11-27 (task 1541): mapped all 143 live Forge + Store apps (116 Forge + 27 Store, 0 unmapped) into 6 consolidated Zenith apps in crates/zenithd/registry/app-groups.json with 8 simplicity rules; built Zenith Media backend (crates/zenithd/src/media.rs, crates/zenithd/registry/media.json, /api/media, /api/media/stream/:id, /api/media/{favourite,playlist,playlist/item,playlist/delete,position}, /api/apps/groups) and front-end (packages/zenith-shell/src/{music.js,logic/media.js,apps.js,app.js,shell.css}, packages/zenith-ui/src/{shell.js,places.json}); added browser-style mouse Back/Forward (buttons 3/4) + Alt+Left/Right with lock/dialog/overlay guards and expanded Ask search (crates/zenithd/src/search.rs, registry/search-sources.json) to find Zenith app groups and scanned videos/docs/pictures. Measured Zenith vs Forge side-by-side under offscreen Broadway (3 trials each): Zenith 191.2 MiB PSS at rest & 1.95 s load vs Forge 379.0 MiB & 3.94 s (live Forge stack 2,240+ MiB vs release zenithd 2.99 MiB PSS after Media + App-Groups + Search). Fresh-context critic (b9d69fab) found 10 issues (Back to zenith://music stuck view & Ask->Media unsaved bypass, lock/dialog/roving key & mouse-nav guards, video sound-gate volumechange & immediate mute, remote PDF frame-src 'self', maxReadBytes enforcement, Visualiser Motion: Calm & visibilitychange resume, 2nd+ playlist menu & collection-scoped queue, FIFO metadata check & pre-validate set_position, leaveMedia cleanup & ctx.live() guards, per-kind scan budget & Read/Look filter); all 10 fixed. Verified: bin/zenith-dev check --tests 'check: 0 problems (24 fine, 0 skipped)' (zenith-core 37, zenith-host 15, zenithd 163, zenith-shell 75, zenith-ui 107, zenith-dev 70); bin/zenith-dev release --audit-repo passed; showcase/selftest.html 'selftest: 58 passed, 0 failed'; showcase/layoutcheck.html 'layoutcheck: 56 passed, 0 failed'; live zenithd verified 0 unmapped Forge apps across 143 live apps and 8 headless Chrome shots inspected (light, dark, visualiser, watch, read & look, 390px phone). Plan PDF v2 (including SEED coordination) and after-shots collage sent to Emerson."
         }
       ]
     },

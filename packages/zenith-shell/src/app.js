@@ -33,7 +33,7 @@ import {
 import * as place from "./places.js";
 import * as appsPlace from "./apps.js";
 import { beforeCloseHost } from "./logic/frame.js";
-import { music, Player } from "./music.js";
+import { leaveMedia, music, Player } from "./music.js";
 import { openDevices } from "./devices.js";
 import { openLearned } from "./learned.js";
 import { isLocked, recheckLock, showLock } from "./lock.js";
@@ -180,6 +180,7 @@ function context() {
     openDevices: devices,
     openHistory: () => historyDialog(),
     openScrimmage: () => scrimmageDialog(),
+    pushHistory: (entry) => pane.go(entry),
     // On another device (the reach port) Forge's apps and Recovery stay on the main machine.
     remote: core.remote,
     syncSections: sections,
@@ -230,7 +231,7 @@ let shown = 0;
 // that comes back after a newer navigation began does nothing, whichever answers first.
 let navTurn = 0;
 
-async function show(id, app = null) {
+async function show(id, app = null, navEntry = null) {
   const turn = ++shown;
   navTurn++;
   const p = PLACES.find((x) => x.id === id) ?? PLACES[0];
@@ -244,8 +245,9 @@ async function show(id, app = null) {
   strip(p, app);
   paneSettings(p);
   appsPlace.leaveApp();
+  leaveMedia();
   const draw = BUILT[p.id];
-  const ctx = { ...context(), live: () => turn === shown };
+  const ctx = { ...context(), navEntry, live: () => turn === shown };
   if (app) appsPlace.appPane(page, ctx, app);
   else if (draw) await draw(page, ctx);
   else place.notYet(page, ctx, p);
@@ -393,6 +395,9 @@ function lockContext() {
     onLocked: () => {
       const audio = document.getElementById("player");
       if (audio && !audio.paused) audio.pause();
+      for (const vid of page.querySelectorAll("video")) {
+        if (!vid.paused) vid.pause();
+      }
       if (globalThis.navigator?.mediaSession) {
         navigator.mediaSession.metadata = null;
       }
@@ -540,6 +545,9 @@ function wire() {
     }
     if (e.detail.id === "sound.level" && e.detail.after !== "full") {
       player.hush(e.detail.after);
+      for (const vid of page.querySelectorAll("video")) {
+        vid.muted = true;
+      }
     }
     // Music shows what plays and from where; redraw it once zenithd has the new value. A
     // commit fires its change before its commit, so the save is queued a microtask later.
@@ -647,7 +655,7 @@ function wire() {
       openAppNamedInPlace(entry.app);
     } else {
       delete pane.dataset.app;
-      show(entry.place ?? "home");
+      show(entry.place ?? "home", null, entry);
     }
   });
   shell.addEventListener("z-pane-action", (e) => {
@@ -688,6 +696,28 @@ function wire() {
       } else go(r.id);
     } else if (r.kind === "app") {
       openAppNamed(r.id);
+    } else if (r.kind === "group") {
+      if (r.id === "media") await go("music");
+      else if (r.id === "system") await go("settings");
+      else {
+        await go("apps");
+        say(`${r.label} is planned; its mapped Forge apps are below`);
+      }
+    } else if (r.kind === "media") {
+      const ok = mayLeave();
+      if (ok !== true && !(await ok)) return;
+      appsPlace.leaveApp();
+      delete pane.dataset.app;
+      const view = r.mediaKind === "video" ? "watch" : "read";
+      const entry = {
+        address: `zenith://music/${view}/${r.id}`,
+        place: "music",
+        view,
+        mediaId: r.id,
+        mediaKind: r.mediaKind,
+      };
+      pane.go(entry);
+      await show("music", null, entry);
     } else if (r.kind === "track") {
       if (!(await go("music"))) return;
       const level = settings.get("sound.level");

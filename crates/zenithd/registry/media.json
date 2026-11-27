@@ -1,0 +1,37 @@
+{
+  "about": "Zenith Media: which local video, readable document and image files zenithd lists and serves beside music.json. Hidden files and folders are skipped; links outside the configured folder are refused on both scan and stream; SVG is omitted so user files never execute scripts on zenithd's origin. Adding a file type or default folder is one entry here.",
+  "videoFolders": [
+    "~/Videos",
+    "~/Music"
+  ],
+  "readFolders": [
+    "~/Documents"
+  ],
+  "imageFolders": [
+    "~/Pictures"
+  ],
+  "videoTypes": {
+    "mp4": "video/mp4",
+    "m4v": "video/mp4",
+    "webm": "video/webm",
+    "mkv": "video/x-matroska",
+    "mov": "video/quicktime",
+    "ogv": "video/ogg"
+  },
+  "readTypes": {
+    "md": "text/plain; charset=utf-8",
+    "txt": "text/plain; charset=utf-8",
+    "pdf": "application/pdf"
+  },
+  "imageTypes": {
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "gif": "image/gif"
+  },
+  "maxDepth": 5,
+  "maxItems": 2000,
+  "maxEntries": 30000,
+  "maxReadBytes": 2097152
+}

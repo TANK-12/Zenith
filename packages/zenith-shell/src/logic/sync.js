@@ -43,9 +43,17 @@ export function toHeaderResults(answer, allowedSettings = null) {
       } else if (open.app) {
         kind = "app";
         id = open.app;
+      } else if (open.group) {
+        kind = "group";
+        id = open.group;
+        extra.place = open.place ?? "apps";
       } else if (open.track) {
         kind = "track";
         id = open.track;
+      } else if (open.media) {
+        kind = "media";
+        id = open.media;
+        extra.mediaKind = open.kind ?? "read";
       }
       if (
         (kind === "setting" || kind === "do") && allowedSettings &&

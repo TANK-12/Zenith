@@ -3,6 +3,7 @@
 // ever started by Forge itself (Start in Forge), so there is one launcher, Forge's.
 
 import { filterBox } from "./filter.js";
+import { groupStatusText } from "./logic/media.js";
 import {
   appMatches,
   appMonogram,
@@ -140,10 +141,23 @@ function row(app, ctx, said = ["running"]) {
   return li;
 }
 
-/** The Apps place: every Forge app in three groups (running, asleep, not running). */
+/** The Apps place: Zenith's 6 consolidated apps first, then every Forge app underneath. */
 export async function apps(page, ctx) {
+  const zenithSec = el("section", "zs-section");
+  zenithSec.id = "apps-zenith";
+  zenithSec.append(
+    el("h2", "zs-heading", "Zenith apps"),
+    el(
+      "p",
+      "z-help",
+      "Six simpler native apps folding in Forge's tools. Your old Forge apps stay untouched below.",
+    ),
+  );
+  const zenithGrid = el("div", "za-grid");
+  zenithSec.append(zenithGrid);
+
   const bar = el("div", "zs-toolbar");
-  const { box, input: filter } = filterBox("Filter apps", () => draw());
+  const { box, input: filter } = filterBox("Filter Forge apps", () => draw());
   const forge = el("p", "z-help zs-forge-state");
   bar.append(box, forge);
   const groups = GROUPS.map((g) => {
@@ -157,19 +171,80 @@ export async function apps(page, ctx) {
   });
   const none = el("p", "z-help zs-none");
   none.hidden = true;
-  page.replaceChildren(bar, none, ...groups.map((g) => g.section));
+  page.replaceChildren(zenithSec, bar, none, ...groups.map((g) => g.section));
   let draw = () => {};
-  let answer;
-  try {
-    answer = await ctx.core.get("/api/forge/apps");
-  } catch (err) {
-    if (!ctx.live()) return;
+
+  const [groupsRes, forgeRes] = await Promise.allSettled([
+    ctx.core.get("/api/apps/groups"),
+    ctx.core.get("/api/forge/apps"),
+  ]);
+  if (!ctx.live()) return;
+
+  if (groupsRes.status === "fulfilled" && groupsRes.value?.groups?.length) {
+    for (const g of groupsRes.value.groups) {
+      const card = el("article", "za-card");
+      card.dataset.group = g.id;
+      const top = el("div", "za-card-top");
+      const titleBox = el("div");
+      titleBox.append(
+        el("h3", "za-card-title", g.label),
+        el("p", "z-meta za-card-meta", groupStatusText(g)),
+      );
+      top.append(titleBox);
+      if (g.status === "built" || g.status === "in_progress") {
+        const open = el("button", "z-btn z-btn-primary", "Open");
+        open.type = "button";
+        open.addEventListener("click", () => ctx.go(g.place || "music"));
+        top.append(open);
+      }
+      card.append(top, el("p", "z-help za-card-sum", g.summary));
+      const det = document.createElement("details");
+      det.className = "za-details";
+      det.append(
+        el(
+          "summary",
+          "za-summary",
+          `Mapped apps (${
+            g.forgeTotal ?? g.forgeApps?.length ?? 0
+          }) & dropped duplicates`,
+        ),
+      );
+      const bodyBox = el("div", "za-det-body");
+      if (g.forgeApps?.length) {
+        bodyBox.append(
+          el("p", "z-meta", `Includes: ${g.forgeApps.join(", ")}`),
+        );
+      }
+      if (g.droppedDuplicates?.length) {
+        const ul = el("ul", "za-drop-list");
+        for (const d of g.droppedDuplicates) {
+          ul.append(el("li", "z-meta", `${d.app}: ${d.why}`));
+        }
+        bodyBox.append(ul);
+      }
+      det.append(bodyBox);
+      card.append(det);
+      zenithGrid.append(card);
+    }
+  } else {
+    zenithSec.hidden = true;
+  }
+
+  if (forgeRes.status !== "fulfilled") {
     page.replaceChildren(
-      el("p", "z-help", `Forge's apps could not load: ${err.message}.`),
+      zenithSec,
+      el(
+        "p",
+        "z-help",
+        `Forge's apps could not load: ${
+          forgeRes.reason?.message ?? "unavailable"
+        }.`,
+      ),
     );
+    ctx.syncSections?.();
     return;
   }
-  if (!ctx.live()) return;
+  const answer = forgeRes.value;
   const up = answer.apps.filter((a) => a.state === "running").length;
   const counts = `${answer.apps.length} apps · ${up} running`;
   forge.textContent = answer.forge !== "not open"
