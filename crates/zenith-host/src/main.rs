@@ -28,8 +28,8 @@ use wry::{NewWindowResponse, PageLoadEvent, WebViewBuilder};
 #[cfg(target_os = "linux")]
 use zenith_host::APP_ID;
 use zenith_host::{
-    ensure, home_url, log_path, may_open_outside, parse_args, port_from, probe, trouble_page,
-    zenithd_path, Answer, CliAction, CloseGuard, Ready, Supervisor, CLOSE_WAIT,
+    enable_safe_mode, ensure, home_url, log_path, may_open_outside, parse_args, port_from, probe,
+    trouble_page, zenithd_path, Answer, CliAction, CloseGuard, Ready, Supervisor, CLOSE_WAIT,
 };
 #[cfg(windows)]
 use zenith_host::{system32_exe, webview_data_dir};
@@ -38,6 +38,7 @@ const HELP: &str = "zenith-host: Zenith's desktop window
 
 Usage:
   zenith-host                    open Zenith (starts zenithd if nothing answers)
+  zenith-host --safe-mode        open Zenith with all mods and tweaks paused
   zenith-host --install-desktop  install the Linux desktop entry and icon
   zenith-host --version          print the version and exit
   zenith-host --help             print this help and exit
@@ -245,8 +246,14 @@ fn finish_host(closing: &AtomicBool, code: i32, control_flow: &mut ControlFlow) 
 }
 
 fn main() -> ExitCode {
-    match parse_args(std::env::args().skip(1)) {
-        Ok(CliAction::Run) => {}
+    let safe_mode_requested = match parse_args(std::env::args().skip(1)) {
+        Ok(CliAction::Run { safe_mode }) => {
+            if safe_mode {
+                // Propagated to any zenithd process spawned or restarted by this host.
+                std::env::set_var("ZENITH_SAFE_MODE", "1");
+            }
+            safe_mode
+        }
         Ok(CliAction::Version) => {
             println!("zenith-host {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
@@ -260,7 +267,7 @@ fn main() -> ExitCode {
             eprintln!("zenith-host: {msg}\n\n{HELP}");
             return ExitCode::from(2);
         }
-    }
+    };
     let port = port_from(std::env::var("ZENITH_PORT").ok());
     let exit_after = std::env::var("ZENITH_HOST_EXIT_AFTER_MS")
         .ok()
@@ -271,7 +278,11 @@ fn main() -> ExitCode {
         std::env::var("HOME").ok(),
     );
     let ready = port.clone().and_then(|port| {
-        ensure(port, &zenithd, log.as_deref(), Duration::from_secs(10)).map(|r| (port, r))
+        let r = ensure(port, &zenithd, log.as_deref(), Duration::from_secs(10))?;
+        if safe_mode_requested && matches!(r, Ready::Running) {
+            enable_safe_mode(port, Duration::from_secs(3))?;
+        }
+        Ok((port, r))
     });
     match &ready {
         Ok((port, Ready::Running)) => println!("zenithd: already running on port {port}"),

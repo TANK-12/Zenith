@@ -228,6 +228,24 @@ export function openChangeThis(screen, { onSaved, onApplied, store } = {}) {
           <button type="button" class="z-btn z-btn-primary z-wish-save">Save wish</button>
           <button type="button" class="z-btn z-btn-primary z-wish-apply" hidden>Apply</button>
         </div>
+        <div class="z-seed-box" hidden>
+          <div class="z-seed-head">
+            <span class="z-wish-plan-head">Build with SEED</span>
+            <button type="button" class="z-btn z-btn-quiet z-seed-mods">Manage mods</button>
+          </div>
+          <p class="z-help z-seed-status"></p>
+          <div class="z-seed-controls">
+            <select class="z-input z-seed-kind" aria-label="What to build">
+              <option value="tool">Tool / Add-on</option>
+              <option value="seed_tweak">Visual tweak</option>
+              <option value="app">App</option>
+              <option value="game">Game</option>
+            </select>
+            <button type="button" class="z-btn z-btn-quiet z-seed-plan">Preview with SEED</button>
+            <button type="button" class="z-btn z-btn-primary z-seed-apply" hidden>Install mod</button>
+          </div>
+          <div class="z-seed-preview" hidden></div>
+        </div>
         <p class="z-help z-quiet-error z-wish-error" role="alert" hidden></p>
         <div class="z-wish-list"><h3 class="z-wish-count"></h3><ul class="z-wishes"></ul></div>
       </form>`;
@@ -258,9 +276,25 @@ export function openChangeThis(screen, { onSaved, onApplied, store } = {}) {
       });
     });
     dialog.asked = 0;
+    dialog.seedSeq = 0;
+    dialog.seedPlanning = false;
+    const clearSeedDraft = () => {
+      dialog.seedSeq += 1;
+      dialog.seedDraft = null;
+      dialog.querySelector(".z-seed-preview").hidden = true;
+      dialog.querySelector(".z-seed-apply").hidden = true;
+    };
+    dialog.addEventListener("close", () => {
+      clearSeedDraft();
+      dialog.seedPlanning = false;
+    });
     dialog.querySelector("textarea").addEventListener("input", () => {
       clearTimeout(dialog.planTimer);
       dialog.planTimer = setTimeout(planNow, 150);
+      clearSeedDraft();
+    });
+    dialog.querySelector(".z-seed-kind").addEventListener("change", () => {
+      clearSeedDraft();
     });
     dialog.querySelector(".z-wish-apply").addEventListener("click", () => {
       const area = dialog.querySelector("textarea");
@@ -311,14 +345,169 @@ export function openChangeThis(screen, { onSaved, onApplied, store } = {}) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
+    dialog.querySelector(".z-seed-mods").addEventListener("click", () => {
+      dialog.close();
+      dialog.store?.seed?.openMods?.();
+    });
+    dialog.querySelector(".z-seed-plan").addEventListener("click", async () => {
+      const seed = dialog.store?.seed;
+      const area = dialog.querySelector("textarea");
+      const text = area.value.trim();
+      const err = dialog.querySelector(".z-wish-error");
+      const preview = dialog.querySelector(".z-seed-preview");
+      const planBtn = dialog.querySelector(".z-seed-plan");
+      const applyBtn = dialog.querySelector(".z-seed-apply");
+      err.hidden = true;
+      if (!text) {
+        area.focus();
+        return;
+      }
+      if (!seed?.plan || dialog.seedPlanning) return;
+      const seq = ++dialog.seedSeq;
+      dialog.seedPlanning = true;
+      planBtn.disabled = true;
+      planBtn.textContent = "Planning…";
+      applyBtn.hidden = true;
+      dialog.seedDraft = null;
+      preview.hidden = true;
+      try {
+        const kind = dialog.querySelector(".z-seed-kind").value || "tool";
+        const res = await seed.plan(text, kind);
+        if (seq !== dialog.seedSeq || !dialog.open) return;
+        const m = res?.manifest;
+        const files = res?.files;
+        const safety = res?.zenithSafety ?? res?.safety;
+        const hasPayload = Boolean(
+          m && typeof m === "object" && files && typeof files === "object",
+        );
+        const ok = hasPayload && safety?.ok === true;
+        dialog.seedDraft = ok ? res : null;
+        preview.replaceChildren();
+        const title = document.createElement("p");
+        title.className = "z-wish-plan-head";
+        title.textContent = `${m?.name || m?.id || "Draft mod"} · ${
+          ok ? "Safety audit passed" : "Blocked by safety audit"
+        }`;
+        const desc = document.createElement("p");
+        desc.className = "z-help";
+        desc.textContent = m?.description || text;
+        preview.append(title, desc);
+        if (safety?.issues?.length) {
+          const bad = document.createElement("p");
+          bad.className = "z-help z-quiet-error";
+          bad.textContent = safety.issues.join(" ");
+          preview.append(bad);
+        } else if (!hasPayload) {
+          const bad = document.createElement("p");
+          bad.className = "z-help z-quiet-error";
+          bad.textContent =
+            "SEED did not return a complete mod manifest and files.";
+          preview.append(bad);
+        }
+        preview.hidden = false;
+        applyBtn.hidden = !ok;
+        applyBtn.disabled = !ok;
+      } catch (e) {
+        if (seq !== dialog.seedSeq || !dialog.open) return;
+        if (!e?.locked) {
+          err.textContent = `SEED could not plan this change: ${
+            e?.message ?? "unavailable"
+          }`;
+          err.hidden = false;
+        }
+      } finally {
+        dialog.seedPlanning = false;
+        if (dialog.open) {
+          planBtn.disabled = false;
+          planBtn.textContent = "Preview with SEED";
+        }
+      }
+    });
+    dialog.querySelector(".z-seed-apply").addEventListener(
+      "click",
+      async () => {
+        const seed = dialog.store?.seed;
+        const draft = dialog.seedDraft;
+        const err = dialog.querySelector(".z-wish-error");
+        const applyBtn = dialog.querySelector(".z-seed-apply");
+        err.hidden = true;
+        if (!seed?.apply || !draft?.manifest || !draft?.files) return;
+        applyBtn.disabled = true;
+        applyBtn.textContent = "Installing…";
+        try {
+          const answer = await seed.apply({
+            manifest: draft.manifest,
+            files: draft.files,
+            summary: `Built “${
+              draft.manifest.name || draft.manifest.id
+            }” via SEED`,
+          });
+          dialog.seedDraft = null;
+          dialog.querySelector("textarea").value = "";
+          dialog.querySelector(".z-seed-preview").hidden = true;
+          applyBtn.hidden = true;
+          dialog.close();
+          seed.onInstalled?.(answer);
+        } catch (e) {
+          if (!e?.locked) {
+            err.textContent = `Could not install mod: ${
+              e?.message ?? "refused"
+            }`;
+            err.hidden = false;
+          }
+        } finally {
+          applyBtn.disabled = false;
+          applyBtn.textContent = "Install mod";
+        }
+      },
+    );
   }
   dialog.dataset.screen = screen;
   dialog.onSavedHook = onSaved;
   dialog.onAppliedHook = onApplied;
   dialog.store = store ?? null;
-  dialog.querySelector(".z-change-note").textContent = store?.plan
+  dialog.seedDraft = null;
+  dialog.querySelector(".z-change-note").textContent = store?.seed
+    ? "Zenith applies named settings straight away, or asks SEED to build a sandboxed, one-move undoable mod."
+    : store?.plan
     ? "Zenith changes the settings a wish names when you press Apply, and keeps the rest for when it can build it."
     : "Zenith cannot build changes yet. It keeps what you write here and will read it when it can.";
+  const seedBox = dialog.querySelector(".z-seed-box");
+  const openSeq = ++dialog.seedSeq;
+  dialog.seedPlanning = false;
+  if (store?.seed) {
+    seedBox.hidden = false;
+    dialog.querySelector(".z-seed-preview").hidden = true;
+    dialog.querySelector(".z-seed-apply").hidden = true;
+    const statusEl = dialog.querySelector(".z-seed-status");
+    const planBtn = dialog.querySelector(".z-seed-plan");
+    planBtn.textContent = "Preview with SEED";
+    statusEl.textContent = "Checking SEED on 127.0.0.1:8544…";
+    planBtn.disabled = true;
+    store.seed.status().then(
+      (st) => {
+        if (openSeq !== dialog.seedSeq || !dialog.open) return;
+        if (st?.available) {
+          statusEl.textContent = `SEED ready (${st.url}) · AI: ${
+            st.activeProvider || "local auto-detected"
+          }`;
+          if (!dialog.seedPlanning) planBtn.disabled = false;
+        } else {
+          statusEl.textContent = `SEED is offline (${
+            st?.url || "127.0.0.1:8544"
+          }). Start SEED to build with your AI, or open Manage mods to import a file.`;
+          planBtn.disabled = true;
+        }
+      },
+      () => {
+        if (openSeq !== dialog.seedSeq || !dialog.open) return;
+        statusEl.textContent = "SEED status unavailable right now.";
+        planBtn.disabled = true;
+      },
+    );
+  } else {
+    seedBox.hidden = true;
+  }
   drawPlan(null);
   planNow();
   dialog.querySelector(".z-wish-error").hidden = true;

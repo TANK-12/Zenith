@@ -54,6 +54,10 @@ export function toHeaderResults(answer, allowedSettings = null) {
         kind = "media";
         id = open.media;
         extra.mediaKind = open.kind ?? "read";
+      } else if (open.studio) {
+        kind = "studio";
+        id = open.studio;
+        extra.view = open.view ?? "write";
       }
       if (
         (kind === "setting" || kind === "do") && allowedSettings &&

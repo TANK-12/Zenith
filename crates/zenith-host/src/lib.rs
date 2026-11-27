@@ -167,7 +167,10 @@ fn is_abs_path(s: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CliAction {
     /// Open the window (starting zenithd when nothing answers).
-    Run,
+    Run {
+        /// When true (`--safe-mode`), pass `--safe-mode` to `zenithd`.
+        safe_mode: bool,
+    },
     /// Print `--version` and exit.
     Version,
     /// Print `--help` and exit.
@@ -185,7 +188,8 @@ where
 {
     let list: Vec<String> = args.into_iter().map(|s| s.as_ref().to_string()).collect();
     match list.as_slice() {
-        [] => Ok(CliAction::Run),
+        [] => Ok(CliAction::Run { safe_mode: false }),
+        [a] if a == "--safe-mode" => Ok(CliAction::Run { safe_mode: true }),
         [a] if matches!(a.as_str(), "-V" | "--version" | "version") => Ok(CliAction::Version),
         [a] if matches!(a.as_str(), "-h" | "--help" | "help") => Ok(CliAction::Help),
         [a] if a == "--install-desktop" => Ok(CliAction::InstallDesktop),
@@ -326,6 +330,57 @@ fn open_log(path: &Path, port: u16) -> std::io::Result<(File, File, u64)> {
     Ok((file, copy, from))
 }
 
+/// Enables Safe Mode on an already-running local `zenithd` over loopback so
+/// `zenith-host --safe-mode` works even when `zenithd` stayed alive after closing
+/// an earlier window.
+pub fn enable_safe_mode(port: u16, wait: Duration) -> Result<(), String> {
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let call = |req: &str| -> Result<(u16, String), String> {
+        let mut s = TcpStream::connect_timeout(&addr, wait)
+            .map_err(|e| format!("zenithd did not answer ({e})"))?;
+        let _ = s.set_write_timeout(Some(wait));
+        let _ = s.set_read_timeout(Some(wait));
+        s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+        let mut raw = String::new();
+        s.read_to_string(&mut raw).map_err(|e| e.to_string())?;
+        let (head, body) = raw
+            .split_once("\r\n\r\n")
+            .ok_or_else(|| "zenithd returned an incomplete response".to_string())?;
+        let code = head
+            .get(9..12)
+            .and_then(|c| c.parse::<u16>().ok())
+            .ok_or_else(|| "zenithd returned an invalid HTTP status".to_string())?;
+        Ok((code, body.to_string()))
+    };
+    let (hcode, hbody) = call(&format!(
+        "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+    ))?;
+    if hcode == 200 && hbody.contains("\"safeMode\":true") {
+        return Ok(());
+    }
+    let (scode, sbody) = call(&format!(
+        "GET /api/session HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+    ))?;
+    if scode != 200 {
+        return Err(format!("could not read session token (HTTP {scode})"));
+    }
+    let token = sbody
+        .split_once("\"token\":\"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(t, _)| t)
+        .ok_or_else(|| "zenithd gave no session token".to_string())?;
+    let body = r#"{"enabled":true}"#;
+    let (pcode, _) = call(&format!(
+        "POST /api/mods/safe-mode HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Zenith-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    ))?;
+    if pcode == 200 || pcode == 423 {
+        Ok(())
+    } else {
+        Err(format!("zenithd refused Safe Mode request (HTTP {pcode})"))
+    }
+}
+
 /// Make sure zenithd answers on `port`. Use it when it does; refuse a port something else
 /// holds; otherwise start `zenithd serve` in its own process group (so it outlives the
 /// window and the terminal) with its output added to `log`, and wait up to `wait` for it
@@ -350,8 +405,14 @@ pub fn ensure(
         _ => (Stdio::null(), Stdio::null(), None),
     };
     let mut cmd = Command::new(zenithd);
-    cmd.arg("serve")
-        .env("ZENITH_PORT", port.to_string())
+    cmd.arg("serve");
+    if std::env::var("ZENITH_SAFE_MODE")
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+    {
+        cmd.arg("--safe-mode");
+    }
+    cmd.env("ZENITH_PORT", port.to_string())
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(err);

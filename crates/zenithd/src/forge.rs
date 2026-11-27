@@ -422,6 +422,8 @@ mod tests {
             forge_store: root.join("store"),
             forge_socket: root.join("forge.sock"),
             forge_config: root.join("forge-settings.json"),
+            safe_mode: false,
+            seed_url: None,
         }
     }
 

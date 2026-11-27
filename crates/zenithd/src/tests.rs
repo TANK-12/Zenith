@@ -84,6 +84,14 @@ impl Scratch {
             "crates/zenithd/registry/wishes.json",
             include_str!("../registry/wishes.json"),
         );
+        w(
+            "crates/zenithd/registry/studio.json",
+            include_str!("../registry/studio.json"),
+        );
+        w(
+            "crates/zenithd/registry/mods.json",
+            include_str!("../registry/mods.json"),
+        );
         w("packages/zenith-ui/src/settings.json", SETTINGS);
         w(
             "packages/zenith-shell/src/settings.json",
@@ -132,6 +140,8 @@ impl Scratch {
             forge_store: self.root.join("store-apps"),
             forge_socket: self.root.join("forge.sock"),
             forge_config: self.root.join("forge-settings.json"),
+            safe_mode: false,
+            seed_url: None,
         }
     }
 
@@ -2616,4 +2626,252 @@ fn media_api_lists_streams_persists_state_and_obeys_lock() {
             .status,
         423
     );
+}
+
+#[test]
+fn studio_write_pdf_canvas_and_ask_search_work_end_to_end() {
+    let scratch = Scratch::new();
+    let c = scratch.start();
+
+    // Create and edit a Markdown note, then verify one-move undo and redo.
+    let created = c.post(
+        "/api/studio/notes/save",
+        r##"{"title":"Field Notes","content":"# Field Notes\n\nFirst draft."}"##,
+    );
+    assert_eq!(created.status, 200, "{}", created.text());
+    let nid = created
+        .json()
+        .get("note")
+        .unwrap()
+        .str_of("id")
+        .unwrap()
+        .to_string();
+    let edited = c.post(
+        "/api/studio/notes/save",
+        &format!(
+            r##"{{"id":"{nid}","title":"Field Notes","content":"# Field Notes\n\nSecond draft."}}"##
+        ),
+    );
+    assert_eq!(edited.status, 200, "{}", edited.text());
+    assert!(c
+        .get(&format!("/api/studio/note/{nid}"))
+        .json()
+        .str_of("content")
+        .unwrap()
+        .contains("Second draft."));
+
+    assert_eq!(c.post("/api/studio/undo", "{}").status, 200);
+    assert!(c
+        .get(&format!("/api/studio/note/{nid}"))
+        .json()
+        .str_of("content")
+        .unwrap()
+        .contains("First draft."));
+    assert_eq!(c.post("/api/studio/redo", "{}").status, 200);
+
+    // Export Markdown note directly to PDF (pure Rust, zero external tools).
+    let pdf1 = c.post(
+        "/api/studio/notes/export-pdf",
+        r##"{"title":"Field Notes","content":"# Field Notes\n\nExported body."}"##,
+    );
+    assert_eq!(pdf1.status, 200, "{}", pdf1.text());
+    let pdf1_id = pdf1
+        .json()
+        .get("file")
+        .unwrap()
+        .str_of("id")
+        .unwrap()
+        .to_string();
+    let streamed = c.get(&format!("/api/studio/file/{pdf1_id}"));
+    assert_eq!(streamed.status, 200);
+    assert!(streamed.body.starts_with(b"%PDF-1.4"));
+
+    // Save a Canvas sketch and verify reload + Ask search finds both note and sketch.
+    let sk = c.post(
+        "/api/studio/sketches/save",
+        r##"{"title":"Desk Diagram","width":800,"height":480,"strokes":[{"tool":"pen","color":"#5eead4","size":3,"points":[[10,10],[50,40]]}]}"##,
+    );
+    assert_eq!(sk.status, 200, "{}", sk.text());
+    let sk_id = sk
+        .json()
+        .get("sketch")
+        .unwrap()
+        .str_of("id")
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        c.get(&format!("/api/studio/sketch/{sk_id}"))
+            .json()
+            .str_of("title"),
+        Some("Desk Diagram")
+    );
+
+    let search = c.get("/api/search?q=field").json();
+    let hit = search
+        .get("groups")
+        .and_then(Value::as_array)
+        .unwrap_or(&[])
+        .iter()
+        .any(|g| g.str_of("id") == Some("studio"));
+    assert!(
+        hit,
+        "Ask search must find Studio notes: {}",
+        search.to_json()
+    );
+
+    // App groups registry reports Studio as built.
+    let groups = c.get("/api/apps/groups").json();
+    let studio_built = groups
+        .get("groups")
+        .and_then(Value::as_array)
+        .unwrap_or(&[])
+        .iter()
+        .any(|g| g.str_of("id") == Some("studio") && g.str_of("status") == Some("built"));
+    assert!(
+        studio_built,
+        "Studio must be marked built in app-groups.json"
+    );
+}
+
+#[test]
+fn seed_bridge_isolated_mods_safe_mode_and_recovery_work_end_to_end() {
+    // Stand up a local mock SEED server on an ephemeral loopback port.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let seed_port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut s = stream;
+            let mut buf = [0u8; 8192];
+            let n = s.read(&mut buf).unwrap_or(0);
+            let head = String::from_utf8_lossy(&buf[..n]);
+            let body = if head.starts_with("GET /api/v1/status") {
+                r#"{"version":"0.1.0","safe_mode":false,"active_provider":"mock-local"}"#
+            } else if head.starts_with("GET /api/v1/providers") {
+                r#"{"providers":[{"id":"mock-local","label":"Mock Local"}]}"#
+            } else if head.starts_with("POST /api/v1/engine/plan") {
+                r#"{"ok":true,"manifest":{"id":"focus-clock","name":"Focus Clock","kind":"tool","version":"1.0.0","entry":"index.html","description":"Calm timer","capabilities":["ui:panel"]},"files":{"index.html":"<!doctype html><h1>Focus Clock</h1>"},"safety":{"ok":true,"risk_level":"safe","issues":[]}}"#
+            } else {
+                r#"{"ok":true}"#
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = s.write_all(resp.as_bytes());
+        }
+    });
+
+    let scratch = Scratch::new();
+    let mut cfg = scratch.config();
+    cfg.seed_url = Some(format!("http://127.0.0.1:{seed_port}"));
+    let server = Server::bind(cfg).unwrap();
+    let c = Client {
+        port: server.port(),
+        token: server.token(),
+    };
+    std::thread::spawn(move || server.run());
+
+    // 1. SEED status reports connected.
+    let st = c.get("/api/seed/status").json();
+    assert_eq!(st.get("available"), Some(&Value::Bool(true)));
+    assert_eq!(st.str_of("activeProvider"), Some("mock-local"));
+
+    // 2. Plan via SEED -> zenithd runs its own safety audit on the candidate.
+    let plan = c.post(
+        "/api/seed/plan",
+        r#"{"prompt":"Make a focus clock","kind":"tool"}"#,
+    );
+    assert_eq!(plan.status, 200, "{}", plan.text());
+    let plan_val = plan.json();
+    assert_eq!(
+        plan_val.get("zenithSafety").unwrap().get("ok"),
+        Some(&Value::Bool(true))
+    );
+
+    // 3. Apply installs into ZENITH_HOME/mods/ and mirrors to SEED.
+    let apply_body = json::obj([
+        ("manifest", plan_val.get("manifest").unwrap().clone()),
+        ("files", plan_val.get("files").unwrap().clone()),
+        ("summary", Value::from("Installed Focus Clock")),
+    ])
+    .to_json();
+    let applied = c.post("/api/seed/apply", &apply_body);
+    assert_eq!(applied.status, 200, "{}", applied.text());
+    assert_eq!(applied.json().get("seedSynced"), Some(&Value::Bool(true)));
+
+    // 4. Sandboxed mod serves with strict null-origin CSP.
+    let mod_resp = c.get("/mods/focus-clock/index.html");
+    assert_eq!(mod_resp.status, 200);
+    assert!(mod_resp.head.contains("sandbox allow-scripts"));
+    assert!(mod_resp.text().contains("Focus Clock"));
+
+    // 5. Safe Mode via script-free /recovery pauses the mod immediately.
+    let safe = c.form("/recovery/safe-mode", "enabled=1");
+    assert_eq!(safe.status, 303);
+    assert_eq!(c.get("/mods/focus-clock/index.html").status, 403);
+    assert_eq!(
+        c.get("/api/health").json().get("safeMode"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(c.form("/recovery/safe-mode", "enabled=0").status, 303);
+    assert_eq!(c.get("/mods/focus-clock/index.html").status, 200);
+
+    // 6. Export share bundle -> one-move Undo removes it -> Import restores it with SHA-256 verification.
+    let bundle = c.get("/api/mods/export/focus-clock").json();
+    assert_eq!(bundle.str_of("format"), Some("zenith-mod/1"));
+    let undone = c.post("/api/mods/undo", "{}");
+    assert_eq!(undone.status, 200);
+    assert_eq!(c.get("/mods/focus-clock/index.html").status, 404);
+    let imp = c.post(
+        "/api/mods/import",
+        &json::obj([("bundle", bundle)]).to_json(),
+    );
+    assert_eq!(imp.status, 200, "{}", imp.text());
+    assert_eq!(c.get("/mods/focus-clock/index.html").status, 200);
+
+    // 7. Lock gate: /api/studio, /api/mods and /mods/* all return 423 when locked.
+    assert_eq!(
+        c.post("/api/signin/set", r#"{"passcode":"cedar-9"}"#)
+            .status,
+        200
+    );
+    assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
+    assert_eq!(c.get("/api/studio").status, 423);
+    assert_eq!(c.get("/api/mods").status, 423);
+    assert_eq!(c.get("/mods/focus-clock/index.html").status, 423);
+    assert_eq!(c.get("/api/seed/status").status, 423);
+
+    // 8. Careful-gate rules for mods: enabling/redoing/leaving Safe Mode are careful;
+    //    turning Safe Mode on, disabling a mod or undoing remain always available.
+    let core = Core::open(scratch.config());
+    assert!(crate::server::is_careful(
+        &core,
+        "/api/mods/redo",
+        &Value::Null
+    ));
+    assert!(!crate::server::is_careful(
+        &core,
+        "/api/mods/undo",
+        &Value::Null
+    ));
+    assert!(crate::server::is_careful(
+        &core,
+        "/api/mods/safe-mode",
+        &json::obj([("enabled", Value::Bool(false))])
+    ));
+    assert!(!crate::server::is_careful(
+        &core,
+        "/api/mods/safe-mode",
+        &json::obj([("enabled", Value::Bool(true))])
+    ));
+    assert!(crate::server::is_careful(
+        &core,
+        "/api/mods/toggle",
+        &json::obj([("id", Value::from("x")), ("enabled", Value::Bool(true))])
+    ));
+    assert!(!crate::server::is_careful(
+        &core,
+        "/api/mods/toggle",
+        &json::obj([("id", Value::from("x")), ("enabled", Value::Bool(false))])
+    ));
 }

@@ -126,8 +126,12 @@ export function settings(page, ctx) {
   scrimmage.type = "button";
   scrimmage.setAttribute("aria-haspopup", "dialog");
   scrimmage.addEventListener("click", () => ctx.openScrimmage?.());
+  const mods = el("button", "zs-link", "Mods & SEED");
+  mods.type = "button";
+  mods.setAttribute("aria-haspopup", "dialog");
+  mods.addEventListener("click", () => ctx.openMods?.());
   if (ctx.remote) links.append(devices, history, scrimmage);
-  else links.append(recovery, devices, history, scrimmage);
+  else links.append(recovery, devices, history, scrimmage, mods);
   bar.append(box, links);
   const none = el("p", "z-help zs-none");
   none.hidden = true;

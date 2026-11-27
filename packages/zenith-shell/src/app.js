@@ -34,6 +34,13 @@ import * as place from "./places.js";
 import * as appsPlace from "./apps.js";
 import { beforeCloseHost } from "./logic/frame.js";
 import { leaveMedia, music, Player } from "./music.js";
+import {
+  hasStudioUnsaved,
+  leaveStudio,
+  mayLeaveStudio,
+  studio,
+} from "./studio.js";
+import { applyModVisuals, openMods, syncMods } from "./mods.js";
 import { openDevices } from "./devices.js";
 import { openLearned } from "./learned.js";
 import { isLocked, recheckLock, showLock } from "./lock.js";
@@ -50,6 +57,7 @@ const BUILT = {
   home: place.home,
   apps: appsPlace.apps,
   music,
+  make: studio,
   settings: place.settings,
 };
 
@@ -180,6 +188,7 @@ function context() {
     openDevices: devices,
     openHistory: () => historyDialog(),
     openScrimmage: () => scrimmageDialog(),
+    openMods: () => modsDialog(),
     pushHistory: (entry) => pane.go(entry),
     // On another device (the reach port) Forge's apps and Recovery stay on the main machine.
     remote: core.remote,
@@ -246,6 +255,7 @@ async function show(id, app = null, navEntry = null) {
   paneSettings(p);
   appsPlace.leaveApp();
   leaveMedia();
+  leaveStudio();
   const draw = BUILT[p.id];
   const ctx = { ...context(), navEntry, live: () => turn === shown };
   if (app) appsPlace.appPane(page, ctx, app);
@@ -260,7 +270,9 @@ async function show(id, app = null, navEntry = null) {
  * place that is not leaving an app is still drawn straight away.
  */
 function mayLeave(verb = "leave") {
-  return appsPlace.hasApp() ? appsPlace.mayLeaveApp(verb) : true;
+  if (appsPlace.hasApp()) return appsPlace.mayLeaveApp(verb);
+  if (current === "make" && hasStudioUnsaved()) return mayLeaveStudio(verb);
+  return true;
 }
 
 /**
@@ -363,6 +375,7 @@ const ACTIONS = {
   behaviour: () => behaviourPage(),
   history: () => historyDialog(),
   scrimmage: () => scrimmageDialog(),
+  mods: () => modsDialog(),
 };
 
 /** Sign-in (signin.js): set, change or remove the passcode, and lock now. */
@@ -514,6 +527,11 @@ function scrimmageDialog() {
   return openScrimmage({ core, say });
 }
 
+/** Mods & SEED (mods.js): isolated Zenith mods, Safe Mode, one-move Undo and sharing. */
+function modsDialog() {
+  return openMods({ core, say });
+}
+
 /**
  * Settings, scrolled to one setting with its control focused; a setting a dialog draws
  * (drawnIn "devices": reach.lan, "learned": search.learn) opens that dialog at its switch.
@@ -526,6 +544,11 @@ async function showSetting(id) {
   }
   if (entry?.drawnIn === "learned") {
     await learned({ focus: "toggle" });
+    return true;
+  }
+  if (entry?.drawnIn === "studio") {
+    if (!(await go("make"))) return false;
+    shell.toggleDrawer("right", true);
     return true;
   }
   if (!(await go("settings"))) return false;
@@ -558,6 +581,13 @@ function wire() {
         })
       );
     }
+    if (e.detail.id === "studio.folders") {
+      queueMicrotask(() =>
+        saving.then(() => {
+          if (current === "make" && !pane.dataset.app) show("make");
+        })
+      );
+    }
   });
   appsPlace.listen(context());
   // The Settings drawer's foot: History, with its clock.
@@ -571,13 +601,17 @@ function wire() {
   globalThis.addEventListener("zenith:core-restarted", () => {
     core.start().catch(() => {});
   });
-  // Native window close (zenith-host): ask a framed Forge app about unsaved work first.
+  // Native window close (zenith-host): ask a framed Forge app or unsaved Studio work first.
   globalThis.__zenithBeforeClose = (token) =>
     beforeCloseHost({
       token: typeof token === "string" ? token : "",
-      hasApp: appsPlace.hasApp,
+      hasApp: () =>
+        appsPlace.hasApp() || (current === "make" && hasStudioUnsaved()),
       locked: isLocked,
-      mayLeave: (onPrompt) => appsPlace.mayLeaveApp("close", { onPrompt }),
+      mayLeave: (onPrompt) =>
+        appsPlace.hasApp()
+          ? appsPlace.mayLeaveApp("close", { onPrompt })
+          : mayLeaveStudio("close", { onPrompt }),
       post: (msg) => globalThis.ipc?.postMessage(msg),
     });
   // A setting a dialog draws (drawnIn) stays out of the drawer, as out of the columns.
@@ -698,11 +732,26 @@ function wire() {
       openAppNamed(r.id);
     } else if (r.kind === "group") {
       if (r.id === "media") await go("music");
+      else if (r.id === "studio") await go("make");
       else if (r.id === "system") await go("settings");
       else {
         await go("apps");
         say(`${r.label} is planned; its mapped Forge apps are below`);
       }
+    } else if (r.kind === "studio") {
+      const ok = mayLeave();
+      if (ok !== true && !(await ok)) return;
+      appsPlace.leaveApp();
+      delete pane.dataset.app;
+      const view = r.view || "write";
+      const entry = {
+        address: `zenith://make/${view}/${r.id}`,
+        place: "make",
+        view,
+        studioId: r.id,
+      };
+      pane.go(entry);
+      await show("make", null, entry);
     } else if (r.kind === "media") {
       const ok = mayLeave();
       if (ok !== true && !(await ok)) return;
@@ -776,6 +825,20 @@ function wire() {
             place: current,
             seen,
           }),
+        ...(core.remote ? {} : {
+          seed: {
+            status: () => core.get("/api/seed/status"),
+            plan: (prompt, kind) =>
+              core.post("/api/seed/plan", { prompt, kind }),
+            apply: (payload) => core.post("/api/seed/apply", payload),
+            openMods: () => modsDialog(),
+            onInstalled: (answer) => {
+              if (answer?.mods) applyModVisuals(answer.mods);
+              const name = answer?.installed?.name || "New mod";
+              say(`Installed “${name}” in Zenith mods (one-move undoable)`);
+            },
+          },
+        }),
       },
       onSaved: () => {
         say("Wish saved in Zenith. It cannot build changes yet");
@@ -876,6 +939,7 @@ async function start() {
   settings = new Settings(values);
   wire();
   await applyLook();
+  await syncMods(core);
   await startBehaviour({
     core,
     header,
@@ -884,35 +948,34 @@ async function start() {
     openPage: behaviourPage,
   });
   shell.setPanes(1);
-  const first = new URLSearchParams(location.search).get("place") ?? "home";
+  const params = new URLSearchParams(location.search);
+  const first = params.get("place") ?? "home";
+  const viewParam = params.get("view");
+  const initialNav = viewParam
+    ? {
+      address: `${addressOf(first)}/${viewParam}`,
+      place: first,
+      view: viewParam,
+    }
+    : null;
   if (first !== "home" && PLACES.some((x) => x.id === first)) {
-    pane.go({ address: addressOf(first), place: first });
+    pane.go(initialNav ?? { address: addressOf(first), place: first });
   }
-  await show(first);
-  const app = new URLSearchParams(location.search).get("app");
+  await show(first, null, initialNav);
+  const app = params.get("app");
   if (app) await openAppNamed(app);
   // /?ask=text opens Ask with the text in it and its results showing.
-  const ask = new URLSearchParams(location.search).get("ask");
+  const ask = params.get("ask");
   if (ask) await header.ask(ask.slice(0, 200));
-  // /?open=learned opens What Zenith learnt (a link from elsewhere, and the shot hook).
-  if (new URLSearchParams(location.search).get("open") === "learned") {
-    await learned();
-  }
-  // /?open=signin opens Sign-in the same way.
-  if (new URLSearchParams(location.search).get("open") === "signin") {
-    await signinDialog();
-  }
-  // /?open=behaviour opens behaviour sign-in's page.
-  if (new URLSearchParams(location.search).get("open") === "behaviour") {
-    await behaviourPage();
-  }
-  // /?open=history opens History.
-  if (new URLSearchParams(location.search).get("open") === "history") {
-    await historyDialog();
-  }
-  // /?open=scrimmage opens Scrimmage.
-  if (new URLSearchParams(location.search).get("open") === "scrimmage") {
-    await scrimmageDialog();
+  const openParam = params.get("open");
+  if (openParam === "learned") await learned();
+  if (openParam === "signin") await signinDialog();
+  if (openParam === "behaviour") await behaviourPage();
+  if (openParam === "history") await historyDialog();
+  if (openParam === "scrimmage") await scrimmageDialog();
+  if (openParam === "mods") await modsDialog();
+  if (openParam === "change") {
+    header.dispatchEvent(new CustomEvent("z-change-this", { bubbles: true }));
   }
   // A lock from elsewhere (another window, zenithd itself) shows here as soon as it is
   // heard of: a 423 on any call, a word from another window, or this window coming back.

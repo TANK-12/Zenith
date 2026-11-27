@@ -322,7 +322,14 @@ fn the_log_lives_in_the_state_folder() {
 
 #[test]
 fn cli_arguments_reject_unknown_flags_before_opening_a_window() {
-    assert_eq!(parse_args::<_, &str>([]), Ok(CliAction::Run));
+    assert_eq!(
+        parse_args::<_, &str>([]),
+        Ok(CliAction::Run { safe_mode: false })
+    );
+    assert_eq!(
+        parse_args(["--safe-mode"]),
+        Ok(CliAction::Run { safe_mode: true })
+    );
     assert_eq!(parse_args(["--version"]), Ok(CliAction::Version));
     assert_eq!(parse_args(["-V"]), Ok(CliAction::Version));
     assert_eq!(parse_args(["--help"]), Ok(CliAction::Help));
@@ -555,4 +562,37 @@ fn close_guard_pauses_its_timeout_only_while_an_unsaved_dialog_shows() {
         "Discard or clean page closes at once"
     );
     assert!(!g.on_timeout(s4), "already closed");
+}
+
+#[test]
+fn enable_safe_mode_sends_session_token_to_running_zenithd() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = thread::spawn(move || {
+        let mut saw_safe_post = false;
+        for _ in 0..3 {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let resp = if req.starts_with("GET /api/health") {
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 18\r\nConnection: close\r\n\r\n{\"safeMode\":false}"
+            } else if req.starts_with("GET /api/session") {
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 19\r\nConnection: close\r\n\r\n{\"token\":\"tok1234\"}"
+            } else {
+                saw_safe_post = req.starts_with("POST /api/mods/safe-mode")
+                    && req.contains("X-Zenith-Token: tok1234")
+                    && req.contains("\"enabled\":true");
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{\"safeMode\":true}"
+            };
+            let _ = s.write_all(resp.as_bytes());
+        }
+        saw_safe_post
+    });
+
+    assert!(enable_safe_mode(port, Duration::from_secs(2)).is_ok());
+    assert!(handle.join().unwrap());
 }

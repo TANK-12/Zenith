@@ -32,6 +32,17 @@
       "default": true,
       "help": "Results you pick come first next time. Kept on this machine only; What Zenith learnt shows it and forgets it.",
       "drawnIn": "learned"
+    },
+    {
+      "id": "studio.folders",
+      "group": "Shell",
+      "module": "shell.make",
+      "label": "Studio note folders",
+      "type": "folders",
+      "default": [],
+      "max": 8,
+      "drawnIn": "studio",
+      "help": "Extra local folders of Markdown notes shown in Studio Write (one folder per line). Built-in notes always save in Zenith's home folder."
     }
   ]
 }

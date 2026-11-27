@@ -75,6 +75,11 @@
       "builtin": "media"
     },
     {
+      "id": "studio",
+      "label": "Studio",
+      "builtin": "studio"
+    },
+    {
       "id": "wishes",
       "label": "Wishes",
       "builtin": "wishes"

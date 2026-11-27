@@ -123,6 +123,17 @@ impl Item {
         Some((file?, size))
     }
 
+    /// Returns the canonical path only if it is a regular file still inside `root`.
+    pub fn canonical_path(&self) -> Option<PathBuf> {
+        let root = self.root.canonicalize().ok()?;
+        let canon = self.path.canonicalize().ok()?;
+        if !canon.starts_with(&root) {
+            return None;
+        }
+        let meta = fs::symlink_metadata(&canon).ok()?;
+        meta.file_type().is_file().then_some(canon)
+    }
+
     fn to_json(&self) -> Value {
         json::obj([
             ("id", Value::from(self.id.as_str())),

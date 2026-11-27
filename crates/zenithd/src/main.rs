@@ -11,19 +11,20 @@ use zenithd::{Config, Server};
 const HELP: &str = "zenithd: Zenith's core service
 
 Usage:
-  zenithd [serve]            run the service on 127.0.0.1 (port 47860, ZENITH_PORT)
-  zenithd status             list the store's parts, versions and notices
-  zenithd recover            check and repair the store
-  zenithd rollback UNIT      roll a part back one version
-  zenithd roll-forward UNIT  undo the latest rollback of a part
-  zenithd import --dry-run   say what would come over from Forge's settings
-                             (FORGE_CONFIG); writes nothing
-  zenithd signin-reset       forget a forgotten passcode and unlock Zenith
-                             (works whether zenithd is running or not)
-  zenithd --version          print the version and exit
+  zenithd [serve] [--safe-mode]  run the service on 127.0.0.1 (port 47860, ZENITH_PORT)
+                                 --safe-mode starts cleanly with all mods paused
+  zenithd status                 list the store's parts, versions and notices
+  zenithd recover                check and repair the store
+  zenithd rollback UNIT          roll a part back one version
+  zenithd roll-forward UNIT      undo the latest rollback of a part
+  zenithd import --dry-run       say what would come over from Forge's settings
+                                 (FORGE_CONFIG); writes nothing
+  zenithd signin-reset           forget a forgotten passcode and unlock Zenith
+                                 (works whether zenithd is running or not)
+  zenithd --version              print the version and exit
 
 Home: ZENITH_HOME (default ~/.local/share/zenith, or %LOCALAPPDATA%\\Zenith on Windows).
-Repo: ZENITH_REPO.
+Repo: ZENITH_REPO. SEED bridge: ZENITH_SEED_URL (default http://127.0.0.1:8544).
 recover, rollback and roll-forward refuse while zenithd is running:
 use its recovery page then, at http://127.0.0.1:PORT/recovery.";
 
@@ -34,9 +35,13 @@ fn main() -> ExitCode {
         println!("zenithd {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
-    let config = Config::from_env();
+    let mut config = Config::from_env();
     match words.as_slice() {
         [] | ["serve"] => serve(config),
+        ["--safe-mode"] | ["serve", "--safe-mode"] | ["--safe-mode", "serve"] => {
+            config.safe_mode = true;
+            serve(config)
+        }
         ["status"] => status(config),
         ["recover"] => offline(config, |core| {
             let said = core.repair();

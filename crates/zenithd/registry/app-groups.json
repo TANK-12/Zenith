@@ -46,9 +46,9 @@
       "label": "Studio",
       "icon": "make",
       "place": "make",
-      "status": "planned",
+      "status": "built",
       "order": 2,
-      "summary": "Write, edit PDFs, sketch, cut videos, make beats and prepare 3D files in one calm workspace.",
+      "summary": "Write plain-Markdown notes with PDF export, run PDF tools, and sketch on Canvas in one calm workspace (video, beats and 3D views come next).",
       "takes": [
         "Plain-Markdown notes, checklists, long-form book drafting, Office files and Typst PDF export (Notes, SilverBullet, NovelForge, Office, Typeset)",
         "One PDF workbench: merge, split, rotate, compress and pull tables to spreadsheets (PDF, BentoPDF, Tablepull)",

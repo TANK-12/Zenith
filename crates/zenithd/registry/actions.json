@@ -146,6 +146,25 @@
         "compare"
       ],
       "verb": "Open"
+    },
+    {
+      "id": "mods",
+      "title": "Add-ons and SEED",
+      "detail": "Sandboxed Zenith add-ons, SEED AI builder, Safe Mode and shareable files",
+      "words": [
+        "seed",
+        "addons",
+        "addon",
+        "plugins",
+        "safe",
+        "safemode",
+        "grow",
+        "customise",
+        "customize",
+        "share"
+      ],
+      "verb": "Open",
+      "local_only": true
     }
   ]
 }

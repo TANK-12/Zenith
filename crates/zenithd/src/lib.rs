@@ -20,15 +20,18 @@ pub mod http;
 pub mod import;
 pub mod json;
 pub mod media;
+pub mod mods;
 pub mod music;
 pub mod picks;
 pub mod records;
 pub mod recovery;
 pub mod scrimmage;
 pub mod search;
+pub mod seed;
 pub mod server;
 pub mod settings;
 pub mod signin;
+pub mod studio;
 pub mod util;
 pub mod wish;
 

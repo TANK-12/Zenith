@@ -29,6 +29,11 @@ pub struct Config {
     pub forge_socket: PathBuf,
     /// Forge's settings file, read-only (`FORGE_CONFIG`).
     pub forge_config: PathBuf,
+    /// When true (`--safe-mode` or `ZENITH_SAFE_MODE=1`), all Zenith mods and
+    /// visual tweaks are paused on start so Zenith always recovers cleanly.
+    pub safe_mode: bool,
+    /// Optional loopback SEED URL override (`ZENITH_SEED_URL`, default from `registry/mods.json`).
+    pub seed_url: Option<String>,
 }
 
 impl Config {
@@ -59,6 +64,13 @@ impl Config {
         let data =
             env_path("XDG_DATA_HOME").unwrap_or_else(|| user_home.join(".local").join("share"));
         let runtime = env_path("XDG_RUNTIME_DIR").unwrap_or_else(own_runtime_dir);
+        let safe_mode = std::env::var("ZENITH_SAFE_MODE").ok().is_some_and(|v| {
+            matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
+        });
+        let seed_url = std::env::var("ZENITH_SEED_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         Config {
             home,
             repo,
@@ -76,6 +88,8 @@ impl Config {
                     .join("settings.json")
             }),
             user_home,
+            safe_mode,
+            seed_url,
         }
     }
 }

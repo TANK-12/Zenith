@@ -487,6 +487,50 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 needs: Vec::new(),
             })
             .collect(),
+        Some("studio") => {
+            let mut out: Vec<Item> = core
+                .studio
+                .notes
+                .iter()
+                .map(|n| Item {
+                    title: n.title.clone(),
+                    detail: if n.snippet.is_empty() {
+                        format!("Note · {}", n.folder)
+                    } else {
+                        format!("Note · {}", n.snippet)
+                    },
+                    words: format!("note markdown write studio {}", n.filename),
+                    open: json::obj([
+                        ("studio", Value::from(n.id.as_str())),
+                        ("view", Value::from("write")),
+                    ]),
+                    target: format!("studio:note:{}", n.id),
+                    acts: false,
+                    value_words: None,
+                    setting: None,
+                    verb: "Open".to_string(),
+                    needs: Vec::new(),
+                })
+                .collect();
+            for s in &core.studio.sketches {
+                out.push(Item {
+                    title: s.title.clone(),
+                    detail: format!("Sketch · {} strokes", s.strokes),
+                    words: format!("sketch canvas draw studio {}", s.id),
+                    open: json::obj([
+                        ("studio", Value::from(s.id.as_str())),
+                        ("view", Value::from("canvas")),
+                    ]),
+                    target: format!("studio:sketch:{}", s.id),
+                    acts: false,
+                    value_words: None,
+                    setting: None,
+                    verb: "Open".to_string(),
+                    needs: Vec::new(),
+                });
+            }
+            out
+        }
         Some("music") => core
             .music
             .tracks

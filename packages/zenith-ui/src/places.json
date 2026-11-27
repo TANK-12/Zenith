@@ -21,7 +21,7 @@
     },
     {
       "id": "make",
-      "label": "Make",
+      "label": "Studio",
       "icon": "make",
       "address": "zenith://make"
     },

@@ -164,6 +164,74 @@ pub fn page(core: &Core, token: &str, message: Option<&str>, careful: bool) -> S
     b.push_str(&button("/recovery/repair", token, &[], "Check and repair"));
     b.push_str("</div>");
 
+    b.push_str("<h2>Safe Mode and mods</h2><div class=\"card\">");
+    let safe_on = core.mods.safe_mode;
+    b.push_str(&format!(
+        "<p>Safe Mode is <strong>{}</strong>. While Safe Mode is on, every Zenith mod and visual tweak stays paused.</p>",
+        if safe_on { "on" } else { "off" }
+    ));
+    b.push_str(&button(
+        "/recovery/safe-mode",
+        token,
+        &[("enabled", if safe_on { "0" } else { "1" })],
+        if safe_on {
+            "Exit Safe Mode"
+        } else {
+            "Start Safe Mode"
+        },
+    ));
+    let mods_list = core.mods.list_json();
+    let hist = mods_list.get("history");
+    if hist.and_then(|h| h.get("canUndo")) == Some(&Value::Bool(true)) {
+        let what = hist
+            .and_then(|h| h.str_of("undoWhat"))
+            .unwrap_or("last mod change");
+        b.push_str(&button(
+            "/recovery/mods-undo",
+            token,
+            &[],
+            &format!("Undo mod: {what}"),
+        ));
+    }
+    if hist.and_then(|h| h.get("canRedo")) == Some(&Value::Bool(true)) {
+        b.push_str(&button("/recovery/mods-redo", token, &[], "Redo mod"));
+    }
+    let installed = mods_list
+        .get("mods")
+        .and_then(Value::as_array)
+        .unwrap_or(&[]);
+    if installed.is_empty() {
+        b.push_str("<p>No Zenith mods are installed. Core is completely clean.</p>");
+    } else {
+        b.push_str("<table><tr><th>Mod</th><th>Kind</th><th>State</th><th>Action</th></tr>");
+        for m in installed {
+            let id = m.str_of("id").unwrap_or("");
+            let name = m.str_of("name").unwrap_or(id);
+            let kind = m.str_of("kind").unwrap_or("tool");
+            let enabled = m.get("enabled") == Some(&Value::Bool(true));
+            let state = if safe_on && enabled {
+                "paused (Safe Mode)"
+            } else if enabled {
+                "enabled"
+            } else {
+                "switched off"
+            };
+            b.push_str(&format!(
+                "<tr><td><strong>{}</strong></td><td>{}</td><td>{state}</td><td>{}</td></tr>",
+                html(name),
+                html(kind),
+                button(
+                    "/recovery/mod-toggle",
+                    token,
+                    &[("id", id), ("enabled", if enabled { "0" } else { "1" })],
+                    if enabled { "Switch off" } else { "Enable" },
+                )
+            ));
+        }
+        b.push_str("</table>");
+    }
+    b.push_str("</div>");
+
     b.push_str("<h2>What Zenith did by itself</h2><div class=\"card\">");
     if core.notices.is_empty() {
         b.push_str("<p>Nothing since it started.</p>");

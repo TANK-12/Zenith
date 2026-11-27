@@ -1,0 +1,38 @@
+{
+  "about": "Zenith Studio: declarative limits and rules for Write (Markdown notes), PDF tools and Canvas sketches. Built-in notes always save in ZENITH_HOME/studio/notes; optional studio.folders add extra local Markdown folders. Adding a note extension or PDF action is one entry here.",
+  "noteExtensions": ["md", "txt"],
+  "maxNoteBytes": 524288,
+  "maxNotes": 500,
+  "maxSketchBytes": 655360,
+  "maxSketches": 200,
+  "maxPngBytes": 655360,
+  "maxUndo": 50,
+  "pdfRotateDegrees": [90, 180, 270],
+  "pdfTools": [
+    {
+      "id": "merge",
+      "label": "Merge PDFs",
+      "summary": "Combine two or more selected PDFs into one file."
+    },
+    {
+      "id": "split",
+      "label": "Extract pages",
+      "summary": "Pull a page range (such as 1-3 or 2,5) into a new PDF."
+    },
+    {
+      "id": "rotate",
+      "label": "Rotate pages",
+      "summary": "Turn all pages or a chosen range by 90, 180 or 270 degrees."
+    },
+    {
+      "id": "compress",
+      "label": "Compress",
+      "summary": "Recompress streams and object tables for a smaller PDF."
+    },
+    {
+      "id": "extract",
+      "label": "Extract text to Write",
+      "summary": "Pull readable text from a PDF straight into a Markdown note."
+    }
+  ]
+}

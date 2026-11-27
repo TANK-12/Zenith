@@ -30,10 +30,13 @@ use crate::forge::{self, Asked};
 use crate::http::{self, Body, ReadError, Request, Response};
 use crate::json::{self, Value};
 use crate::media;
+use crate::mods;
 use crate::music;
 use crate::recovery;
 use crate::search;
+use crate::seed;
 use crate::signin::{self, Gate, SignIn};
+use crate::studio;
 use crate::util::{random_token, same_secret};
 use crate::wish;
 use std::fs::{self, File};
@@ -55,7 +58,7 @@ pub const MAX_REMOTE_CONNECTIONS: usize = 16;
 /// whether the reach port is open. Kept here rather than in the settings
 /// registry, so rolling the registry back can never loosen it.
 /// Settings only the main machine may change (search offers them nowhere else).
-pub(crate) const LOCAL_ONLY_SETTINGS: [&str; 2] = ["reach.lan", "music.folders"];
+pub(crate) const LOCAL_ONLY_SETTINGS: [&str; 3] = ["reach.lan", "music.folders", "studio.folders"];
 
 /// The largest sign-in body: far more than any passcode needs.
 const SIGNIN_BODY: usize = 4096;
@@ -416,9 +419,15 @@ fn serve(shared: &Shared, mut stream: TcpStream, remote: bool) {
     let _ = stream.flush();
 }
 
-fn secure(resp: Response) -> Response {
-    resp.with("Content-Security-Policy", CSP)
-        .with("X-Content-Type-Options", "nosniff")
+fn secure(mut resp: Response) -> Response {
+    let has_csp = resp
+        .headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("content-security-policy"));
+    if !has_csp {
+        resp = resp.with("Content-Security-Policy", CSP);
+    }
+    resp.with("X-Content-Type-Options", "nosniff")
         // same-origin, not no-referrer: under no-referrer Chrome sends Origin: null on
         // form posts, and the recovery page's forms would be refused.
         .with("Referrer-Policy", "same-origin")
@@ -493,10 +502,12 @@ fn remote_gate(shared: &Shared, req: &Request, m: &str, p: &str) -> Option<Respo
         ));
     }
     if m == "POST"
-        && matches!(
+        && (matches!(
             p,
             "/api/devices/code" | "/api/devices/revoke" | "/api/forge/start"
-        )
+        ) || p.starts_with("/api/seed/")
+            || p.starts_with("/api/mods/")
+            || p.starts_with("/api/studio/pdf/"))
     {
         return Some(Response::error(
             403,
@@ -633,11 +644,45 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
         if let Some(rest) = p.strip_prefix("/ui/") {
             return static_file(shared, rest, req);
         }
+        if let Some(rest) = p.strip_prefix("/mods/") {
+            return mod_file(shared, rest);
+        }
         if let Some(id) = p.strip_prefix("/api/music/play/") {
             return music_play(shared, id, req);
         }
         if let Some(id) = p.strip_prefix("/api/media/stream/") {
             return media_stream(shared, id, req);
+        }
+        if let Some(id) = p.strip_prefix("/api/studio/file/") {
+            return studio_file(shared, id, req);
+        }
+        if let Some(id) = p.strip_prefix("/api/studio/note/") {
+            let mut core = lock(&shared.core);
+            let extra = core.studio_folders();
+            let user_home = core.config.user_home.clone();
+            let rules = core.studio_rules.clone();
+            if core.studio.notes.is_empty() {
+                core.studio.refresh_notes(&extra, &user_home, &rules);
+            }
+            return match core.studio.read_note(id, &rules) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(404, &e),
+            };
+        }
+        if let Some(id) = p.strip_prefix("/api/studio/sketch/") {
+            let core = lock(&shared.core);
+            let rules = core.studio_rules.clone();
+            return match core.studio.read_sketch(id, &rules) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(404, &e),
+            };
+        }
+        if let Some(id) = p.strip_prefix("/api/mods/export/") {
+            let core = lock(&shared.core);
+            return match core.mods.export_bundle(id) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(404, &e),
+            };
         }
     }
     match (m, p) {
@@ -690,6 +735,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
                 ),
                 ("locked", Value::Bool(locked)),
                 ("passcode", Value::Bool(shared.signin.has_passcode())),
+                ("safeMode", Value::Bool(core.mods.safe_mode)),
             ]);
             // Notices name files and settings: none while Zenith is locked.
             if !locked {
@@ -734,6 +780,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             refresh_forge(shared, false);
             refresh_music(shared, false);
             refresh_media(shared, false);
+            refresh_studio(shared, false);
             Response::json(200, &search::search(&lock(&shared.core), q, remote))
         }
         ("GET", "/api/search/learned") => {
@@ -812,6 +859,28 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             Response::json(200, &core.scrimmage.snapshot(&core.scrimmage_registry))
                 .with("Cache-Control", "no-store")
         }
+        ("GET", "/api/studio") => {
+            refresh_media(shared, false);
+            refresh_studio(shared, true);
+            let core = lock(&shared.core);
+            Response::json(200, &core.studio.snapshot_json(&core.media))
+                .with("Cache-Control", "no-store")
+        }
+        ("GET", "/api/studio/pdfs") => {
+            refresh_media(shared, true);
+            refresh_studio(shared, true);
+            let core = lock(&shared.core);
+            Response::json(200, &core.studio.pdf_list_json(&core.media))
+                .with("Cache-Control", "no-store")
+        }
+        ("GET", "/api/mods") => {
+            let core = lock(&shared.core);
+            Response::json(200, &core.mods.list_json()).with("Cache-Control", "no-store")
+        }
+        ("GET", "/api/seed/status") => {
+            let url = lock(&shared.core).seed_url();
+            Response::json(200, &seed::status(&url)).with("Cache-Control", "no-store")
+        }
         ("POST", "/pair") => pair_post(shared, req, remote, &origins),
         ("POST", _) if p.starts_with("/recovery/") => recovery_action(shared, req, &origins),
         ("POST", _) => api_post(shared, req, remote, &origins),
@@ -832,6 +901,10 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/forge/apps"
             | "/api/devices"
             | "/api/scrimmage"
+            | "/api/studio"
+            | "/api/studio/pdfs"
+            | "/api/mods"
+            | "/api/seed/status"
             | "/api/signin"
             | "/api/behaviour",
         )
@@ -1063,6 +1136,15 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     }
     if p == "/api/forge/start" {
         return forge_start(shared, &body);
+    }
+    if p == "/api/seed/plan" || p == "/api/seed/apply" {
+        if remote {
+            return Response::error(403, "SEED builds run on the main machine only");
+        }
+        return seed_post(shared, p, &body);
+    }
+    if p.starts_with("/api/studio/pdf/") {
+        return studio_pdf_post(shared, p, &body);
     }
     if p == "/api/devices/code" || p == "/api/devices/revoke" {
         // Another device never gets here (remote_gate); checked again all the same.
@@ -1357,6 +1439,167 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
                 Err(e) => Response::error(400, &e),
             }
         }
+        "/api/studio/notes/save" => {
+            let extra = core.studio_folders();
+            let user_home = core.config.user_home.clone();
+            let rules = core.studio_rules.clone();
+            if core.studio.notes.is_empty() {
+                core.studio.refresh_notes(&extra, &user_home, &rules);
+            }
+            let title = body.str_of("title").unwrap_or("");
+            let content = body.str_of("content").unwrap_or("");
+            match core.studio.save_note(
+                body.str_of("id"),
+                title,
+                content,
+                &extra,
+                &user_home,
+                &rules,
+            ) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/studio/notes/delete" => {
+            let extra = core.studio_folders();
+            let user_home = core.config.user_home.clone();
+            let rules = core.studio_rules.clone();
+            if core.studio.notes.is_empty() {
+                core.studio.refresh_notes(&extra, &user_home, &rules);
+            }
+            let id = body.str_of("id").unwrap_or("");
+            match core.studio.delete_note(id, &extra, &user_home, &rules) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/studio/notes/export-pdf" => {
+            let title = body.str_of("title").unwrap_or("");
+            let content = body.str_of("content").unwrap_or("");
+            match core.studio.export_note_pdf(title, content) {
+                Ok(file) => {
+                    let mut out = file.to_json();
+                    out.set(
+                        "streamUrl",
+                        Value::from(format!("/api/studio/file/{}", file.id)),
+                    );
+                    Response::json(200, &json::obj([("file", out)]))
+                }
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/studio/sketches/save" => {
+            let rules = core.studio_rules.clone();
+            let title = body.str_of("title").unwrap_or("");
+            let width = body.get("width").and_then(Value::as_f64).unwrap_or(960.0) as u32;
+            let height = body.get("height").and_then(Value::as_f64).unwrap_or(560.0) as u32;
+            let bg = body.str_of("background").unwrap_or("transparent");
+            let strokes = body
+                .get("strokes")
+                .cloned()
+                .unwrap_or_else(|| Value::Arr(Vec::new()));
+            let png = body.str_of("pngDataUrl");
+            match core.studio.save_sketch(
+                &crate::studio::SketchSave {
+                    id: body.str_of("id"),
+                    title,
+                    width,
+                    height,
+                    background: bg,
+                    strokes: &strokes,
+                    png_data_url: png,
+                },
+                &rules,
+            ) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/studio/sketches/delete" => {
+            let rules = core.studio_rules.clone();
+            let id = body.str_of("id").unwrap_or("");
+            match core.studio.delete_sketch(id, &rules) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/studio/undo" | "/api/studio/redo" => {
+            let redo = p.ends_with("redo");
+            let extra = core.studio_folders();
+            let user_home = core.config.user_home.clone();
+            let rules = core.studio_rules.clone();
+            match core.studio.step_undo(redo, &extra, &user_home, &rules) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/mods/toggle" => {
+            let id = body.str_of("id").unwrap_or("");
+            let enabled = !matches!(body.get("enabled"), Some(Value::Bool(false)));
+            let rules = core.mods_rules.clone();
+            match core.mods.toggle(id, enabled, &rules) {
+                Ok(said) => Response::json(
+                    200,
+                    &json::obj([("said", Value::from(said)), ("mods", core.mods.list_json())]),
+                ),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/mods/remove" => {
+            let id = body.str_of("id").unwrap_or("");
+            let rules = core.mods_rules.clone();
+            match core.mods.remove(id, &rules) {
+                Ok(said) => Response::json(
+                    200,
+                    &json::obj([("said", Value::from(said)), ("mods", core.mods.list_json())]),
+                ),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/mods/undo" | "/api/mods/redo" => {
+            let redo = p.ends_with("redo");
+            match core.mods.step(redo) {
+                Ok(what) => Response::json(
+                    200,
+                    &json::obj([
+                        ("what", what.map(Value::from).unwrap_or(Value::Null)),
+                        ("mods", core.mods.list_json()),
+                    ]),
+                ),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/mods/inspect" => {
+            let bundle = body.get("bundle").unwrap_or(&body);
+            let allow_restricted = matches!(body.get("allowRestricted"), Some(Value::Bool(true)));
+            let rules = core.mods_rules.clone();
+            match core.mods.inspect_bundle(bundle, allow_restricted, &rules) {
+                Ok(v) => Response::json(200, &v),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/mods/import" => {
+            let bundle = body.get("bundle").unwrap_or(&body);
+            let allow_restricted = matches!(body.get("allowRestricted"), Some(Value::Bool(true)));
+            let rules = core.mods_rules.clone();
+            match core.mods.import_bundle(bundle, allow_restricted, &rules) {
+                Ok((m, rep)) => Response::json(
+                    200,
+                    &json::obj([
+                        ("ok", Value::Bool(true)),
+                        ("installed", m.summary_json(core.mods.safe_mode)),
+                        ("safety", rep.to_json()),
+                        ("mods", core.mods.list_json()),
+                    ]),
+                ),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/mods/safe-mode" => {
+            let on = !matches!(body.get("enabled"), Some(Value::Bool(false)));
+            core.mods.safe_mode = on;
+            Response::json(200, &core.mods.list_json())
+        }
         _ => Response::text(404, "not found"),
     }
 }
@@ -1404,7 +1647,248 @@ pub(crate) fn is_careful(core: &Core, p: &str, body: &Value) -> bool {
                 }
             })
             .is_some_and(|c| c.set.iter().any(|(id, _, _)| listed("settings", id))),
+        // Enabling mods, redoing a mod revision, or leaving Safe Mode are careful;
+        // turning Safe Mode on, disabling a mod or undoing remain always available.
+        "/api/mods/redo" => true,
+        "/api/mods/safe-mode" => matches!(body.get("enabled"), Some(Value::Bool(false))),
+        "/api/mods/toggle" => !matches!(body.get("enabled"), Some(Value::Bool(false))),
         _ => false,
+    }
+}
+
+/// Runs Studio PDF tool subprocesses (`qpdf`, `pdftotext`, `pdfinfo`) outside
+/// the `shared.core` mutex so other API requests never stall on a large PDF.
+fn studio_pdf_post(shared: &Shared, p: &str, body: &Value) -> Response {
+    match p {
+        "/api/studio/pdf/info" => {
+            let id = body.str_of("id").unwrap_or("");
+            let resolved = {
+                let core = lock(&shared.core);
+                core.studio.resolve_pdf(id, &core.media)
+            };
+            match resolved {
+                Ok((path, title)) => Response::json(200, &studio::run_pdf_info(id, &path, &title)),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/studio/pdf/merge" => {
+            let ids: Vec<String> = body
+                .get("ids")
+                .and_then(Value::as_array)
+                .unwrap_or(&[])
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+            if ids.len() < 2 {
+                return Response::error(400, "Pick at least two PDFs to merge");
+            }
+            if ids.len() > 24 {
+                return Response::error(400, "Merge up to 24 PDFs at once");
+            }
+            let prep: Result<(Vec<PathBuf>, PathBuf), String> = {
+                let core = lock(&shared.core);
+                let mut paths = Vec::with_capacity(ids.len());
+                let mut err = None;
+                for id in &ids {
+                    match core.studio.resolve_pdf(id, &core.media) {
+                        Ok((path, _)) => paths.push(path),
+                        Err(e) => {
+                            err = Some(e);
+                            break;
+                        }
+                    }
+                }
+                match err {
+                    Some(e) => Err(e),
+                    None => Ok((paths, core.studio.outputs_dir())),
+                }
+            };
+            let (paths, outputs_dir) = match prep {
+                Ok(x) => x,
+                Err(e) => return Response::error(400, &e),
+            };
+            let name = match studio::run_pdf_merge(&paths, body.str_of("name"), &outputs_dir) {
+                Ok(n) => n,
+                Err(e) => return Response::error(400, &e),
+            };
+            let file = {
+                let mut core = lock(&shared.core);
+                core.studio.refresh_outputs();
+                core.studio.find_output_by_name(&name)
+            };
+            match file {
+                Some(file) => {
+                    let mut out = file.to_json();
+                    out.set(
+                        "streamUrl",
+                        Value::from(format!("/api/studio/file/{}", file.id)),
+                    );
+                    Response::json(200, &json::obj([("file", out)]))
+                }
+                None => Response::error(500, "Merged PDF could not be indexed"),
+            }
+        }
+        "/api/studio/pdf/split" => {
+            let id = body.str_of("id").unwrap_or("");
+            let pages = body.str_of("pages").unwrap_or("");
+            let prep = {
+                let core = lock(&shared.core);
+                core.studio
+                    .resolve_pdf(id, &core.media)
+                    .map(|(src, title)| (src, title, core.studio.outputs_dir()))
+            };
+            let (src, title, outputs_dir) = match prep {
+                Ok(x) => x,
+                Err(e) => return Response::error(400, &e),
+            };
+            let name = match studio::run_pdf_split(&src, &title, pages, &outputs_dir) {
+                Ok(n) => n,
+                Err(e) => return Response::error(400, &e),
+            };
+            let file = {
+                let mut core = lock(&shared.core);
+                core.studio.refresh_outputs();
+                core.studio.find_output_by_name(&name)
+            };
+            match file {
+                Some(file) => {
+                    let mut out = file.to_json();
+                    out.set(
+                        "streamUrl",
+                        Value::from(format!("/api/studio/file/{}", file.id)),
+                    );
+                    Response::json(200, &json::obj([("file", out)]))
+                }
+                None => Response::error(500, "Split PDF could not be indexed"),
+            }
+        }
+        "/api/studio/pdf/rotate" => {
+            let id = body.str_of("id").unwrap_or("");
+            let degrees = body.get("degrees").and_then(Value::as_f64).unwrap_or(90.0) as u32;
+            let pages = body.str_of("pages");
+            let prep = {
+                let core = lock(&shared.core);
+                core.studio
+                    .resolve_pdf(id, &core.media)
+                    .map(|(src, title)| (src, title, core.studio.outputs_dir()))
+            };
+            let (src, title, outputs_dir) = match prep {
+                Ok(x) => x,
+                Err(e) => return Response::error(400, &e),
+            };
+            let name = match studio::run_pdf_rotate(&src, &title, degrees, pages, &outputs_dir) {
+                Ok(n) => n,
+                Err(e) => return Response::error(400, &e),
+            };
+            let file = {
+                let mut core = lock(&shared.core);
+                core.studio.refresh_outputs();
+                core.studio.find_output_by_name(&name)
+            };
+            match file {
+                Some(file) => {
+                    let mut out = file.to_json();
+                    out.set(
+                        "streamUrl",
+                        Value::from(format!("/api/studio/file/{}", file.id)),
+                    );
+                    Response::json(200, &json::obj([("file", out)]))
+                }
+                None => Response::error(500, "Rotated PDF could not be indexed"),
+            }
+        }
+        "/api/studio/pdf/compress" => {
+            let id = body.str_of("id").unwrap_or("");
+            let prep = {
+                let core = lock(&shared.core);
+                core.studio
+                    .resolve_pdf(id, &core.media)
+                    .map(|(src, title)| (src, title, core.studio.outputs_dir()))
+            };
+            let (src, title, outputs_dir) = match prep {
+                Ok(x) => x,
+                Err(e) => return Response::error(400, &e),
+            };
+            let (name, before_size) = match studio::run_pdf_compress(&src, &title, &outputs_dir) {
+                Ok(x) => x,
+                Err(e) => return Response::error(400, &e),
+            };
+            let file = {
+                let mut core = lock(&shared.core);
+                core.studio.refresh_outputs();
+                core.studio.find_output_by_name(&name)
+            };
+            match file {
+                Some(file) => {
+                    let mut out = file.to_json();
+                    out.set(
+                        "streamUrl",
+                        Value::from(format!("/api/studio/file/{}", file.id)),
+                    );
+                    Response::json(
+                        200,
+                        &json::obj([
+                            ("file", out),
+                            ("beforeSize", Value::from(before_size)),
+                            ("afterSize", Value::from(file.size)),
+                        ]),
+                    )
+                }
+                None => Response::error(500, "Compressed PDF could not be indexed"),
+            }
+        }
+        "/api/studio/pdf/extract" => {
+            let id = body.str_of("id").unwrap_or("");
+            let save_as_note = matches!(body.get("saveAsNote"), Some(Value::Bool(true)));
+            let prep = {
+                let core = lock(&shared.core);
+                core.studio
+                    .resolve_pdf(id, &core.media)
+                    .map(|(src, title)| (src, title, core.studio_rules.max_note_bytes))
+            };
+            let (src, title, max_note_bytes) = match prep {
+                Ok(x) => x,
+                Err(e) => return Response::error(400, &e),
+            };
+            let raw = match studio::run_pdf_extract(&src) {
+                Ok(t) => t,
+                Err(e) => return Response::error(400, &e),
+            };
+            let header = format!("# {title}\n\n");
+            let max_body = if save_as_note {
+                max_note_bytes.saturating_sub(header.len() + 1)
+            } else {
+                max_note_bytes
+            };
+            let text = studio::truncate_utf8(&raw, max_body);
+            let mut out = json::obj([
+                ("title", Value::from(title.as_str())),
+                ("text", Value::from(text.as_str())),
+            ]);
+            if save_as_note {
+                let md = format!("{header}{text}\n");
+                let mut core = lock(&shared.core);
+                let extra = core.studio_folders();
+                let user_home = core.config.user_home.clone();
+                let rules = core.studio_rules.clone();
+                match core
+                    .studio
+                    .save_note(None, &title, &md, &extra, &user_home, &rules)
+                {
+                    Ok(saved) => {
+                        if let Some(note) = saved.get("note") {
+                            out.set("note", note.clone());
+                        }
+                        if let Some(undo) = saved.get("undo") {
+                            out.set("undo", undo.clone());
+                        }
+                    }
+                    Err(e) => return Response::error(400, &e),
+                }
+            }
+            Response::json(200, &out)
+        }
+        _ => Response::text(404, "not found"),
     }
 }
 
@@ -1632,9 +2116,10 @@ fn signin_post(shared: &Shared, req: &Request, step: &str, body: &Value) -> Resp
     resp.with("Cache-Control", "no-store")
 }
 
-/// Whether a recovery step changes a careful setting: undoing or redoing a
-/// change of one, or moving the settings unit back or forward (which may).
-fn recovery_careful(core: &Core, path: &str, unit: &str) -> bool {
+/// Whether a recovery step changes a careful setting or re-enables mods:
+/// undoing/redoing a careful setting, rolling the settings unit, redoing mods,
+/// turning Safe Mode off, or enabling a mod.
+fn recovery_careful(core: &Core, path: &str, unit: &str, enabled: Option<&str>) -> bool {
     match path {
         "/recovery/settings-undo" => is_careful(core, "/api/settings/undo", &Value::Null),
         "/recovery/settings-redo" => is_careful(core, "/api/settings/redo", &Value::Null),
@@ -1646,6 +2131,9 @@ fn recovery_careful(core: &Core, path: &str, unit: &str) -> bool {
                     .and_then(Value::as_array)
                     .is_some_and(|l| !l.is_empty())
         }
+        "/recovery/mods-redo" => true,
+        "/recovery/safe-mode" => enabled == Some("0"),
+        "/recovery/mod-toggle" => enabled != Some("0"),
         _ => false,
     }
 }
@@ -1701,10 +2189,11 @@ fn recovery_action(shared: &Shared, req: &Request, origins: &[String]) -> Respon
         return Response::see_other("/recovery").with("Cache-Control", "no-store");
     }
     let unit = field("unit").unwrap_or("");
+    let enabled_field = field("enabled");
     let careful = shared.behaviour.careful();
     let message = {
         let mut core = lock(&shared.core);
-        if careful && recovery_careful(&core, req.path.as_str(), unit) {
+        if careful && recovery_careful(&core, req.path.as_str(), unit, enabled_field) {
             *lock(&shared.flash) = Some(
                 "Nothing changed: typing or mouse rhythm looks unfamiliar, and this changes a careful setting. Confirm your passcode first.".into(),
             );
@@ -1722,6 +2211,30 @@ fn recovery_action(shared: &Shared, req: &Request, origins: &[String]) -> Respon
                 match core.step_settings(req.path.ends_with("redo")) {
                     Ok((Some(what), _)) => format!("Done: {what}."),
                     Ok((None, _)) => "There was nothing to do.".into(),
+                    Err(e) => format!("Nothing changed: {e}."),
+                }
+            }
+            "/recovery/safe-mode" => {
+                let on = field("enabled") != Some("0");
+                core.mods.safe_mode = on;
+                if on {
+                    "Safe Mode is now on. All Zenith mods and visual tweaks are paused.".into()
+                } else {
+                    "Safe Mode is now off.".into()
+                }
+            }
+            "/recovery/mod-toggle" => {
+                let id = field("id").unwrap_or("");
+                let on = field("enabled") != Some("0");
+                let rules = core.mods_rules.clone();
+                core.mods
+                    .toggle(id, on, &rules)
+                    .unwrap_or_else(|e| format!("Nothing changed: {e}."))
+            }
+            "/recovery/mods-undo" | "/recovery/mods-redo" => {
+                match core.mods.step(req.path.ends_with("redo")) {
+                    Ok(Some(what)) => format!("Done: {what}."),
+                    Ok(None) => "There was nothing to undo or redo for mods.".into(),
                     Err(e) => format!("Nothing changed: {e}."),
                 }
             }
@@ -1770,6 +2283,180 @@ fn refresh_media(shared: &Shared, always: bool) {
         let listing = j.run();
         lock(&shared.core).store_media(listing);
     }
+}
+
+/// Refreshes Studio notes, sketches and outputs (throttled to 5 s when not forced).
+fn refresh_studio(shared: &Shared, always: bool) {
+    let mut core = lock(&shared.core);
+    if !always
+        && core
+            .studio_at
+            .is_some_and(|t| t.elapsed() < crate::core::FORGE_FRESH)
+    {
+        return;
+    }
+    let extra = core.studio_folders();
+    let user_home = core.config.user_home.clone();
+    let rules = core.studio_rules.clone();
+    core.studio.refresh(&extra, &user_home, &rules);
+    core.studio_at = Some(Instant::now());
+}
+
+/// Streams a Studio output file (exported/processed PDF or Canvas PNG) by id.
+fn studio_file(shared: &Shared, id: &str, req: &Request) -> Response {
+    let opened = {
+        let mut core = lock(&shared.core);
+        core.studio.open_output(id).or_else(|| {
+            core.studio.refresh_outputs();
+            core.studio.open_output(id)
+        })
+    };
+    let Some((file, size, name, mime)) = opened else {
+        return Response::error(404, "That Studio file was not found");
+    };
+    let mut resp = file_response(file, size, &name, req.header("range"), "no-store");
+    if resp.status == 200 || resp.status == 206 {
+        for (k, v) in &mut resp.headers {
+            if k == "Content-Type" {
+                v.clone_from(&mime);
+            }
+        }
+    }
+    resp
+}
+
+/// Serves an isolated mod file under a strict null-origin CSP sandbox.
+fn mod_file(shared: &Shared, rest: &str) -> Response {
+    let trimmed = rest.trim_matches('/');
+    let (id, rel) = trimmed.split_once('/').unwrap_or((trimmed, ""));
+    let core = lock(&shared.core);
+    match core.mods.serve_file(id, rel) {
+        Ok((body, ctype, csp)) => Response::new(200, &ctype, body)
+            .with("Content-Security-Policy", &csp)
+            .with("Cache-Control", "no-store"),
+        Err((status, msg)) => Response::new(
+            status,
+            "text/html; charset=utf-8",
+            format!(
+                "<!doctype html><meta charset=\"utf-8\"><title>Zenith Mod</title><h1>{}</h1>",
+                crate::util::html(&msg)
+            ),
+        )
+        .with("Content-Security-Policy", &mods::sandbox_csp(&[]))
+        .with("Cache-Control", "no-store"),
+    }
+}
+
+/// Bridges Zenith's `Change this` to SEED (`/api/v1/engine/plan` and `/api/v1/engine/apply`),
+/// running TCP calls outside the core lock and independently auditing every candidate mod.
+fn seed_post(shared: &Shared, path: &str, body: &Value) -> Response {
+    let (seed_url, rules) = {
+        let core = lock(&shared.core);
+        (core.seed_url(), core.mods_rules.clone())
+    };
+    if path == "/api/seed/plan" {
+        let prompt = body.str_of("prompt").unwrap_or("").trim();
+        if prompt.is_empty() {
+            return Response::error(400, "Describe what you want SEED to build");
+        }
+        let kind = body.str_of("kind").unwrap_or("tool");
+        let mut req_payload =
+            json::obj([("prompt", Value::from(prompt)), ("kind", Value::from(kind))]);
+        if let Some(pid) = body.str_of("providerId").filter(|s| !s.is_empty()) {
+            req_payload.set("provider_id", Value::from(pid));
+        }
+        if let Some(model) = body.str_of("model").filter(|s| !s.is_empty()) {
+            req_payload.set("model", Value::from(model));
+        }
+        return match seed::engine_plan(&seed_url, &req_payload) {
+            Ok(mut res) => {
+                if let (Some(manifest), Some(files)) = (res.get("manifest"), res.get("files")) {
+                    let zenith_audit = mods::audit_mod(manifest, files, false, &rules);
+                    res.set("zenithSafety", zenith_audit.to_json());
+                }
+                Response::json(200, &res)
+            }
+            Err((code, msg)) => Response::error(code, &msg),
+        };
+    }
+
+    // /api/seed/apply: accept an already-planned (manifest, files), or plan via SEED first.
+    let allow_restricted = matches!(body.get("allowRestricted"), Some(Value::Bool(true)));
+    let summary = body.str_of("summary").map(String::from);
+    let (manifest, files) = match (body.get("manifest"), body.get("files")) {
+        (Some(m), Some(f)) if m.as_object().is_some() && f.as_object().is_some() => {
+            (m.clone(), f.clone())
+        }
+        _ => {
+            let prompt = body.str_of("prompt").unwrap_or("").trim();
+            if prompt.is_empty() {
+                return Response::error(400, "Send a planned mod (manifest + files) or a prompt");
+            }
+            let req_payload = json::obj([
+                ("prompt", Value::from(prompt)),
+                ("kind", Value::from(body.str_of("kind").unwrap_or("tool"))),
+            ]);
+            match seed::engine_plan(&seed_url, &req_payload) {
+                Ok(res) => match (res.get("manifest"), res.get("files")) {
+                    (Some(m), Some(f)) => (m.clone(), f.clone()),
+                    _ => {
+                        return Response::error(502, "SEED did not return a mod manifest and files")
+                    }
+                },
+                Err((code, msg)) => return Response::error(code, &msg),
+            }
+        }
+    };
+
+    // Install into Zenith's isolated mods/ store (one-move undoable) under our own audit.
+    let installed_res = {
+        let mut core = lock(&shared.core);
+        core.mods
+            .install(
+                &manifest,
+                &files,
+                allow_restricted,
+                summary.as_deref(),
+                &rules,
+            )
+            .map(|(m, rep)| {
+                (
+                    m.summary_json(core.mods.safe_mode),
+                    rep,
+                    core.mods.list_json(),
+                )
+            })
+    };
+    let (installed_summary, report, mods_state) = match installed_res {
+        Ok(ok) => ok,
+        Err(e) => return Response::error(400, &e),
+    };
+
+    // Best-effort mirror to SEED's /api/v1/engine/apply so SEED's store stays aligned too.
+    let mirror_payload = json::obj([
+        ("manifest", manifest),
+        ("files", files),
+        ("allow_restricted", Value::Bool(allow_restricted)),
+        (
+            "summary",
+            Value::from(
+                summary
+                    .as_deref()
+                    .unwrap_or("Applied from Zenith Change this"),
+            ),
+        ),
+    ]);
+    let seed_synced = seed::engine_apply(&seed_url, &mirror_payload).is_ok();
+    Response::json(
+        200,
+        &json::obj([
+            ("ok", Value::Bool(true)),
+            ("installed", installed_summary),
+            ("safety", report.to_json()),
+            ("mods", mods_state),
+            ("seedSynced", Value::Bool(seed_synced)),
+        ]),
+    )
 }
 
 /// Streams a scanned video, document or image by id with byte-range support.

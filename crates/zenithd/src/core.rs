@@ -11,11 +11,13 @@ use crate::config::Config;
 use crate::forge;
 use crate::json::{self, Value};
 use crate::media;
+use crate::mods;
 use crate::music;
 use crate::picks::Picks;
 use crate::records::Records;
 use crate::scrimmage::Scrimmage;
 use crate::settings::{self, Registry, Settings};
+use crate::studio;
 use crate::util::now_ms;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -93,6 +95,16 @@ pub struct Core {
     pub scrimmage_registry: Value,
     /// Skill map and timestamp-locked scrimmage drills.
     pub scrimmage: Scrimmage,
+    /// `registry/studio.json`: Studio Write, PDF and Canvas rules.
+    pub studio_rules: studio::Rules,
+    /// Zenith Studio state (notes, sketches, outputs, undo history).
+    pub studio: studio::Studio,
+    /// When Studio notes/sketches were last scanned from disk.
+    pub studio_at: Option<Instant>,
+    /// `registry/mods.json`: isolated mods and SEED bridge rules.
+    pub mods_rules: mods::Rules,
+    /// Isolated Zenith mods loader and one-move undo store.
+    pub mods: mods::ModStore,
 }
 
 impl Core {
@@ -100,10 +112,16 @@ impl Core {
     /// what goes wrong becomes a notice.
     pub fn open(config: Config) -> Core {
         let (media_state, media_note) = media::MediaState::load(&config.home);
+        let mut mods_store = mods::ModStore::open(&config.home, config.safe_mode);
+        let mods_note = mods_store.notice.take();
+        let studio_state = studio::Studio::open(&config.home);
         let mut core = Core {
             records: Records::new(&config.home),
             picks: Picks::load(&config.home),
             scrimmage: Scrimmage::new(&config.home),
+            studio: studio_state,
+            studio_at: None,
+            mods: mods_store,
             config,
             store: None,
             store_error: None,
@@ -126,9 +144,17 @@ impl Core {
             forge: forge::Listing::default(),
             forge_at: None,
             scrimmage_registry: Value::Null,
+            studio_rules: studio::Rules::from(&Value::Null),
+            mods_rules: mods::Rules::from(&Value::Null),
         };
         if let Some(note) = media_note {
             core.notice(note);
+        }
+        if let Some(note) = mods_note {
+            core.notice(note);
+        }
+        if core.config.safe_mode {
+            core.notice("Started in Safe Mode: all Zenith mods and visual tweaks are paused.");
         }
         core.settings_sources = core.own_registry("settings-sources.json");
         core.search_sources = core.own_registry("search-sources.json");
@@ -141,6 +167,8 @@ impl Core {
         core.app_groups = core.own_registry("app-groups.json");
         core.forge_registry = core.own_registry("forge.json");
         core.scrimmage_registry = core.own_registry("scrimmage.json");
+        core.studio_rules = studio::Rules::from(&core.own_registry("studio.json"));
+        core.mods_rules = mods::Rules::from(&core.own_registry("mods.json"));
         core.start_store();
         core
     }
@@ -624,6 +652,27 @@ impl Core {
                 })
             })
             .unwrap_or_default()
+    }
+
+    /// The extra folders the `studio.folders` setting names now.
+    pub fn studio_folders(&self) -> Vec<String> {
+        self.value_of("studio.folders")
+            .and_then(|v| {
+                v.as_array().map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
+            })
+            .unwrap_or_default()
+    }
+
+    /// Configured SEED bridge URL (`ZENITH_SEED_URL` override or `registry/mods.json`).
+    pub fn seed_url(&self) -> String {
+        self.config
+            .seed_url
+            .clone()
+            .unwrap_or_else(|| self.mods_rules.seed_url.clone())
     }
 
     /// Forge's apps, read again when the last reading is older than
