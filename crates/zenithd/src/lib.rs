@@ -22,6 +22,7 @@ pub mod json;
 pub mod media;
 pub mod mods;
 pub mod music;
+pub mod nl;
 pub mod picks;
 pub mod records;
 pub mod recovery;

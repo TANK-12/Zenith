@@ -19,6 +19,21 @@ export function toHeaderResults(answer, allowedSettings = null) {
       if (open.answer !== undefined) {
         kind = "answer";
         extra.copy = String(open.answer);
+      } else if (open.nl_run !== undefined) {
+        kind = "nl-run";
+        id = String(open.action_id ?? "");
+        extra.query = String(open.nl_run);
+      } else if (open.nl_undo) {
+        kind = "nl-undo";
+        id = String(open.undoes ?? "");
+      } else if (open.nl_confirm !== undefined) {
+        kind = "nl-confirm";
+        id = String(open.nl_confirm);
+        extra.count = Number(open.count ?? 0);
+      } else if (open.file) {
+        kind = "file";
+        id = String(open.file);
+        extra.folder = String(open.folder ?? "");
       } else if (open.set) {
         kind = "do";
         id = open.set;
@@ -238,3 +253,11 @@ export function withValues(values) {
 
 /** The pane's address for a place. */
 export const addressOf = (place) => `zenith://${place}`;
+
+/** Short summary line for the NL conversational context chip. */
+export function nlContextText(ctx) {
+  if (!ctx?.active) return "";
+  const sum = String(ctx.summary ?? ctx.label ?? "").trim();
+  const hint = String(ctx.hint ?? "more, less or undo").trim();
+  return sum ? `${sum} · ${hint}` : "";
+}

@@ -584,6 +584,80 @@ z-header {
   display: none !important;
 }
 
+/* Conversational NL follow-up chip: floats cleanly under Ask without shifting header fit. */
+.z-nl-chip {
+  position: absolute;
+  top: calc(100% + var(--z-space-2));
+  right: 0;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  gap: var(--z-space-2);
+  max-width: min(32rem, calc(100vw - 2rem));
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--z-border-strong);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface-2);
+  color: var(--z-ink);
+  font: 400 var(--z-text-xs) / 1.3 var(--z-font);
+  box-shadow: var(--z-shadow-2, 0 8px 24px oklch(0 0 0 / 0.18));
+  white-space: nowrap;
+}
+
+.z-nl-chip[hidden] {
+  display: none;
+}
+
+/* When the follow-up chip is visible, stack the Ask results dropdown neatly below it. */
+.z-ask:has(.z-nl-chip:not([hidden])) .z-ask-results {
+  top: calc(100% + 2.85rem);
+}
+
+.z-nl-chip-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.z-nl-chip-hint {
+  color: var(--z-ink-2);
+}
+
+.z-nl-chip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+}
+
+.z-nl-btn {
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--z-border);
+  border-radius: var(--z-radius-s);
+  background: var(--z-surface);
+  color: var(--z-ink);
+  font: 500 var(--z-text-xs) / 1.2 var(--z-font);
+  cursor: pointer;
+}
+
+.z-nl-btn:hover {
+  border-color: var(--z-accent);
+}
+
+.z-nl-btn.z-nl-undo {
+  border-color: var(--z-accent);
+  color: var(--z-accent);
+}
+
+.z-nl-btn.z-nl-dismiss {
+  border-color: transparent;
+  background: transparent;
+  color: var(--z-ink-2);
+  padding: 0.1rem 0.3rem;
+}
+
 .z-ask-results {
   position: absolute;
   z-index: 30;

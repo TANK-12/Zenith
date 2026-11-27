@@ -1,0 +1,371 @@
+{
+  "about": "Declarative registry of natural-language direct actions, conversational follow-ups, file kinds and destructive safety guards for zenithd (src/nl.rs, Relay task 1562). Adding an action is one entry here.",
+  "context_ttl_seconds": 120,
+  "guarded_verbs": [
+    "delete",
+    "remove",
+    "erase",
+    "wipe",
+    "trash",
+    "shred",
+    "destroy",
+    "overwrite",
+    "move",
+    "rename"
+  ],
+  "file_folders": [
+    "~/Videos",
+    "~/Documents",
+    "~/Downloads",
+    "~/Pictures",
+    "~/Music",
+    "~/Desktop",
+    "~/Forge/outputs/renders"
+  ],
+  "follow_ups": {
+    "more": [
+      "more",
+      "further",
+      "even more",
+      "much more",
+      "a lot more",
+      "keep going",
+      "continue",
+      "again",
+      "repeat",
+      "do it again",
+      "one more",
+      "same again"
+    ],
+    "small_more": [
+      "a bit more",
+      "a little more",
+      "slightly more",
+      "tiny bit more",
+      "just a bit more",
+      "bit more",
+      "little more"
+    ],
+    "less": [
+      "less",
+      "back",
+      "not so much",
+      "the other way",
+      "opposite",
+      "reverse",
+      "back up",
+      "bring it back",
+      "tone it down",
+      "ease off"
+    ],
+    "small_less": [
+      "a bit less",
+      "a little less",
+      "slightly less",
+      "bit less",
+      "little less",
+      "a bit back",
+      "a little back"
+    ],
+    "undo": [
+      "undo",
+      "undo that",
+      "revert",
+      "revert that",
+      "put it back",
+      "cancel that",
+      "never mind",
+      "nevermind",
+      "take it back"
+    ]
+  },
+  "file_kinds": {
+    "video": {
+      "label": "Videos",
+      "exts": ["mp4", "mkv", "mov", "webm", "avi", "m4v", "ts", "ogv"],
+      "words": ["video", "videos", "clip", "clips", "movie", "movies", "footage", "film", "films", "recording", "recordings", "render", "renders"]
+    },
+    "image": {
+      "label": "Images",
+      "exts": ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "exr"],
+      "words": ["photo", "photos", "picture", "pictures", "image", "images", "pic", "pics", "screenshot", "screenshots", "wallpaper", "wallpapers", "shot", "shots"]
+    },
+    "audio": {
+      "label": "Audio",
+      "exts": ["wav", "flac", "mp3", "ogg", "m4a", "opus", "aac"],
+      "words": ["audio", "song", "songs", "music", "track", "tracks", "sound", "sounds", "voice", "podcast", "mp3", "wav", "flac"]
+    },
+    "pdf": {
+      "label": "PDFs",
+      "exts": ["pdf"],
+      "words": ["pdf", "pdfs", "ebook", "ebooks", "manual", "manuals", "paper", "papers"]
+    },
+    "doc": {
+      "label": "Documents",
+      "exts": ["md", "txt", "pdf", "docx", "doc", "rtf", "odt", "csv", "html"],
+      "words": ["doc", "docs", "document", "documents", "note", "notes", "markdown", "text", "readme", "report", "reports", "writing"]
+    },
+    "archive": {
+      "label": "Archives",
+      "exts": ["zip", "7z", "tar", "gz", "xz", "zst", "rar", "fpack", "fvlt", "iso"],
+      "words": ["archive", "archives", "zip", "zips", "backup", "backups", "pack", "fpack", "iso", "compressed"]
+    },
+    "code": {
+      "label": "Code",
+      "exts": ["py", "js", "ts", "mjs", "rs", "gd", "c", "cpp", "h", "sh", "json", "toml", "css"],
+      "words": ["code", "script", "scripts", "source", "python", "rust", "javascript"]
+    },
+    "blend": {
+      "label": "3D scenes",
+      "exts": ["blend", "glb", "gltf", "obj", "fbx", "stl"],
+      "words": ["blender", "blend", "3d", "mesh", "scene", "scenes"]
+    }
+  },
+  "actions": [
+    {
+      "id": "brightness",
+      "label": "Brightness",
+      "icon": "☀",
+      "kind": "slider",
+      "min": 5,
+      "max": 100,
+      "step": 15,
+      "small_step": 5,
+      "unit": "%",
+      "undoable": true,
+      "screen_guard": "wake",
+      "nouns": ["brightness", "screen", "display", "backlight", "monitor", "panel"],
+      "down_words": ["dim", "dimmer", "darker", "darken", "lower", "down", "softer", "less bright", "turn down", "reduce"],
+      "up_words": ["bright", "brighter", "brighten", "lighter", "higher", "up", "raise", "increase", "turn up", "boost"],
+      "follow_up_hint": "more, less or undo"
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "icon": "🔊",
+      "kind": "slider",
+      "min": 0,
+      "max": 100,
+      "step": 10,
+      "small_step": 5,
+      "unit": "%",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["volume", "sound", "audio", "speaker", "speakers", "output"],
+      "down_words": ["quieter", "softer", "lower", "down", "turn down", "reduce", "decrease"],
+      "up_words": ["louder", "higher", "up", "raise", "increase", "turn up", "boost", "crank"],
+      "mute_words": ["mute audio", "mute sound", "mute volume", "mute speakers", "mute", "silence audio", "quiet audio"],
+      "unmute_words": ["unmute", "unmute audio", "unmute sound"],
+      "follow_up_hint": "more, less or undo"
+    },
+    {
+      "id": "night_light",
+      "label": "Night light",
+      "icon": "☾",
+      "kind": "toggle",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["night light", "nightlight", "night mode", "blue light", "blue light filter", "warm screen", "warm tint", "eye comfort"],
+      "follow_up_hint": "less or undo"
+    },
+    {
+      "id": "wifi",
+      "label": "Wi-Fi",
+      "icon": "📶",
+      "kind": "toggle",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["wifi", "wi-fi", "wi fi", "wlan"],
+      "follow_up_hint": "undo to toggle back"
+    },
+    {
+      "id": "bluetooth",
+      "label": "Bluetooth",
+      "icon": "ᛒ",
+      "kind": "toggle",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["bluetooth"],
+      "follow_up_hint": "undo to toggle back"
+    },
+    {
+      "id": "dnd",
+      "label": "Do not disturb",
+      "icon": "🔕",
+      "kind": "toggle",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["do not disturb", "dnd", "don't disturb", "dont disturb", "silence notifications", "mute notifications"],
+      "follow_up_hint": "undo to toggle back"
+    },
+    {
+      "id": "mic",
+      "label": "Microphone",
+      "icon": "🎙",
+      "kind": "toggle",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["microphone", "mic"],
+      "follow_up_hint": "undo to toggle back"
+    },
+    {
+      "id": "airplane",
+      "label": "Airplane mode",
+      "icon": "✈",
+      "kind": "toggle",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["airplane mode", "flight mode", "aeroplane mode"],
+      "follow_up_hint": "undo to toggle back"
+    },
+    {
+      "id": "power_mode",
+      "label": "Power mode",
+      "icon": "⚡",
+      "kind": "choice",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["power mode", "power profile", "power plan", "battery mode", "performance mode"],
+      "choices": {
+        "quiet": ["quiet", "silent", "eco", "saver", "battery saver", "power saver", "low power", "cool"],
+        "balanced": ["balanced", "normal", "default", "standard", "auto"],
+        "performance": ["performance", "fast", "turbo", "max", "high performance", "boost"]
+      },
+      "follow_up_hint": "undo to restore mode"
+    },
+    {
+      "id": "morning_brief",
+      "label": "Morning brief",
+      "icon": "🌅",
+      "kind": "service",
+      "unit_name": "forge-morning-brief.timer",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["morning brief", "morning briefing", "daily brief", "spoken brief"],
+      "follow_up_hint": "undo to restore schedule"
+    },
+    {
+      "id": "open_app",
+      "label": "Open app",
+      "icon": "▢",
+      "kind": "app",
+      "undoable": true,
+      "screen_guard": "",
+      "follow_up_hint": "undo to close"
+    },
+    {
+      "id": "close_app",
+      "label": "Close app",
+      "icon": "✕",
+      "kind": "app",
+      "undoable": true,
+      "screen_guard": "",
+      "follow_up_hint": "undo to reopen"
+    },
+    {
+      "id": "window_move_workspace",
+      "label": "Move window to workspace",
+      "icon": "⧉",
+      "kind": "window",
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "small_step": 1,
+      "undoable": true,
+      "screen_guard": "input",
+      "nouns": ["workspace", "desktop"],
+      "follow_up_hint": "more, less or undo"
+    },
+    {
+      "id": "workspace_switch",
+      "label": "Switch workspace",
+      "icon": "⊞",
+      "kind": "window",
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "small_step": 1,
+      "undoable": true,
+      "screen_guard": "input",
+      "nouns": ["workspace", "desktop"],
+      "follow_up_hint": "more, less or undo"
+    },
+    {
+      "id": "window_fullscreen",
+      "label": "Fullscreen window",
+      "icon": "⛶",
+      "kind": "window",
+      "undoable": true,
+      "screen_guard": "input",
+      "nouns": ["fullscreen", "full screen", "maximize", "maximise"],
+      "follow_up_hint": "undo to restore window"
+    },
+    {
+      "id": "timer",
+      "label": "Timer",
+      "icon": "⏲",
+      "kind": "timer",
+      "step": 300,
+      "small_step": 60,
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["timer", "countdown", "alarm", "reminder"],
+      "follow_up_hint": "more (+time), less (-time) or undo"
+    },
+    {
+      "id": "theme_mode",
+      "label": "Colour mode",
+      "icon": "◐",
+      "kind": "setting",
+      "zenith_setting": "look.mode",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["dark mode", "light mode", "dark theme", "light theme", "colour mode", "color mode"],
+      "follow_up_hint": "undo to restore mode"
+    },
+    {
+      "id": "text_size",
+      "label": "Text size",
+      "icon": "Aa",
+      "kind": "setting",
+      "zenith_setting": "look.text",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["text", "font", "type", "text size", "font size"],
+      "up_words": ["bigger", "larger", "increase", "up", "grow"],
+      "down_words": ["smaller", "tinier", "decrease", "down", "shrink"],
+      "follow_up_hint": "more, less or undo"
+    },
+    {
+      "id": "animations",
+      "label": "Motion",
+      "icon": "✦",
+      "kind": "setting",
+      "zenith_setting": "look.motion",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["animations", "animation", "transitions", "reduce motion", "reduced motion"],
+      "follow_up_hint": "undo to toggle back"
+    },
+    {
+      "id": "file_sort",
+      "label": "File sort",
+      "icon": "↕",
+      "kind": "file_view",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["sort", "order", "newest", "oldest", "bigger", "biggest", "largest", "smallest"],
+      "follow_up_hint": "bigger first, oldest first or undo"
+    },
+    {
+      "id": "file_filter",
+      "label": "File filter",
+      "icon": "⧩",
+      "kind": "file_view",
+      "undoable": true,
+      "screen_guard": "",
+      "nouns": ["filter", "show only", "only show"],
+      "follow_up_hint": "bigger first, newest first or undo"
+    }
+  ]
+}

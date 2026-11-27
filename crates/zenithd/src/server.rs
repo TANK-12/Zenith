@@ -781,7 +781,17 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             refresh_music(shared, false);
             refresh_media(shared, false);
             refresh_studio(shared, false);
-            Response::json(200, &search::search(&lock(&shared.core), q, remote))
+            let mut core = lock(&shared.core);
+            core.nl.ensure_files();
+            Response::json(200, &search::search(&core, q, remote))
+        }
+        ("GET", "/api/nl/context") => {
+            if remote {
+                return Response::json(200, &json::obj([("active", Value::Bool(false))]))
+                    .with("Cache-Control", "no-store");
+            }
+            let core = lock(&shared.core);
+            Response::json(200, &core.nl.context_json()).with("Cache-Control", "no-store")
         }
         ("GET", "/api/search/learned") => {
             let mut v = lock(&shared.core).learned_json();
@@ -895,6 +905,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/notices"
             | "/api/search"
             | "/api/search/learned"
+            | "/api/nl/context"
             | "/api/music"
             | "/api/media"
             | "/api/apps/groups"
@@ -1282,6 +1293,65 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
             Ok(()) => Response::json(200, &core.learned_json()),
             Err(e) => Response::error(500, &e),
         },
+        "/api/nl/run" | "/api/nl/undo" | "/api/nl/context/clear" if remote => Response::error(
+            403,
+            "Direct natural-language actions run on the main machine only",
+        ),
+        "/api/nl/run" => {
+            let q = body
+                .str_of("query")
+                .or_else(|| body.str_of("q"))
+                .unwrap_or("");
+            if let Some(s) = &core.settings {
+                let (vals, _) = s.effective(&core.registry);
+                core.nl.sync_from_settings(&vals);
+            }
+            let apps = core.forge.apps.clone();
+            let mut res = core.nl.run_query(q, &apps);
+            if let Some(eff) = res.get("ui_effect") {
+                if let (Some(sid), Some(val)) = (eff.str_of("setting"), eff.get("value")) {
+                    let sid = sid.to_string();
+                    let val = val.clone();
+                    match core.set_settings_by(&[(sid, val)], "ask") {
+                        Ok(settings_v) => res.set("settings", settings_v),
+                        Err(e) => {
+                            res.set("ok", Value::Bool(false));
+                            res.set("error", Value::from(e.as_str()));
+                            res.set(
+                                "summary",
+                                Value::from(format!("Could not save setting: {e}")),
+                            );
+                        }
+                    }
+                }
+            }
+            Response::json(200, &res)
+        }
+        "/api/nl/undo" => {
+            let mut res = core.nl.undo_last();
+            if let Some(eff) = res.get("ui_effect") {
+                if let (Some(sid), Some(val)) = (eff.str_of("setting"), eff.get("value")) {
+                    let sid = sid.to_string();
+                    let val = val.clone();
+                    match core.set_settings_by(&[(sid, val)], "ask") {
+                        Ok(settings_v) => res.set("settings", settings_v),
+                        Err(e) => {
+                            res.set("ok", Value::Bool(false));
+                            res.set("error", Value::from(e.as_str()));
+                            res.set(
+                                "summary",
+                                Value::from(format!("Could not undo setting: {e}")),
+                            );
+                        }
+                    }
+                }
+            }
+            Response::json(200, &res)
+        }
+        "/api/nl/context/clear" => {
+            let ctx = core.nl.clear_context();
+            Response::json(200, &ctx)
+        }
         "/api/wishes/plan" | "/api/wishes/apply" => {
             // The careful check once more, under the same hold of the lock as
             // the write, as for undo: nothing changes between check and write.

@@ -13,6 +13,7 @@ use crate::json::{self, Value};
 use crate::media;
 use crate::mods;
 use crate::music;
+use crate::nl;
 use crate::picks::Picks;
 use crate::records::Records;
 use crate::scrimmage::Scrimmage;
@@ -105,6 +106,8 @@ pub struct Core {
     pub mods_rules: mods::Rules,
     /// Isolated Zenith mods loader and one-move undo store.
     pub mods: mods::ModStore,
+    /// Natural-language explorer, direct action executor, undo stack and follow-up context.
+    pub nl: nl::NlState,
 }
 
 impl Core {
@@ -146,6 +149,7 @@ impl Core {
             scrimmage_registry: Value::Null,
             studio_rules: studio::Rules::from(&Value::Null),
             mods_rules: mods::Rules::from(&Value::Null),
+            nl: nl::NlState::default(),
         };
         if let Some(note) = media_note {
             core.notice(note);
@@ -169,6 +173,8 @@ impl Core {
         core.scrimmage_registry = core.own_registry("scrimmage.json");
         core.studio_rules = studio::Rules::from(&core.own_registry("studio.json"));
         core.mods_rules = mods::Rules::from(&core.own_registry("mods.json"));
+        let nl_reg = core.own_registry("nl-actions.json");
+        core.nl = nl::NlState::new(nl_reg);
         core.start_store();
         core
     }

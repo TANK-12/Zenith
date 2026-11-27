@@ -25,6 +25,8 @@ pub struct App {
     pub label: String,
     /// One line on what it does.
     pub tagline: String,
+    /// Extra search words from the manifest's `tags` and `asks`.
+    pub keywords: String,
     /// Its icon (an emoji in Forge).
     pub icon: String,
     /// Its accent colour, `#rrggbb`, when it has one.
@@ -139,6 +141,30 @@ fn app_from(m: &Value, source: &str, own_port: u16) -> Result<App, String> {
         })
         .map(str::to_lowercase);
     let label = text(m, "label", 80);
+    let mut kw_parts: Vec<String> = Vec::new();
+    match m.get("tags") {
+        Some(Value::Str(s)) if !s.trim().is_empty() => kw_parts.push(s.trim().to_string()),
+        Some(Value::Arr(arr)) => {
+            for item in arr {
+                if let Some(s) = item.as_str() {
+                    if !s.trim().is_empty() {
+                        kw_parts.push(s.trim().to_string());
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    if let Some(Value::Arr(asks)) = m.get("asks") {
+        for item in asks {
+            if let Some(s) = item.as_str() {
+                if !s.trim().is_empty() {
+                    kw_parts.push(s.trim().to_string());
+                }
+            }
+        }
+    }
+    let keywords: String = kw_parts.join(" ").chars().take(600).collect();
     Ok(App {
         name: name.to_string(),
         label: if label.is_empty() {
@@ -147,6 +173,7 @@ fn app_from(m: &Value, source: &str, own_port: u16) -> Result<App, String> {
             label
         },
         tagline: text(m, "tagline", 160),
+        keywords,
         icon: text(m, "icon", 8),
         accent,
         port,

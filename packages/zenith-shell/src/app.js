@@ -630,6 +630,7 @@ function wire() {
   // line over the results when every one is a guess.
   header.search = async (text) => {
     const answer = await core.get(`/api/search?q=${encodeURIComponent(text)}`);
+    if (answer.context) header.setContext(answer.context);
     const results = toHeaderResults(
       answer,
       new Set(shellSettings(SETTINGS).map((s) => s.id)),
@@ -637,6 +638,57 @@ function wire() {
     // The guess line only over results this screen shows.
     return { results, note: results.length ? askNote(answer) : "" };
   };
+
+  let nlTimerHandle = null;
+  async function runNlAction(query) {
+    try {
+      const ans = await core.post("/api/nl/run", { query });
+      if (ans.settings?.values) take(ans.settings.values);
+      if (ans.context) header.setContext(ans.context);
+      const eff = ans.ui_effect || {};
+      if (eff.close_app && pane.dataset.app === eff.close_app) {
+        await go("home");
+      } else if (eff.open_app) {
+        await openAppNamed(eff.open_app);
+      } else if (eff.timer_seconds) {
+        clearTimeout(nlTimerHandle);
+        const ms = Math.max(1000, Number(eff.timer_seconds) * 1000);
+        nlTimerHandle = setTimeout(() => {
+          say("Timer finished");
+        }, ms);
+      }
+      // The NL context chip carries the dedicated Undo button wired to /api/nl/undo.
+      say(ans.summary || "Done", {
+        error: ans.ok === false && !ans.confirm_required,
+      });
+    } catch (err) {
+      say(`Action did not run: ${err.message}`, { error: true });
+    }
+  }
+
+  async function runNlUndo() {
+    try {
+      const ans = await core.post("/api/nl/undo", {});
+      if (ans.settings?.values) take(ans.settings.values);
+      if (ans.context) header.setContext(ans.context);
+      const eff = ans.ui_effect || {};
+      if (eff.open_app) await openAppNamed(eff.open_app);
+      if (eff.cancel_timer) clearTimeout(nlTimerHandle);
+      say(ans.summary || "Undone");
+    } catch (err) {
+      say(`Undo did not work: ${err.message}`, { error: true });
+    }
+  }
+
+  shell.addEventListener("z-nl-followup", (e) => runNlAction(e.detail.query));
+  shell.addEventListener("z-nl-undo", () => runNlUndo());
+  shell.addEventListener("z-nl-clear", async () => {
+    header.setContext({ active: false });
+    await core.post("/api/nl/context/clear", {}).catch(() => {});
+  });
+  core.get("/api/nl/context").then((ctx) => header.setContext(ctx)).catch(
+    () => {},
+  );
 
   shell.addEventListener("z-place", (e) => go(e.detail.place));
   // Ctrl Alt L (keymap.json): lock now.
@@ -792,6 +844,19 @@ function wire() {
       } catch {
         say(`${r.copy} (this browser did not allow copying it)`);
       }
+    } else if (r.kind === "nl-run") {
+      await runNlAction(r.query);
+    } else if (r.kind === "nl-undo") {
+      await runNlUndo();
+    } else if (r.kind === "nl-confirm") {
+      say(
+        "Nothing was changed. Deleting or moving files always asks you first",
+      );
+    } else if (r.kind === "file") {
+      if (!core.remote) {
+        await openAppNamed("files");
+      }
+      say(`File: ${r.label} (${r.detail || r.id})`);
     } else if (r.kind === "do") {
       await setFromAsk(r);
     } else if (r.kind === "action") {

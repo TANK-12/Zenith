@@ -68,6 +68,7 @@ export class ZHeader extends HTMLElement {
       icon("search")
     }</button>
           <div class="z-ask-results" id="z-ask-results" role="listbox" aria-label="Results" hidden></div>
+          <div class="z-nl-chip" role="status" aria-live="polite" hidden></div>
         </div>
         <div class="z-header-tools" role="toolbar" aria-label="Screen">
           <button type="button" class="z-btn z-btn-quiet z-change" aria-label="Change this" data-tip="${CHANGE_TIP}">
@@ -487,5 +488,64 @@ export class ZHeader extends HTMLElement {
   /** What the quiet line says now (tests read it). */
   get quietText() {
     return this.quiet?.text ?? "";
+  }
+
+  /**
+   * Show or hide the conversational NL follow-up chip under Ask, even when the
+   * search box has been cleared.
+   */
+  setContext(ctx) {
+    const chip = this.bar?.querySelector(".z-nl-chip");
+    if (!chip) return;
+    clearTimeout(this._nlExpire);
+    if (!ctx?.active) {
+      chip.hidden = true;
+      chip.replaceChildren();
+      return;
+    }
+    chip.replaceChildren();
+    const text = document.createElement("span");
+    text.className = "z-nl-chip-text";
+    const iconSpan = document.createElement("span");
+    iconSpan.className = "z-nl-chip-ic";
+    iconSpan.textContent = ctx.icon || "✦";
+    const sum = document.createElement("strong");
+    sum.textContent = String(ctx.summary || ctx.label || "");
+    const hint = document.createElement("span");
+    hint.className = "z-nl-chip-hint";
+    hint.textContent = ` · ${ctx.hint || "more, less or undo"}`;
+    text.append(iconSpan, sum, hint);
+
+    const actions = document.createElement("span");
+    actions.className = "z-nl-chip-actions";
+    const mk = (label, cls, eventName, detail = {}) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = cls ? `z-nl-btn ${cls}` : "z-nl-btn";
+      b.textContent = label;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.#emit(eventName, detail);
+      });
+      return b;
+    };
+    if (ctx.supports_step !== false) {
+      actions.append(
+        mk("More", "", "z-nl-followup", { query: "more" }),
+        mk("Less", "", "z-nl-followup", { query: "less" }),
+      );
+    }
+    if (ctx.can_undo) {
+      actions.append(mk("Undo", "z-nl-undo", "z-nl-undo"));
+    }
+    actions.append(mk("×", "z-nl-dismiss", "z-nl-clear"));
+    chip.append(text, actions);
+    chip.hidden = false;
+    if (Number(ctx.expires_in_s) > 0) {
+      this._nlExpire = setTimeout(
+        () => this.setContext({ active: false }),
+        Number(ctx.expires_in_s) * 1000,
+      );
+    }
   }
 }

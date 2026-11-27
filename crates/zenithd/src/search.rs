@@ -17,6 +17,7 @@ use crate::calc;
 use crate::core::Core;
 use crate::fuzzy::{self, How, Text};
 use crate::json::{self, Value};
+use crate::nl::Intent;
 use crate::picks;
 use crate::server::LOCAL_ONLY_SETTINGS;
 use crate::settings::{self, Entry, Kind};
@@ -196,12 +197,204 @@ pub fn search(core: &Core, query: &str, remote: bool) -> Value {
         };
         out.push(group_json(source, 1, Value::Arr(vec![item])));
     }
+    let mut nl_matched = false;
+    if !q.is_empty() && q.chars().count() <= LONGEST {
+        if let Some(nl_group) = nl_search_group(core, shown, remote) {
+            nl_matched = true;
+            out.push(nl_group);
+        }
+    }
     out.extend(groups.into_iter().map(|(_, _, g)| g));
+    let near = near && !nl_matched;
+    let ctx_val = if remote {
+        json::obj([("active", Value::Bool(false))])
+    } else {
+        core.nl.context_json()
+    };
     json::obj([
         ("query", Value::from(shown)),
         ("near", Value::from(near)),
+        ("context", ctx_val),
         ("groups", Value::Arr(out)),
     ])
+}
+
+/// Natural-language explorer group (direct actions, follow-ups, safe file queries,
+/// destructive confirmation guard, or descriptive app picks).
+fn nl_search_group(core: &Core, shown: &str, remote: bool) -> Option<Value> {
+    let intent = core.nl.parse_intent(shown, &core.forge.apps)?;
+    match intent {
+        Intent::Confirm {
+            summary,
+            detail,
+            files,
+        } => {
+            if remote {
+                return None;
+            }
+            let mut items = vec![json::obj([
+                ("title", Value::from(summary)),
+                ("detail", Value::from(detail)),
+                (
+                    "open",
+                    json::obj([
+                        ("nl_confirm", Value::from(shown)),
+                        ("count", Value::Num(files.len() as f64)),
+                    ]),
+                ),
+                ("target", Value::from("")),
+                ("match", Value::from("exact")),
+                ("verb", Value::from("Review")),
+            ])];
+            for f in files.into_iter().take(4) {
+                items.push(json::obj([
+                    ("title", Value::from(f.name)),
+                    ("detail", Value::from(f.detail)),
+                    ("open", json::obj([("file", Value::from(f.path))])),
+                    ("target", Value::from("")),
+                    ("match", Value::from("exact")),
+                    ("verb", Value::from("Review")),
+                ]));
+            }
+            Some(json::obj([
+                ("id", Value::from("nl-confirm")),
+                ("label", Value::from("Safety check")),
+                ("total", Value::Num(items.len() as f64)),
+                ("items", Value::Arr(items)),
+            ]))
+        }
+        Intent::Undo {
+            undoes,
+            label,
+            summary,
+        } => {
+            if remote {
+                return None;
+            }
+            let item = json::obj([
+                ("title", Value::from(label)),
+                ("detail", Value::from(summary)),
+                (
+                    "open",
+                    json::obj([
+                        ("nl_undo", Value::Bool(true)),
+                        ("undoes", Value::from(undoes)),
+                    ]),
+                ),
+                ("target", Value::from("")),
+                ("match", Value::from("exact")),
+                ("verb", Value::from("Undo")),
+            ]);
+            Some(json::obj([
+                ("id", Value::from("nl-do")),
+                ("label", Value::from("Do now")),
+                ("total", Value::Num(1.0)),
+                ("items", Value::Arr(vec![item])),
+            ]))
+        }
+        Intent::Action {
+            action_id,
+            label,
+            direction,
+            target_value,
+            followup,
+            ..
+        } => {
+            if remote {
+                return None;
+            }
+            let title = match (direction.as_deref(), target_value.as_ref()) {
+                (Some("down"), _) => format!("Lower {}", label.to_lowercase()),
+                (Some("up"), _) => format!("Raise {}", label.to_lowercase()),
+                (_, Some(Value::Bool(true))) => format!("Turn on {}", label.to_lowercase()),
+                (_, Some(Value::Bool(false))) => format!("Turn off {}", label.to_lowercase()),
+                (_, Some(Value::Str(s))) => format!("{label}: {s}"),
+                (_, Some(Value::Num(n))) => format!("{label}: {}", calc::show(*n, 4)),
+                _ => label.clone(),
+            };
+            let detail = match followup.as_deref() {
+                Some("small_more") => {
+                    "Follow-up (a bit more) · Press Enter to run · Undoable".to_string()
+                }
+                Some("small_less") => {
+                    "Follow-up (a bit less) · Press Enter to run · Undoable".to_string()
+                }
+                Some(f) => format!("Follow-up ({f}) · Press Enter to run · Undoable"),
+                None => "Runs straight away · Undoable".to_string(),
+            };
+            let item = json::obj([
+                ("title", Value::from(title)),
+                ("detail", Value::from(detail)),
+                (
+                    "open",
+                    json::obj([
+                        ("nl_run", Value::from(shown)),
+                        ("action_id", Value::from(action_id)),
+                    ]),
+                ),
+                ("target", Value::from("")),
+                ("match", Value::from("exact")),
+                ("verb", Value::from("Do")),
+            ]);
+            Some(json::obj([
+                ("id", Value::from("nl-do")),
+                ("label", Value::from("Do now")),
+                ("total", Value::Num(1.0)),
+                ("items", Value::Arr(vec![item])),
+            ]))
+        }
+        Intent::Files { hits, total } => {
+            if remote {
+                return None;
+            }
+            let items: Vec<Value> = hits
+                .into_iter()
+                .map(|f| {
+                    json::obj([
+                        ("title", Value::from(f.name)),
+                        ("detail", Value::from(f.detail)),
+                        (
+                            "open",
+                            json::obj([
+                                ("file", Value::from(f.path)),
+                                ("folder", Value::from(f.folder)),
+                            ]),
+                        ),
+                        ("target", Value::from("")),
+                        ("match", Value::from("exact")),
+                        ("verb", Value::from("Open")),
+                    ])
+                })
+                .collect();
+            Some(json::obj([
+                ("id", Value::from("files")),
+                ("label", Value::from("Files")),
+                ("total", Value::Num(total as f64)),
+                ("items", Value::Arr(items)),
+            ]))
+        }
+        Intent::Apps { apps } => {
+            let items: Vec<Value> = apps
+                .into_iter()
+                .map(|(key, label, tagline, _)| {
+                    json::obj([
+                        ("title", Value::from(label)),
+                        ("detail", Value::from(tagline)),
+                        ("open", json::obj([("app", Value::from(key.as_str()))])),
+                        ("target", Value::from(format!("app:{key}"))),
+                        ("match", Value::from("exact")),
+                        ("verb", Value::from("Open")),
+                    ])
+                })
+                .collect();
+            Some(json::obj([
+                ("id", Value::from("apps")),
+                ("label", Value::from("Apps")),
+                ("total", Value::Num(items.len() as f64)),
+                ("items", Value::Arr(items)),
+            ]))
+        }
+    }
 }
 
 fn group_json(source: &Value, total: usize, items: Value) -> Value {
@@ -420,7 +613,7 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
             .map(|a| Item {
                 title: a.label.clone(),
                 detail: a.tagline.clone(),
-                words: format!("{} {} {}", a.name, a.section, a.source),
+                words: format!("{} {} {} {}", a.name, a.section, a.source, a.keywords),
                 open: json::obj([("app", Value::from(a.name.as_str()))]),
                 target: format!("app:{}", a.name),
                 acts: false,
