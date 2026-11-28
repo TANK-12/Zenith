@@ -724,6 +724,56 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
             }
             out
         }
+        Some("desk") => {
+            let mut out: Vec<Item> = core
+                .desk
+                .data
+                .tasks
+                .iter()
+                .map(|t| Item {
+                    title: t.title.clone(),
+                    detail: format!(
+                        "{} · {}{}",
+                        if t.done { "Done" } else { "Task" },
+                        t.lane,
+                        if t.tag.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" · #{}", t.tag)
+                        }
+                    ),
+                    words: format!("task today focus {} {}", t.lane, t.tag),
+                    open: json::obj([
+                        ("desk", Value::from(t.id.as_str())),
+                        ("view", Value::from("tasks")),
+                    ]),
+                    target: format!("desk:task:{}", t.id),
+                    acts: false,
+                    value_words: None,
+                    setting: None,
+                    verb: "Open".to_string(),
+                    needs: Vec::new(),
+                })
+                .collect();
+            for s in &core.desk.data.snippets {
+                out.push(Item {
+                    title: s.title.clone(),
+                    detail: format!("Snippet ({}) · {}", s.kind, s.tags.join(", ")),
+                    words: format!("snippet toolbox {} {}", s.kind, s.tags.join(" ")),
+                    open: json::obj([
+                        ("toolbox", Value::from(s.id.as_str())),
+                        ("view", Value::from("snippets")),
+                    ]),
+                    target: format!("desk:snippet:{}", s.id),
+                    acts: false,
+                    value_words: None,
+                    setting: None,
+                    verb: "Open".to_string(),
+                    needs: Vec::new(),
+                });
+            }
+            out
+        }
         Some("music") => core
             .music
             .tracks

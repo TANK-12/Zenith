@@ -73,6 +73,14 @@ export function toHeaderResults(answer, allowedSettings = null) {
         kind = "studio";
         id = open.studio;
         extra.view = open.view ?? "write";
+      } else if (open.desk) {
+        kind = "desk";
+        id = open.desk;
+        extra.view = open.view ?? "tasks";
+      } else if (open.toolbox) {
+        kind = "toolbox";
+        id = open.toolbox;
+        extra.view = open.view ?? "snippets";
       }
       if (
         (kind === "setting" || kind === "do") && allowedSettings &&

@@ -14,9 +14,21 @@ import {
 } from "./logic/studio.js";
 
 const VIEWS = [
-  { id: "write", label: "Write" },
-  { id: "pdf", label: "PDF tools" },
-  { id: "canvas", label: "Canvas" },
+  {
+    id: "write",
+    label: "Write",
+    tip: "Plain Markdown notes with live preview and pure-Rust PDF export",
+  },
+  {
+    id: "pdf",
+    label: "PDF tools",
+    tip: "Inspect, merge, split, rotate, compress and extract text from PDFs",
+  },
+  {
+    id: "canvas",
+    label: "Canvas",
+    tip: "Vector drawing pad with undo/redo strokes and PNG export",
+  },
 ];
 
 const SWATCHES = [
@@ -292,6 +304,8 @@ export async function studio(page, ctx) {
     for (const v of VIEWS) {
       const btn = el("button", "zm-view-btn", v.label);
       btn.type = "button";
+      btn.dataset.tip = v.label;
+      if (v.tip) btn.dataset.tipDetail = v.tip;
       btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", String(state.view === v.id));
       btn.classList.toggle("is-on", state.view === v.id);

@@ -9,15 +9,16 @@ let tip = null;
 let owner = null;
 let timer = 0;
 
-/** How long the pointer rests before a tip shows: the rail's are quicker. */
-export const TIP_DELAY_MS = 450;
+/** How long the pointer rests before a tip shows: the rail's 300ms matches selftest. */
+export const TIP_DELAY_MS = 260;
 export const RAIL_TIP_DELAY_MS = 300;
 
-/** The hint text for an element: its data-tip, plus the chord of its data-key. */
+/** The hint text for an element: its data-tip, optional detail line, plus shortcut chord. */
 export function tipText(el) {
   const text = el.dataset.tip ?? "";
+  const detail = el.dataset.tipDetail ?? "";
   const chord = el.dataset.key ? keyFor.get(el.dataset.key) : null;
-  return { text, keys: chord ? chordLabel(chord) : "" };
+  return { text, detail, keys: chord ? chordLabel(chord) : "" };
 }
 
 function ensure() {
@@ -64,7 +65,7 @@ function place(el) {
 }
 
 function show(el) {
-  const { text, keys } = tipText(el);
+  const { text, detail, keys } = tipText(el);
   if (!text) return;
   // A tip that only repeats truncated text shows when the text is cut: by CSS, measured
   // on [data-truncates] (the crumb's path) or the element itself, or by script (data-cut).
@@ -75,11 +76,28 @@ function show(el) {
     measured.scrollWidth <= measured.clientWidth
   ) return;
   const t = ensure();
-  t.textContent = text;
-  if (keys) {
-    const k = document.createElement("kbd");
-    k.textContent = keys;
-    t.append(k);
+  t.replaceChildren();
+  t.classList.toggle("is-rich", Boolean(detail));
+  if (detail) {
+    const head = document.createElement("span");
+    head.className = "z-tooltip-head";
+    head.textContent = text;
+    if (keys) {
+      const k = document.createElement("kbd");
+      k.textContent = keys;
+      head.append(k);
+    }
+    const sub = document.createElement("span");
+    sub.className = "z-tooltip-detail";
+    sub.textContent = detail;
+    t.append(head, sub);
+  } else {
+    t.textContent = text;
+    if (keys) {
+      const k = document.createElement("kbd");
+      k.textContent = keys;
+      t.append(k);
+    }
   }
   t.hidden = false;
   owner = el;

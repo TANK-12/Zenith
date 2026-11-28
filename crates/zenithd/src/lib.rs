@@ -14,6 +14,7 @@ pub mod changes;
 pub mod config;
 pub mod core;
 pub mod crypto;
+pub mod desk;
 pub mod devices;
 pub mod faces;
 pub mod forge;
@@ -36,6 +37,7 @@ pub mod server;
 pub mod settings;
 pub mod signin;
 pub mod studio;
+pub mod sysinfo;
 pub mod util;
 pub mod wish;
 

@@ -71,7 +71,9 @@ export class ZRail extends HTMLElement {
       .filter((p) => !only || only.includes(p.id))
       .map(
         (p) =>
-          `<li><button type="button" class="z-rail-item" data-place="${p.id}" data-tip="${p.label}" data-tip-side="right" aria-label="${p.label}">` +
+          `<li><button type="button" class="z-rail-item" data-place="${p.id}" data-tip="${p.label}"${
+            p.tip ? ` data-tip-detail="${p.tip.replace(/"/g, "&quot;")}"` : ""
+          } data-tip-side="right" aria-label="${p.label}">` +
           `${
             icon(p.icon)
           }<span class="z-rail-word">${p.label}</span></button></li>`,

@@ -1890,8 +1890,9 @@ z-drawer .z-seg.z-seg-wrap:has(> .z-seg-item:nth-child(6)) {
   top: 0;
   left: 0;
   max-width: min(24rem, calc(100vw - 16px));
-  padding: 6px var(--z-space-2);
-  border-radius: 6px;
+  padding: 7px 11px;
+  border-radius: var(--z-radius-s);
+  border: 1px solid color-mix(in oklch, var(--z-surface) 14%, transparent);
   background: var(--z-ink);
   color: var(--z-surface);
   font: 500 var(--z-text-s) / 1.35 var(--z-font);
@@ -1899,6 +1900,29 @@ z-drawer .z-seg.z-seg-wrap:has(> .z-seg-item:nth-child(6)) {
   text-wrap: pretty;
   pointer-events: none;
   box-shadow: var(--z-shadow-2);
+}
+
+.z-tooltip.is-rich {
+  padding: 9px 13px;
+  max-width: min(25rem, calc(100vw - 16px));
+}
+
+.z-tooltip-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--z-space-2);
+  font-weight: var(--z-weight-strong);
+  font-size: var(--z-text-s);
+  line-height: 1.3;
+}
+
+.z-tooltip-detail {
+  display: block;
+  margin-top: 3px;
+  font-weight: var(--z-weight-regular);
+  font-size: var(--z-text-xs);
+  line-height: 1.4;
+  opacity: 0.88;
 }
 
 .z-tooltip kbd {
@@ -2138,6 +2162,13 @@ z-drawer .z-seg.z-seg-wrap:has(> .z-seg-item:nth-child(6)) {
     font-weight: 500;
     line-height: 1.2;
     text-overflow: ellipsis;
+  }
+
+  @media (max-width: 400px) {
+    .z-rail-word,
+    z-shell[data-rail="words"] .z-rail-word {
+      font-size: 0.68rem;
+    }
   }
 
   /* The current place: accent icon, ink word, a 28px accent bar on the bar's top edge;

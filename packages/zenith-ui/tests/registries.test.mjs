@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import places from "../src/places.json" with { type: "json" };
 import { GLYPHS, icon, ICONS, statusChip } from "../src/icons.js";
+import { tipText } from "../src/tooltip.js";
 import {
   coerce,
   defaultValues,
@@ -87,6 +88,17 @@ test("icons are line drawings: one grid, round caps, no emoji", () => {
     "ten even dashes",
   );
   assert.throws(() => icon("nope"));
+  for (const name of ["timer", "wrench", "cpu", "bookmark", "spark"]) {
+    assert.match(icon(name), /viewBox="0 0 24 24"/);
+  }
+  const rich = tipText({
+    dataset: { tip: "Today", tipDetail: "Daily tasks and focus timer" },
+  });
+  assert.deepEqual(rich, {
+    text: "Today",
+    detail: "Daily tasks and focus timer",
+    keys: "",
+  });
 });
 
 test("settings: unique ids, defaults among the options, rules that read", () => {

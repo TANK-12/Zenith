@@ -102,6 +102,22 @@ export const ICONS = {
   // Open outside Zenith: an arrow leaving a box.
   external: '<path d="M13.75 4.75h5.5v5.5"/><path d="m19.25 4.75-8 8"/>' +
     '<path d="M17.25 13.5v4.25a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-9.5a1.5 1.5 0 0 1 1.5-1.5h4.25"/>',
+  // Today & Focus: a calm stopwatch dial with a top stem.
+  timer: '<circle cx="12" cy="13.25" r="7"/><path d="M12 9.5v3.75l2.5 1.75"/>' +
+    '<path d="M9.5 3.75h5"/><path d="M12 3.75v2.5"/>',
+  // Toolbox: an open-end spanner on the 45-degree axis.
+  wrench:
+    '<path d="M14.5 6.5a4.25 4.25 0 0 0-5.4 5.4l-4.6 4.6a1.75 1.75 0 1 0 2.5 2.5l4.6-4.6a4.25 4.25 0 0 0 5.4-5.4l-2.3 2.3-2.5-.5-.5-2.5z"/>',
+  // Machine pulse: a processor package with side pins.
+  cpu: '<rect x="7.5" y="7.5" width="9" height="9" rx="1.5"/>' +
+    '<path d="M9.5 4.25v3.25M14.5 4.25v3.25M9.5 16.5v3.25M14.5 16.5v3.25"/>' +
+    '<path d="M4.25 9.5h3.25M4.25 14.5h3.25M16.5 9.5h3.25M16.5 14.5h3.25"/>',
+  // Snippets & Bookmarks: a clean ribbon mark.
+  bookmark:
+    '<path d="M6.5 4.75h11a1 1 0 0 1 1 1v14.5L12 16l-6.5 4.25V5.75a1 1 0 0 1 1-1z"/>',
+  // Daily habits: a clean diamond spark.
+  spark:
+    '<path d="M12 3.75 14.3 9.7 20.25 12 14.3 14.3 12 20.25 9.7 14.3 3.75 12 9.7 9.7z"/>',
 };
 
 /** Status glyphs on the 16-unit grid (DESIGN.md section 3). */

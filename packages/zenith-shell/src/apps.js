@@ -194,7 +194,12 @@ export async function apps(page, ctx) {
       if (g.status === "built" || g.status === "in_progress") {
         const open = el("button", "z-btn z-btn-primary", "Open");
         open.type = "button";
-        open.addEventListener("click", () => ctx.go(g.place || "music"));
+        open.dataset.tip = `Open ${g.label}`;
+        open.dataset.tipDetail = g.summary || "";
+        open.addEventListener("click", () => {
+          if (g.id === "system") ctx.goView?.("library", "machine");
+          else ctx.go(g.place || "music");
+        });
         top.append(open);
       }
       card.append(top, el("p", "z-help za-card-sum", g.summary));

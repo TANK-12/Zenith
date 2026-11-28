@@ -7,6 +7,7 @@ import {
   openChangeThis,
   renderSettings,
   Settings,
+  showTip,
   Theme,
 } from "../../zenith-ui/src/index.js";
 import {
@@ -40,6 +41,8 @@ import {
   mayLeaveStudio,
   studio,
 } from "./studio.js";
+import { desk, leaveDesk } from "./desk.js";
+import { leaveToolbox, toolbox } from "./toolbox.js";
 import { applyModVisuals, openMods, syncMods } from "./mods.js";
 import { openDevices } from "./devices.js";
 import { openLearned } from "./learned.js";
@@ -57,6 +60,8 @@ const PLACES = placesData.places;
 const BUILT = {
   home: place.home,
   apps: appsPlace.apps,
+  projects: desk,
+  library: toolbox,
   music,
   make: studio,
   settings: place.settings,
@@ -183,6 +188,7 @@ function context() {
     built: Object.keys(BUILT),
     player,
     go,
+    goView,
     say,
     openApp,
     showSetting,
@@ -256,6 +262,9 @@ async function show(id, app = null, navEntry = null) {
   strip(p, app);
   paneSettings(p);
   appsPlace.leaveApp();
+  place.leaveHome();
+  leaveDesk();
+  leaveToolbox();
   leaveMedia();
   leaveStudio();
   const draw = BUILT[p.id];
@@ -292,6 +301,23 @@ async function go(id, { asked = false } = {}) {
   delete pane.dataset.app;
   pane.go({ address: addressOf(id), place: id });
   await show(id);
+  return true;
+}
+
+/** Navigate to a specific inline view inside a built-in place (e.g. library/machine). */
+async function goView(id, view, extra = null) {
+  const ok = mayLeave();
+  if (ok !== true && !(await ok)) return false;
+  appsPlace.leaveApp();
+  delete pane.dataset.app;
+  const entry = {
+    address: `${addressOf(id)}/${view}`,
+    place: id,
+    view,
+    ...(extra ?? {}),
+  };
+  pane.go(entry);
+  await show(id, null, entry);
   return true;
 }
 
@@ -793,11 +819,16 @@ function wire() {
     } else if (r.kind === "group") {
       if (r.id === "media") await go("music");
       else if (r.id === "studio") await go("make");
-      else if (r.id === "system") await go("settings");
+      else if (r.id === "knowledge") await go("projects");
+      else if (r.id === "system") await goView("library", "machine");
       else {
         await go("apps");
         say(`${r.label} is planned; its mapped Forge apps are below`);
       }
+    } else if (r.kind === "desk") {
+      await goView("projects", r.view || "tasks", { deskId: r.id });
+    } else if (r.kind === "toolbox") {
+      await goView("library", r.view || "snippets", { toolboxId: r.id });
     } else if (r.kind === "studio") {
       const ok = mayLeave();
       if (ok !== true && !(await ok)) return;
@@ -1052,6 +1083,12 @@ async function start() {
   if (openParam === "mods") await modsDialog();
   if (openParam === "change") {
     header.dispatchEvent(new CustomEvent("z-change-this", { bubbles: true }));
+  }
+  const tipParam = params.get("tip");
+  if (tipParam && /^[a-z0-9-]+$/i.test(tipParam)) {
+    const target = document.querySelector(`[data-launch="${tipParam}"]`) ??
+      document.querySelector(`[data-place="${tipParam}"]`);
+    if (target) showTip(target);
   }
   // A lock from elsewhere (another window, zenithd itself) shows here as soon as it is
   // heard of: a 423 on any call, a word from another window, or this window coming back.

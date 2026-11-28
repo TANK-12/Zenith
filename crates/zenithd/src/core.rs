@@ -9,6 +9,7 @@
 use crate::calc;
 use crate::changes;
 use crate::config::Config;
+use crate::desk;
 use crate::faces;
 use crate::forge;
 use crate::health;
@@ -99,6 +100,12 @@ pub struct Core {
     pub scrimmage_registry: Value,
     /// Skill map and timestamp-locked scrimmage drills.
     pub scrimmage: Scrimmage,
+    /// `registry/desk.json`: lanes, focus presets and snippet kinds.
+    pub desk_registry: Value,
+    /// Desk limits parsed from `registry/desk.json`.
+    pub desk_rules: desk::Rules,
+    /// Persisted Today tasks, focus sessions, habits and Toolbox snippets.
+    pub desk: desk::Desk,
     /// `registry/studio.json`: Studio Write, PDF and Canvas rules.
     pub studio_rules: studio::Rules,
     /// Zenith Studio state (notes, sketches, outputs, undo history).
@@ -135,6 +142,7 @@ impl Core {
         let studio_state = studio::Studio::open(&config.home);
         let (health_state, health_note) =
             health::Health::open(&config.home, health::Rules::from(&Value::Null));
+        let (desk_store, desk_note) = desk::Desk::open(&config.home);
         let mut core = Core {
             faces: Vec::new(),
             face_stamps: Vec::new(),
@@ -145,6 +153,9 @@ impl Core {
             records: Records::new(&config.home),
             picks: Picks::load(&config.home),
             scrimmage: Scrimmage::new(&config.home),
+            desk_registry: Value::Null,
+            desk_rules: desk::Rules::from(&Value::Null),
+            desk: desk_store,
             studio: studio_state,
             studio_at: None,
             mods: mods_store,
@@ -183,6 +194,9 @@ impl Core {
         if let Some(note) = health_note {
             core.notice(note);
         }
+        if let Some(note) = desk_note {
+            core.notice(note);
+        }
         if core.config.safe_mode {
             core.notice("Started in Safe Mode: all Zenith mods and visual tweaks are paused.");
         }
@@ -197,6 +211,8 @@ impl Core {
         core.app_groups = core.own_registry("app-groups.json");
         core.forge_registry = core.own_registry("forge.json");
         core.scrimmage_registry = core.own_registry("scrimmage.json");
+        core.desk_registry = core.own_registry("desk.json");
+        core.desk_rules = desk::Rules::from(&core.desk_registry);
         core.studio_rules = studio::Rules::from(&core.own_registry("studio.json"));
         core.mods_rules = mods::Rules::from(&core.own_registry("mods.json"));
         core.health.rules = health::Rules::from(&core.own_registry("health.json"));

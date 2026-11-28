@@ -39,6 +39,7 @@ use crate::search;
 use crate::seed;
 use crate::signin::{self, Gate, SignIn};
 use crate::studio;
+use crate::sysinfo;
 use crate::util::{now_ms, random_token, same_secret};
 use crate::wish;
 use std::fs::{self, File};
@@ -97,6 +98,8 @@ struct Shared {
     reach_ips: Mutex<Vec<Ipv4Addr>>,
     /// Why the reach port could not open, while `reach.lan` is on.
     reach_error: Mutex<Option<String>>,
+    /// Live machine pulse sampler, kept on its own lock so `df` never blocks Core.
+    sys: Mutex<sysinfo::SysSampler>,
 }
 
 /// The reach listener while it is open: its accept thread stops when
@@ -165,6 +168,7 @@ impl Server {
             reach: Mutex::new(None),
             reach_ips: Mutex::new(Vec::new()),
             reach_error: Mutex::new(None),
+            sys: Mutex::new(sysinfo::SysSampler::new()),
         });
         sync_reach(&shared);
         start_watch(&shared);
@@ -903,6 +907,19 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             Response::json(200, &core.scrimmage.snapshot(&core.scrimmage_registry))
                 .with("Cache-Control", "no-store")
         }
+        ("GET", "/api/desk") => {
+            let core = lock(&shared.core);
+            Response::json(200, &core.desk.snapshot_json(&core.desk_registry))
+                .with("Cache-Control", "no-store")
+        }
+        ("GET", "/api/system/stats") if !remote => {
+            let safe_mode = lock(&shared.core).mods.safe_mode;
+            let stats = lock(&shared.sys).snapshot(safe_mode);
+            Response::json(200, &stats).with("Cache-Control", "no-store")
+        }
+        ("GET", "/api/system/stats") => {
+            Response::error(403, "Machine pulse is only shown on the main machine")
+        }
         ("GET", "/api/studio") => {
             refresh_media(shared, false);
             refresh_studio(shared, true);
@@ -952,6 +969,8 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/forge/apps"
             | "/api/devices"
             | "/api/scrimmage"
+            | "/api/desk"
+            | "/api/system/stats"
             | "/api/studio"
             | "/api/studio/pdfs"
             | "/api/mods"
@@ -1719,6 +1738,147 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
             let on = !matches!(body.get("enabled"), Some(Value::Bool(false)));
             core.mods.safe_mode = on;
             Response::json(200, &core.mods.list_json())
+        }
+        "/api/desk/task" => {
+            let rules = core.desk_rules.clone();
+            let action = body.str_of("action").unwrap_or("add");
+            let res = match action {
+                "add" => core
+                    .desk
+                    .add_task(
+                        body.str_of("title").unwrap_or(""),
+                        body.str_of("lane").unwrap_or("today"),
+                        body.str_of("tag").unwrap_or(""),
+                        &rules,
+                    )
+                    .map(|_| ()),
+                "toggle" => core
+                    .desk
+                    .toggle_task(body.str_of("id").unwrap_or(""), &rules)
+                    .map(|_| ()),
+                "update" => core
+                    .desk
+                    .update_task(
+                        body.str_of("id").unwrap_or(""),
+                        body.str_of("title"),
+                        body.str_of("lane"),
+                        body.str_of("tag"),
+                        &rules,
+                    )
+                    .map(|_| ()),
+                "delete" => core
+                    .desk
+                    .delete_task(body.str_of("id").unwrap_or(""), &rules),
+                "clear_done" => core.desk.clear_done_tasks(&rules).map(|_| ()),
+                _ => Err("unknown task action".into()),
+            };
+            match res {
+                Ok(()) => Response::json(200, &core.desk.snapshot_json(&core.desk_registry)),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/desk/habit" => {
+            let rules = core.desk_rules.clone();
+            let action = body.str_of("action").unwrap_or("add");
+            let res = match action {
+                "add" => core
+                    .desk
+                    .add_habit(body.str_of("name").unwrap_or(""), &rules)
+                    .map(|_| ()),
+                "toggle_day" => core
+                    .desk
+                    .toggle_habit_day(
+                        body.str_of("id").unwrap_or(""),
+                        body.str_of("day").unwrap_or(""),
+                        &rules,
+                    )
+                    .map(|_| ()),
+                "delete" => core
+                    .desk
+                    .delete_habit(body.str_of("id").unwrap_or(""), &rules),
+                _ => Err("unknown habit action".into()),
+            };
+            match res {
+                Ok(()) => Response::json(200, &core.desk.snapshot_json(&core.desk_registry)),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/desk/focus" => {
+            let rules = core.desk_rules.clone();
+            let mins = body
+                .get("minutes")
+                .and_then(Value::as_f64)
+                .map(|n| n.clamp(1.0, 240.0) as u32)
+                .unwrap_or(25);
+            let label = body.str_of("label").unwrap_or("Focus session");
+            match core.desk.log_focus(label, mins, &rules) {
+                Ok(_) => Response::json(200, &core.desk.snapshot_json(&core.desk_registry)),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/desk/snippet" => {
+            let rules = core.desk_rules.clone();
+            let action = body.str_of("action").unwrap_or("add");
+            let tags = body.get("tags").and_then(Value::as_array).map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            });
+            let res = match action {
+                "add" => core
+                    .desk
+                    .add_snippet(
+                        body.str_of("title").unwrap_or(""),
+                        body.str_of("kind").unwrap_or("note"),
+                        body.str_of("body").unwrap_or(""),
+                        tags.unwrap_or_default(),
+                        &rules,
+                    )
+                    .map(|_| ()),
+                "update" => core
+                    .desk
+                    .update_snippet(
+                        body.str_of("id").unwrap_or(""),
+                        crate::desk::SnippetPatch {
+                            title: body.str_of("title"),
+                            kind: body.str_of("kind"),
+                            body: body.str_of("body"),
+                            tags,
+                            pinned: body.get("pinned").and_then(|v| match v {
+                                Value::Bool(b) => Some(*b),
+                                _ => None,
+                            }),
+                        },
+                        &rules,
+                    )
+                    .map(|_| ()),
+                "delete" => core
+                    .desk
+                    .delete_snippet(body.str_of("id").unwrap_or(""), &rules),
+                _ => Err("unknown snippet action".into()),
+            };
+            match res {
+                Ok(()) => Response::json(200, &core.desk.snapshot_json(&core.desk_registry)),
+                Err(e) => Response::error(400, &e),
+            }
+        }
+        "/api/desk/undo" | "/api/desk/redo" => {
+            let res = if p.ends_with("redo") {
+                core.desk.redo()
+            } else {
+                core.desk.undo()
+            };
+            match res {
+                Ok(what) => Response::json(
+                    200,
+                    &json::obj([
+                        ("what", what.map(Value::from).unwrap_or(Value::Null)),
+                        ("desk", core.desk.snapshot_json(&core.desk_registry)),
+                    ]),
+                ),
+                Err(e) => Response::error(400, &e),
+            }
         }
         _ => Response::text(404, "not found"),
     }

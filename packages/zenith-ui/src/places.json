@@ -5,37 +5,43 @@
       "id": "home",
       "label": "Home",
       "icon": "home",
-      "address": "zenith://home"
+      "address": "zenith://home",
+      "tip": "Your living daily bench: clock, quick capture, tasks, apps and machine pulse"
     },
     {
       "id": "apps",
       "label": "Apps",
       "icon": "apps",
-      "address": "zenith://apps"
+      "address": "zenith://apps",
+      "tip": "Zenith's built-in app suite and all Forge apps bridged below"
     },
     {
       "id": "projects",
-      "label": "Projects",
-      "icon": "projects",
-      "address": "zenith://projects"
+      "label": "Today",
+      "icon": "timer",
+      "address": "zenith://projects",
+      "tip": "Daily tasks, focus timer and 7-day habits with one-move undo"
     },
     {
       "id": "make",
       "label": "Studio",
       "icon": "make",
-      "address": "zenith://make"
+      "address": "zenith://make",
+      "tip": "Write Markdown notes with PDF export, PDF tools and vector Canvas"
     },
     {
       "id": "library",
       "label": "Library",
-      "icon": "library",
-      "address": "zenith://library"
+      "icon": "wrench",
+      "address": "zenith://library",
+      "tip": "Toolbox: offline utilities, colour & contrast lab, saved snippets and live machine pulse"
     },
     {
       "id": "music",
       "label": "Media",
       "icon": "music",
-      "address": "zenith://music"
+      "address": "zenith://music",
+      "tip": "Local music player, audio visualiser, video player and reader"
     },
     {
       "id": "market",
@@ -49,7 +55,8 @@
       "id": "settings",
       "label": "Settings",
       "icon": "settings",
-      "address": "zenith://settings"
+      "address": "zenith://settings",
+      "tip": "Look, sound, layout, reach, sign-in, history and safety controls"
     }
   ]
 }

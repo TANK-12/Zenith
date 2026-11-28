@@ -1,0 +1,38 @@
+{
+  "about": "Declarative rules and presets for Zenith's Today & Focus desk and Toolbox snippets (crates/zenithd/src/desk.rs). Adding a focus preset, lane or snippet kind is one entry here.",
+  "lanes": [
+    { "id": "today", "label": "Today", "help": "What matters right now" },
+    { "id": "next", "label": "Next", "help": "Queued up after today" },
+    { "id": "someday", "label": "Later", "help": "Ideas and low-pressure items" }
+  ],
+  "focusPresets": [
+    { "id": "focus-25", "label": "Focus", "minutes": 25, "help": "Classic 25-minute single-task block" },
+    { "id": "deep-50", "label": "Deep work", "minutes": 50, "help": "Long 50-minute uninterrupted block" },
+    { "id": "sprint-15", "label": "Quick sprint", "minutes": 15, "help": "Short 15-minute burst to get moving" },
+    { "id": "break-5", "label": "Break", "minutes": 5, "help": "5-minute breather away from the screen" }
+  ],
+  "snippetKinds": [
+    { "id": "command", "label": "Command", "help": "Terminal or shell command ready to copy" },
+    { "id": "prompt", "label": "Prompt", "help": "Reusable AI prompt or template" },
+    { "id": "link", "label": "Link", "help": "Saved local address or web reference" },
+    { "id": "note", "label": "Note", "help": "Short reference note or checklist" }
+  ],
+  "starterHabits": [
+    "Walk outside",
+    "Read 20 minutes",
+    "Drink water & stretch",
+    "Tidy workspace"
+  ],
+  "starterTasks": [
+    "Review Today's top three priorities",
+    "Try Ctrl+K to search apps, files or run a calculation",
+    "Open Toolbox to check live Machine Pulse and offline utilities"
+  ],
+  "limits": {
+    "maxTasks": 500,
+    "maxHabits": 40,
+    "maxSnippets": 300,
+    "maxSessions": 500,
+    "maxUndo": 40
+  }
+}

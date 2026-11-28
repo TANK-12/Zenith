@@ -104,6 +104,10 @@ impl Scratch {
             "crates/zenithd/registry/health.json",
             include_str!("../registry/health.json"),
         );
+        w(
+            "crates/zenithd/registry/desk.json",
+            include_str!("../registry/desk.json"),
+        );
         w("packages/zenith-ui/src/settings.json", SETTINGS);
         w(
             "packages/zenith-shell/src/settings.json",
@@ -3322,4 +3326,126 @@ fn a_held_repo_change_is_checked_again_when_the_version_under_it_moved() {
         .get("/ui/zenith-shell/")
         .text()
         .contains("weather.example"));
+}
+
+#[test]
+fn desk_routes_and_system_pulse_work_end_to_end() {
+    let s = Scratch::new();
+    let c = s.start();
+
+    let snap = c.get("/api/desk");
+    assert_eq!(snap.status, 200, "{}", snap.text());
+    assert!(snap
+        .json()
+        .get("focusPresets")
+        .and_then(Value::as_array)
+        .is_some());
+
+    let add = c.post(
+        "/api/desk/task",
+        r#"{"action":"add","title":"Build Zenith Home","lane":"today","tag":"zenith"}"#,
+    );
+    assert_eq!(add.status, 200, "{}", add.text());
+    let tid = add.json().get("tasks").unwrap().as_array().unwrap()[0]
+        .str_of("id")
+        .unwrap()
+        .to_string();
+
+    let tog = c.post(
+        "/api/desk/task",
+        &format!(r#"{{"action":"toggle","id":"{tid}"}}"#),
+    );
+    assert_eq!(tog.status, 200);
+    assert_eq!(
+        tog.json().get("tasks").unwrap().as_array().unwrap()[0].get("done"),
+        Some(&Value::Bool(true))
+    );
+
+    let undone = c.post("/api/desk/undo", "{}");
+    assert_eq!(undone.status, 200);
+    assert_eq!(
+        undone
+            .json()
+            .get("desk")
+            .unwrap()
+            .get("tasks")
+            .unwrap()
+            .as_array()
+            .unwrap()[0]
+            .get("done"),
+        Some(&Value::Bool(false))
+    );
+
+    let hab = c.post(
+        "/api/desk/habit",
+        r#"{"action":"add","name":"Walk outside"}"#,
+    );
+    assert_eq!(hab.status, 200);
+    let hid = hab.json().get("habits").unwrap().as_array().unwrap()[0]
+        .str_of("id")
+        .unwrap()
+        .to_string();
+    let hday = c.post(
+        "/api/desk/habit",
+        &format!(r#"{{"action":"toggle_day","id":"{hid}","day":"2026-11-28"}}"#),
+    );
+    assert_eq!(hday.status, 200);
+
+    let foc = c.post("/api/desk/focus", r#"{"label":"Deep work","minutes":25}"#);
+    assert_eq!(foc.status, 200);
+    assert_eq!(
+        foc.json()
+            .get("sessions")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let snip = c.post(
+        "/api/desk/snippet",
+        r#"{"action":"add","title":"Run checks","kind":"command","body":"bin/zenith-dev check --tests","tags":["dev"]}"#,
+    );
+    assert_eq!(snip.status, 200);
+
+    // Search finds the saved task and snippet.
+    let found = c.get("/api/search?q=Build+Zenith+Home");
+    assert_eq!(found.status, 200);
+    assert!(found.text().contains("Build Zenith Home"));
+
+    // Live machine pulse endpoint answers locally with zenith info and cpu cores.
+    let stats = c.get("/api/system/stats");
+    assert_eq!(stats.status, 200, "{}", stats.text());
+    let sj = stats.json();
+    assert!(sj.get("cpu").and_then(|x| x.get("cores")).is_some());
+    assert!(sj.get("zenith").and_then(|x| x.get("pid")).is_some());
+
+    // Impossible calendar dates are refused on habits, leap day accepted.
+    assert_eq!(
+        c.post(
+            "/api/desk/habit",
+            &format!(r#"{{"action":"toggle_day","id":"{hid}","day":"2026-02-31"}}"#),
+        )
+        .status,
+        400
+    );
+    assert_eq!(
+        c.post(
+            "/api/desk/habit",
+            &format!(r#"{{"action":"toggle_day","id":"{hid}","day":"2024-02-29"}}"#),
+        )
+        .status,
+        200
+    );
+
+    // Setting a passcode and locking gates /api/desk and /api/system/stats behind 423.
+    assert_eq!(
+        c.post("/api/signin/set", r#"{"passcode":"zenith-test-pass"}"#)
+            .status,
+        200
+    );
+    assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
+    assert_eq!(c.get("/api/desk").status, 423);
+    assert_eq!(c.get("/api/system/stats").status, 423);
 }

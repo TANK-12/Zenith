@@ -22,10 +22,27 @@ import { trackTitle, trackWhere } from "./logic/music.js";
 const FILTER_FROM = 8;
 const LEVEL_WORDS = { off: "Off", touches: "Touches", full: "Full" };
 const VIEWS = [
-  { id: "listen", label: "Listen" },
-  { id: "visualiser", label: "Visualiser" },
-  { id: "watch", label: "Watch" },
-  { id: "read", label: "Read & Look" },
+  {
+    id: "listen",
+    label: "Listen",
+    tip: "Local music tracks, favourites, playlists and playback controls",
+  },
+  {
+    id: "visualiser",
+    label: "Visualiser",
+    tip:
+      "Live Web Audio spectrum, wave and halo visualiser using Zenith tokens",
+  },
+  {
+    id: "watch",
+    label: "Watch",
+    tip: "Local video player with carry-on resume positions and speed controls",
+  },
+  {
+    id: "read",
+    label: "Read & Look",
+    tip: "Distraction-free Markdown/PDF reader and local picture gallery",
+  },
 ];
 
 const el = (tag, cls, text) => {
@@ -367,6 +384,8 @@ export async function music(page, ctx) {
   VIEWS.forEach((v, idx) => {
     const b = el("button", "zm-view-btn", v.label);
     b.type = "button";
+    b.dataset.tip = v.label;
+    if (v.tip) b.dataset.tipDetail = v.tip;
     b.setAttribute("role", "tab");
     b.setAttribute("aria-controls", "zm-body");
     b.dataset.view = v.id;

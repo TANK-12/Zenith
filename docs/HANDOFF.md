@@ -874,6 +874,26 @@ each edit is a checked change, and a new version that breaks is put back by itse
   is a versioned face so far; if zenith-ui and the shell break in one edit, the shell is put
   back though zenith-ui is the cause.
 
+## Calm Daily Command Bench: Living Home, Today & Focus, Toolbox & Machine Pulse (task 1615, 2026-11-28)
+Emerson asked to fill Zenith with real things to use immediately, picking our own vision.
+- **Vision & alternatives:** Picked **Calm Daily Command Bench** (`docs/PLANS/2026-11-28-zenith-vision.md`), with three runner-up directions saved beside it (`docs/PLANS/2026-11-28-zenith-vision-runner-ups.md`: Spatial Canvas OS, Ambient Voice-First Companion, Keyboard Tiling Cockpit).
+- **Floating hover help & UI (`packages/zenith-ui/src/{tooltip.js,zenith-ui.css,rail.js,icons.js,places.json}`):** Upgraded `.z-tooltip` to render two-line floating help (`data-tip` + `data-tip-detail`) with high-contrast OKLCH styling; added 5 line icons (`timer`, `wrench`, `cpu`, `bookmark`, `spark`), descriptive rail tips in `packages/zenith-ui/src/places.json`, and 360px phone bottom-bar fit across all 7 places.
+- **Rust backend (`crates/zenithd/src/{desk.rs,sysinfo.rs}`, `crates/zenithd/registry/desk.json`):**
+  - Persisted atomic JSON desk store (ZENITH_HOME/desk/state.json) for daily Tasks (`today`/`next`/`someday`), Focus sessions, 7-day Habits (with leap-year calendar validation) and Snippets/Bookmarks, with one-move undo/redo and Ask search (`crates/zenithd/registry/search-sources.json`).
+  - Pure-stdlib live Machine Pulse (`GET /api/system/stats`, local-only 403 over paired reach, dedicated `Shared.sys` mutex so `df` never blocks `Core`) reading CPU%, cores/loadavg, RAM/swap, local block drives, battery, uptime and `zenithd` RSS.
+  - Updated `crates/zenithd/registry/app-groups.json` marking `knowledge` and `system` built.
+- **Living Home & Built-in Apps (`packages/zenith-shell/src/{places.js,desk.js,toolbox.js,app.js,apps.js,music.js,studio.js,shell.css}`):**
+  - **Living Home (`zenith://home`):** Hero greeting with live clock & date, balanced 3×2 workspace launchpad with live stats, Quick Capture straight to Today tasks or Studio notes, interactive Today tasks + Focus timer mini-bar, and live Machine Pulse bars — keeping Running Forge apps, Tools & safety (`Scrimmage`, `Changes`, `Mods & SEED`, `Recovery`, `Settings`), Attention notice and Recent wishes intact.
+  - **Today (`zenith://projects`):** Inline `Tasks | Focus | Habits` switcher with arrow-key support, circular SVG Focus ring + Web Audio chime (strictly silent when `sound.level === "off"`), shared background countdown synced with Home, 7-day habit grid with streaks, and one-move Undo/Redo.
+  - **Toolbox (`zenith://library`):** Inline `Utilities | Snippets | Machine Pulse` switcher with safe offline calculator & unit converter, WCAG colour & contrast lab, Text & Dev bench (JSON format/minify, Base64, URL, SHA-256 with pure-JS LAN fallback, crypto UUID v4, passphrase, timestamp), searchable Snippets shelf with one-click Copy, and live Rust Machine Pulse (0% idle CPU when hidden/left).
+- **Fresh-context critic round (`acf36478`, 10 findings — all 10 fixed):** moved `SysSampler` onto its own mutex outside `Core`, fixed `renderMachine()` async interval/listener leak, fixed Home Media `m.music?.tracks?.length`, refetched `/api/desk` in Snippets & clarified shared desk Undo copy, expanded 3-digit hex via `rgbToHex`, added non-SecureContext UUID v4 + pure-JS SHA-256 fallback, fixed Focus completion log/undo refresh + double-click guard + paused session resume on Home, fixed Browser Back view reset + Ask filter clearing, added real calendar month/leap-year validation + dual-battery fallback + 423 lock regression tests, and added tablist arrow keys, explicit `aria-label`s, in-place filter pills, and 360px phone rail sizing.
+- **Verified (post-critic clean run):**
+  - `bin/zenith-dev check --tests`: `check: 0 problems (24 fine, 0 skipped)` (`zenith-core` 37, `zenith-host` 16, `zenithd` 193, `zenith-shell` 93, `zenith-ui` 107, `zenith-dev` 70).
+  - `bin/zenith-dev release --audit-repo`: `ok repo and git history pass release audit`.
+  - `packages/zenith-ui/showcase/layoutcheck.html`: `layoutcheck: 56 passed, 0 failed`.
+  - 12 real headless Chrome screenshots inspected in `outputs/2026-11-28-zenith-bench-shots/` and 2×3 collage sent to Emerson (`outputs/2026-11-28-zenith-bench-collage.png`).
+- **Reasoned only:** live speaker chime audition (headless Chrome runs `--mute-audio`; `sound.level === "off"` gate checked in code) and Windows rendering of Machine Pulse (falls back cleanly to `null` Linux `/proc` metrics).
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
 (ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and

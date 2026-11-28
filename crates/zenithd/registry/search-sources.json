@@ -80,6 +80,11 @@
       "builtin": "studio"
     },
     {
+      "id": "desk",
+      "label": "Today & Snippets",
+      "builtin": "desk"
+    },
+    {
       "id": "wishes",
       "label": "Wishes",
       "builtin": "wishes"

@@ -88,6 +88,8 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Zenith plan B: Living Core](docs/PLANS/2026-11-24-zenith-plan-b-living-core.md)
 - [Zenith plan C: Everywhere](docs/PLANS/2026-11-24-zenith-plan-c-everywhere.md)
 - [Zenith: three plans and my pick](docs/PLANS/2026-11-24-zenith-three-plans.md)
+- [Zenith Vision: Runner-Up Directions](docs/PLANS/2026-11-28-zenith-vision-runner-ups.md)
+- [Zenith Vision: Calm Daily Command Bench](docs/PLANS/2026-11-28-zenith-vision.md)
 
 ### zenith-dev commands
 
