@@ -23,9 +23,11 @@
 //! from here or another device, gets 423.
 
 use crate::behaviour::{self, Behaviour};
+use crate::changes::Proposal;
 use crate::config::Config;
 use crate::core::Core;
 use crate::devices::{self, DeviceStore};
+use crate::faces;
 use crate::forge::{self, Asked};
 use crate::http::{self, Body, ReadError, Request, Response};
 use crate::json::{self, Value};
@@ -37,7 +39,7 @@ use crate::search;
 use crate::seed;
 use crate::signin::{self, Gate, SignIn};
 use crate::studio;
-use crate::util::{random_token, same_secret};
+use crate::util::{now_ms, random_token, same_secret};
 use crate::wish;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -165,6 +167,7 @@ impl Server {
             reach_error: Mutex::new(None),
         });
         sync_reach(&shared);
+        start_watch(&shared);
         Ok(Server { listener, shared })
     }
 
@@ -369,8 +372,13 @@ fn read_faces(core: &mut Core) -> (Vec<(String, PathBuf)>, String) {
             ));
             continue;
         }
-        faces.push((mount.to_string(), core.config.repo.join(dir)));
+        let folder = core.config.repo.join(dir);
+        if let Some(v) = faces::Versioned::from(f, mount, folder.clone()) {
+            core.faces.push(v);
+        }
+        faces.push((mount.to_string(), folder));
     }
+    core.sync_faces();
     let home = doc.str_of("home").unwrap_or("/recovery").to_string();
     (faces, home)
 }
@@ -506,6 +514,8 @@ fn remote_gate(shared: &Shared, req: &Request, m: &str, p: &str) -> Option<Respo
             p,
             "/api/devices/code" | "/api/devices/revoke" | "/api/forge/start"
         ) || p.starts_with("/api/seed/")
+            || p == "/api/changes"
+            || p.starts_with("/api/changes/")
             || p.starts_with("/api/mods/")
             || p.starts_with("/api/studio/pdf/"))
     {
@@ -539,7 +549,12 @@ fn locked_gate(shared: &Shared, m: &str, p: &str) -> Option<Response> {
                 || p.starts_with("/ui/")
                 || matches!(
                     p,
-                    "/api/health" | "/api/session" | "/api/signin" | "/recovery" | "/pair"
+                    "/api/health"
+                        | "/api/session"
+                        | "/api/signin"
+                        | "/recovery"
+                        | "/pair"
+                        | "/core/health.js"
                 )
         }
         // A pairing try is answered as if unlocked, unless its code is right
@@ -547,6 +562,7 @@ fn locked_gate(shared: &Shared, m: &str, p: &str) -> Option<Response> {
         "POST" => matches!(
             p,
             "/api/signin/unlock"
+                | "/api/health/report"
                 | "/api/signin/lock"
                 | "/api/signin/reset"
                 | "/recovery/unlock"
@@ -640,9 +656,12 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
         };
         return Response::new(302, "text/plain; charset=utf-8", "").with("Location", &to);
     }
+    if get && p == "/core/health.js" {
+        return health_script(shared, req, remote);
+    }
     if get {
         if let Some(rest) = p.strip_prefix("/ui/") {
-            return static_file(shared, rest, req);
+            return static_file(shared, rest, req, remote);
         }
         if let Some(rest) = p.strip_prefix("/mods/") {
             return mod_file(shared, rest);
@@ -737,6 +756,21 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
                 ("passcode", Value::Bool(shared.signin.has_passcode())),
                 ("safeMode", Value::Bool(core.mods.safe_mode)),
             ]);
+            // Which version of each versioned face is in use: a page that failed
+            // to start reloads when this moves on (faces/health.js).
+            let mut served = Vec::new();
+            for f in &core.faces {
+                if let Some((unit, version, _)) = core.face_version(&f.mount) {
+                    served.push((
+                        f.mount.clone(),
+                        json::obj([
+                            ("unit", Value::from(unit.as_str())),
+                            ("version", Value::from(version)),
+                        ]),
+                    ));
+                }
+            }
+            v.set("faces", Value::Obj(served));
             // Notices name files and settings: none while Zenith is locked.
             if !locked {
                 v.set("notices", core.notices_json());
@@ -887,6 +921,12 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             let core = lock(&shared.core);
             Response::json(200, &core.mods.list_json()).with("Cache-Control", "no-store")
         }
+        ("GET", "/api/changes") if !remote => {
+            let core = lock(&shared.core);
+            let mut v = core.changes_json();
+            v.set("saved", saved_versions(&core));
+            Response::json(200, &v).with("Cache-Control", "no-store")
+        }
         ("GET", "/api/seed/status") => {
             let url = lock(&shared.core).seed_url();
             Response::json(200, &seed::status(&url)).with("Cache-Control", "no-store")
@@ -915,6 +955,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/studio"
             | "/api/studio/pdfs"
             | "/api/mods"
+            | "/api/changes"
             | "/api/seed/status"
             | "/api/signin"
             | "/api/behaviour",
@@ -1139,6 +1180,9 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     if let Some(step) = p.strip_prefix("/api/behaviour/") {
         return behaviour_post(shared, step, &body);
     }
+    if p == "/api/health/report" {
+        return health_report(shared, &body);
+    }
     // The careful gate is for this machine's keyboard and pointer: a paired
     // device is let in by its own pairing, and what is careful here is
     // local-only for it anyway (it learns nothing of behaviour sign-in).
@@ -1147,6 +1191,12 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     }
     if p == "/api/forge/start" {
         return forge_start(shared, &body);
+    }
+    if p == "/api/changes" || p.starts_with("/api/changes/") {
+        if remote {
+            return Response::error(403, "Changes are made on the main machine only");
+        }
+        return changes_post(shared, p, &body);
     }
     if p == "/api/seed/plan" || p == "/api/seed/apply" {
         if remote {
@@ -2738,9 +2788,9 @@ fn music_play(shared: &Shared, id: &str, req: &Request) -> Response {
     resp
 }
 
-fn static_file(shared: &Shared, rest: &str, req: &Request) -> Response {
+fn static_file(shared: &Shared, rest: &str, req: &Request, remote: bool) -> Response {
     let (mount, inner) = rest.split_once('/').unwrap_or((rest, ""));
-    let Some((_, dir)) = shared.faces.iter().find(|(m, _)| m == mount) else {
+    let Some((_, repo_dir)) = shared.faces.iter().find(|(m, _)| m == mount) else {
         return Response::text(404, "not found");
     };
     if inner.is_empty() && !rest.ends_with('/') {
@@ -2757,12 +2807,267 @@ fn static_file(shared: &Shared, rest: &str, req: &Request) -> Response {
     if !safe {
         return Response::text(404, "not found");
     }
-    match open_inside(dir, &rel) {
+    // A versioned face is served from the store's current version; the page
+    // itself first takes a changed repo copy (a reload shows an edit) and
+    // gets a boot id for its health script. Only this machine's pages are
+    // judged: a phone on a slow link says nothing about this computer.
+    let page = rel == "index.html" && req.method == "GET" && !remote;
+    let (dir, boot) = {
+        let mut core = lock(&shared.core);
+        if page {
+            core.sync_face(mount);
+        }
+        match core.face_version(mount) {
+            Some((unit, version, dir)) => {
+                let boot = page.then(|| core.health.issue(&unit, version, now_ms()));
+                (dir, boot.map(|b| (b, unit, version)))
+            }
+            None => (repo_dir.clone(), None),
+        }
+    };
+    if let Some((boot, unit, version)) = boot {
+        let Ok(html) = fs::read_to_string(dir.join("index.html")) else {
+            return Response::text(404, "not found");
+        };
+        // zenithd's own health script goes first, whatever the page says.
+        let at = crate::changes::inject_at(&html);
+        let html = format!(
+            "{}<script src=\"/core/health.js?boot={boot}\"></script>{}",
+            &html[..at],
+            &html[at..]
+        );
+        return Response::new(200, "text/html; charset=utf-8", html)
+            .with("Cache-Control", "no-store")
+            .with("Server-Timing", &format!("zface;desc=\"{unit} {version}\""));
+    }
+    match open_inside(&dir, &rel) {
         Some((file, size, name)) => {
             file_response(file, size, &name, req.header("range"), "no-cache")
         }
         None => Response::text(404, "not found"),
     }
+}
+
+/// The page's health script (crates/zenithd/faces/health.js), told its boot:
+/// fetching it arms the boot, so only a page that really runs is judged.
+fn health_script(shared: &Shared, req: &Request, remote: bool) -> Response {
+    let id = req
+        .query
+        .iter()
+        .find(|(k, _)| k == "boot")
+        .map(|(_, v)| v.as_str())
+        .unwrap_or("");
+    // Only zenithd's own page, loading it as a script, is told its boot (and
+    // so the token): never another site, which could include it too.
+    let ours = req.header("sec-fetch-dest").is_none_or(|d| d == "script")
+        && req
+            .header("sec-fetch-site")
+            .is_none_or(|s| s == "same-origin");
+    let told = if id.is_empty() || !ours || remote {
+        None
+    } else {
+        let mut core = lock(&shared.core);
+        core.health.told(id).map(|(unit, version)| {
+            let face = core
+                .faces
+                .iter()
+                .find(|f| f.unit == unit)
+                .map(|f| f.mount.clone())
+                .unwrap_or_default();
+            let wait = core.health.rules.ready_within_ms;
+            (unit, version, face, wait)
+        })
+    };
+    let Some((unit, version, face, wait)) = told else {
+        return Response::new(
+            200,
+            "text/javascript; charset=utf-8",
+            "// Zenith's health script: nothing to watch on this page.\n",
+        )
+        .with("Cache-Control", "no-store");
+    };
+    let boot = json::obj([
+        ("id", Value::from(id)),
+        ("unit", Value::from(unit.as_str())),
+        ("version", Value::from(version)),
+        ("face", Value::from(face.as_str())),
+        ("token", Value::from(shared.token.as_str())),
+        ("readyWithinMs", Value::from(wait)),
+    ]);
+    let body = format!(
+        "const ZENITH_BOOT = {};\n{}",
+        boot.to_json(),
+        include_str!("../faces/health.js")
+    );
+    Response::new(200, "text/javascript; charset=utf-8", body)
+        .with("Cache-Control", "no-store")
+        .with("Cross-Origin-Resource-Policy", "same-origin")
+}
+
+/// A report from a page's health script.
+fn health_report(shared: &Shared, body: &Value) -> Response {
+    let id = body.str_of("boot").unwrap_or("");
+    let kind = body.str_of("kind").unwrap_or("");
+    let ms = body
+        .get("ms")
+        .and_then(Value::as_f64)
+        .filter(|n| n.is_finite() && *n >= 0.0)
+        .map(|n| n as u64);
+    let detail = body.str_of("detail").unwrap_or("");
+    let mut core = lock(&shared.core);
+    match core.health.report(id, kind, ms, detail, now_ms()) {
+        Ok((unit, version)) => {
+            if kind == "ready" {
+                // Something may settle now.
+                core.settle_at = 0;
+            }
+            let current = core
+                .store
+                .as_ref()
+                .and_then(|s| s.current(&unit).ok())
+                .map(Value::from)
+                .unwrap_or(Value::Null);
+            Response::json(
+                200,
+                &json::obj([
+                    ("unit", Value::from(unit.as_str())),
+                    ("version", Value::from(version)),
+                    ("current", current),
+                ]),
+            )
+        }
+        Err(e) => Response::error(400, &e),
+    }
+}
+
+/// How many face versions the store keeps, and their size.
+fn saved_versions(core: &Core) -> Value {
+    let mut count = 0u64;
+    let mut bytes = 0u64;
+    if let Some(store) = core.store.as_ref() {
+        for f in &core.faces {
+            for v in store.history(&f.unit).unwrap_or_default() {
+                count += 1;
+                if let Ok(dir) = store.version_files(&f.unit, v.version) {
+                    bytes += faces::collect(&dir, &[])
+                        .map(|files| files.iter().map(|(_, b)| b.len() as u64).sum::<u64>())
+                        .unwrap_or(0);
+                }
+            }
+        }
+    }
+    json::obj([
+        ("versions", Value::from(count)),
+        ("bytes", Value::from(bytes)),
+    ])
+}
+
+/// The files of a proposed change: each path to its text, to
+/// {"base64": "..."} for other bytes, or (with "base": true, which starts
+/// from the version in use) to null to leave a file out.
+fn proposed_files(core: &Core, unit: &str, body: &Value) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let given = body
+        .get("files")
+        .and_then(Value::as_object)
+        .ok_or("send {\"unit\": ..., \"title\": ..., \"files\": {\"path\": \"text\"}}")?;
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    if body.get("base") == Some(&Value::Bool(true)) {
+        let store = core.store.as_ref().ok_or("the store is not open")?;
+        let v = store.current(unit).map_err(|e| e.to_string())?;
+        let dir = store.version_files(unit, v).map_err(|e| e.to_string())?;
+        files = faces::collect(&dir, &[])?;
+    }
+    if given.len() > faces::MAX_FILES {
+        return Err(format!("at most {} files", faces::MAX_FILES));
+    }
+    for (path, v) in given {
+        let ok = !path.is_empty()
+            && path.len() <= 200
+            && !path.chars().any(char::is_control)
+            && path
+                .split('/')
+                .all(|seg| !seg.is_empty() && !seg.starts_with('.') && !seg.contains('\\'));
+        if !ok {
+            return Err(format!("{path} is not a plain relative path"));
+        }
+        files.retain(|(p, _)| p != path);
+        let bytes = match v {
+            Value::Null => continue,
+            Value::Str(text) => text.as_bytes().to_vec(),
+            other => {
+                let b64 = other
+                    .str_of("base64")
+                    .ok_or_else(|| format!("{path}: send text, {{\"base64\": ...}} or null"))?;
+                crate::studio::base64_decode(b64)
+                    .ok_or_else(|| format!("{path}: the base64 does not decode"))?
+            }
+        };
+        files.push((path.clone(), bytes));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    if files.len() > faces::MAX_FILES
+        || files.iter().map(|(_, b)| b.len() as u64).sum::<u64>() > faces::MAX_BYTES
+    {
+        return Err("that is more than one face version may hold".into());
+    }
+    Ok(files)
+}
+
+/// The Changes routes: propose (an AI builder or a wish), and the
+/// dialog's buttons.
+fn changes_post(shared: &Shared, p: &str, body: &Value) -> Response {
+    let mut core = lock(&shared.core);
+    let done = match p {
+        "/api/changes" => {
+            let unit = body.str_of("unit").unwrap_or("");
+            let source = body.str_of("source").unwrap_or("ai");
+            if source == "repo" {
+                return Response::error(400, "repo changes are taken from the repo itself");
+            }
+            match proposed_files(&core, unit, body) {
+                Err(e) => Err(e),
+                Ok(files) => {
+                    let proposal = Proposal {
+                        title: body.str_of("title").unwrap_or(""),
+                        source,
+                        wish: body.str_of("wish"),
+                        reported: body.get("reported").cloned().unwrap_or(Value::Null),
+                    };
+                    core.propose(unit, files, &proposal)
+                }
+            }
+        }
+        "/api/changes/allow" => core.allow_change(body.str_of("id").unwrap_or("")),
+        "/api/changes/refuse" => core.refuse_change(body.str_of("id").unwrap_or("")),
+        "/api/changes/undo" => core.undo_change(body.str_of("id").unwrap_or("")),
+        "/api/changes/forward" => core.forward_change(body.str_of("id").unwrap_or("")),
+        "/api/changes/seen" => core.change_seen(body.str_of("id").unwrap_or("")),
+        _ => return Response::text(404, "not found"),
+    };
+    match done {
+        Ok(change) => {
+            core.settle_at = 0;
+            Response::json(
+                200,
+                &json::obj([("change", change), ("all", core.changes_json())]),
+            )
+        }
+        Err(e) => Response::error(400, &e),
+    }
+}
+
+/// zenithd's watch: about twice a second, health judges the pages waiting
+/// to start and acts on its alarms. Ends when zenithd does.
+fn start_watch(shared: &Arc<Shared>) {
+    let me = Arc::downgrade(shared);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let Some(shared) = me.upgrade() else {
+            return;
+        };
+        let locked = shared.signin.locked();
+        lock(&shared.core).health_tick(now_ms(), locked);
+    });
 }
 
 /// Opens `rel` under `dir` only if, with every link followed, it is a file

@@ -148,6 +148,26 @@
       "verb": "Open"
     },
     {
+      "id": "changes",
+      "title": "Changes",
+      "detail": "New versions of Zenith's screens, their checks and health",
+      "words": [
+        "changes",
+        "change",
+        "updates",
+        "update",
+        "rollback",
+        "roll back",
+        "rolled back",
+        "versions",
+        "version",
+        "health",
+        "what changed",
+        "put back"
+      ],
+      "verb": "Open"
+    },
+    {
       "id": "mods",
       "title": "Add-ons and SEED",
       "detail": "Sandboxed Zenith add-ons, SEED AI builder, Safe Mode and shareable files",

@@ -1,0 +1,14 @@
+{
+  "about": "Health rules for versioned faces (crates/zenithd/src/health.rs). A page that hit an error and was not ready errorGraceMs later failed its start; one never ready within readyWithinMs (counted only while in view and unlocked) was never ready. when is one of failed-boot, no-ready, running-error and slow-start; action rollback puts the last good version back by itself while the change is new (at most once per autoRollbackCooldownMs), note only says so. Adding a rule is one entry here.",
+  "readyWithinMs": 15000,
+  "errorGraceMs": 2500,
+  "slowStartMs": 4000,
+  "autoRollbackCooldownMs": 600000,
+  "logMaxBytes": 262144,
+  "rules": [
+    { "id": "boot-failed", "when": "failed-boot", "count": 1, "windowMs": 600000, "action": "rollback", "label": "did not finish starting" },
+    { "id": "no-ready", "when": "no-ready", "count": 2, "windowMs": 600000, "action": "rollback", "label": "was never ready, twice" },
+    { "id": "errors", "when": "running-error", "count": 5, "windowMs": 300000, "action": "note", "label": "threw 5 errors in 5 minutes" },
+    { "id": "slow", "when": "slow-start", "count": 3, "windowMs": 3600000, "action": "note", "label": "started slowly 3 times" }
+  ]
+}

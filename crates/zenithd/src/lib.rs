@@ -10,12 +10,15 @@
 
 pub mod behaviour;
 pub mod calc;
+pub mod changes;
 pub mod config;
 pub mod core;
 pub mod crypto;
 pub mod devices;
+pub mod faces;
 pub mod forge;
 pub mod fuzzy;
+pub mod health;
 pub mod http;
 pub mod import;
 pub mod json;

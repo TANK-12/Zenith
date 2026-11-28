@@ -7,8 +7,11 @@
 //! still comes up without it, so the recovery page can say why and try again.
 
 use crate::calc;
+use crate::changes;
 use crate::config::Config;
+use crate::faces;
 use crate::forge;
+use crate::health;
 use crate::json::{self, Value};
 use crate::media;
 use crate::mods;
@@ -108,6 +111,18 @@ pub struct Core {
     pub mods: mods::ModStore,
     /// Natural-language explorer, direct action executor, undo stack and follow-up context.
     pub nl: nl::NlState,
+    /// Faces kept as versions in the store (`registry/faces.json` entries with a unit).
+    pub faces: Vec<faces::Versioned>,
+    /// Each versioned face's repo fingerprint when it was last looked at.
+    pub face_stamps: Vec<(String, String)>,
+    /// Change records (changes.rs).
+    pub changes: changes::ChangeStore,
+    /// `registry/gates.json` and `registry/rings.json`.
+    pub change_rules: changes::Rules,
+    /// Health of the versioned faces (health.rs, `registry/health.json`).
+    pub health: health::Health,
+    /// When the watch thread next looks for changes to settle.
+    pub settle_at: u64,
 }
 
 impl Core {
@@ -118,7 +133,15 @@ impl Core {
         let mut mods_store = mods::ModStore::open(&config.home, config.safe_mode);
         let mods_note = mods_store.notice.take();
         let studio_state = studio::Studio::open(&config.home);
+        let (health_state, health_note) =
+            health::Health::open(&config.home, health::Rules::from(&Value::Null));
         let mut core = Core {
+            faces: Vec::new(),
+            face_stamps: Vec::new(),
+            changes: changes::ChangeStore::open(&config.home),
+            change_rules: changes::Rules::default(),
+            health: health_state,
+            settle_at: 0,
             records: Records::new(&config.home),
             picks: Picks::load(&config.home),
             scrimmage: Scrimmage::new(&config.home),
@@ -157,6 +180,9 @@ impl Core {
         if let Some(note) = mods_note {
             core.notice(note);
         }
+        if let Some(note) = health_note {
+            core.notice(note);
+        }
         if core.config.safe_mode {
             core.notice("Started in Safe Mode: all Zenith mods and visual tweaks are paused.");
         }
@@ -173,6 +199,10 @@ impl Core {
         core.scrimmage_registry = core.own_registry("scrimmage.json");
         core.studio_rules = studio::Rules::from(&core.own_registry("studio.json"));
         core.mods_rules = mods::Rules::from(&core.own_registry("mods.json"));
+        core.health.rules = health::Rules::from(&core.own_registry("health.json"));
+        let gates = core.own_registry("gates.json");
+        let rings = core.own_registry("rings.json");
+        core.change_rules = changes::Rules::from(&gates, &rings);
         let nl_reg = core.own_registry("nl-actions.json");
         core.nl = nl::NlState::new(nl_reg);
         core.start_store();
@@ -385,6 +415,9 @@ impl Core {
     fn after_store_change(&mut self, unit: &str) {
         if unit == SETTINGS_UNIT {
             self.load_settings();
+        }
+        if self.faces.iter().any(|f| f.unit == unit) {
+            self.reconcile(unit);
         }
     }
 

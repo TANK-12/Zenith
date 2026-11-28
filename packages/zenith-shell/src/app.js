@@ -49,6 +49,7 @@ import { refreshBehaviour, startBehaviour } from "./behaviour.js";
 import { openBehaviour } from "./behaviour-page.js";
 import { openHistory } from "./history.js";
 import { openScrimmage } from "./scrimmage.js";
+import { openChanges } from "./changes.js";
 
 // A stand-in wallpaper for tint mode until the desktop hands Zenith the real one.
 const WALLPAPER = "../zenith-ui/showcase/walls/day.jpg";
@@ -188,6 +189,7 @@ function context() {
     openDevices: devices,
     openHistory: () => historyDialog(),
     openScrimmage: () => scrimmageDialog(),
+    openChanges: (focusId) => changesDialog(focusId),
     openMods: () => modsDialog(),
     pushHistory: (entry) => pane.go(entry),
     // On another device (the reach port) Forge's apps and Recovery stay on the main machine.
@@ -375,6 +377,7 @@ const ACTIONS = {
   behaviour: () => behaviourPage(),
   history: () => historyDialog(),
   scrimmage: () => scrimmageDialog(),
+  changes: () => changesDialog(),
   mods: () => modsDialog(),
 };
 
@@ -520,6 +523,11 @@ function historyDialog() {
     quiet: () => header.quietText,
     post,
   });
+}
+
+/** Changes (changes.js): every new version of a screen, its checks, rings and health. */
+function changesDialog(focusId) {
+  return openChanges({ core, focusId });
 }
 
 /** Scrimmage (scrimmage.js): Decide · Practise · Trade skill map and by-hand drills. */
@@ -1038,6 +1046,9 @@ async function start() {
   if (openParam === "behaviour") await behaviourPage();
   if (openParam === "history") await historyDialog();
   if (openParam === "scrimmage") await scrimmageDialog();
+  if (openParam === "changes" && !core.remote) {
+    await changesDialog(params.get("change"));
+  }
   if (openParam === "mods") await modsDialog();
   if (openParam === "change") {
     header.dispatchEvent(new CustomEvent("z-change-this", { bubbles: true }));

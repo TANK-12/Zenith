@@ -12,6 +12,7 @@ import {
   pageSettings,
   wishesFor,
 } from "./logic/sync.js";
+import { attentionText } from "./logic/changes.js";
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -25,6 +26,42 @@ function section(title, id) {
   s.id = id;
   s.append(el("h2", "zs-heading", title));
   return s;
+}
+
+/** Home's card for a change that needs a look (logic/changes.js attentionText). */
+async function attention(box, ctx) {
+  let all;
+  try {
+    all = await ctx.core.get("/api/changes");
+  } catch {
+    return;
+  }
+  const c = all?.attention?.[0];
+  if (!c || !ctx.live?.()) return;
+  const words = attentionText(c);
+  const text = el("div", "zs-change-notice-words");
+  text.append(
+    el("p", "zs-change-notice-head", words.head),
+    el("p", "zs-change-notice-body", words.body),
+  );
+  const look = el("button", "z-btn zs-quiet-btn", "See what happened");
+  look.type = "button";
+  look.addEventListener("click", () => ctx.openChanges?.(c.id));
+  const dismiss = el("button", "z-btn zs-quiet-btn", "Dismiss");
+  dismiss.type = "button";
+  dismiss.addEventListener("click", async () => {
+    box.hidden = true;
+    try {
+      await ctx.core.post("/api/changes/seen", { id: c.id });
+    } catch {
+      // Shown again next time: nothing is lost.
+    }
+  });
+  const row = el("div", "zs-change-notice-actions");
+  row.append(look, dismiss);
+  box.setAttribute("role", "status");
+  box.replaceChildren(text, row);
+  box.hidden = false;
 }
 
 /** Home: a calm first screen with no badges. */
@@ -48,6 +85,11 @@ export async function home(page, ctx) {
       action: () => ctx.openScrimmage?.(),
     },
     ...(ctx.remote ? [] : [{
+      id: "changes",
+      label: "Changes",
+      icon: "history",
+      action: () => ctx.openChanges?.(),
+    }, {
       id: "recovery",
       label: "Recovery",
       icon: "undo",
@@ -79,7 +121,11 @@ export async function home(page, ctx) {
   side.append(quick, wishes);
   const columns = el("div", "zs-columns");
   columns.append(apps, side);
-  page.replaceChildren(top, columns);
+  // A change put back by itself, or one waiting for a yes: one calm card, until seen.
+  const notice = el("div", "zs-change-notice");
+  notice.hidden = true;
+  page.replaceChildren(top, notice, columns);
+  if (!ctx.remote) attention(notice, ctx);
   await runningOn(apps, ctx);
   if (!ctx.live?.()) return;
   try {
@@ -126,12 +172,16 @@ export function settings(page, ctx) {
   scrimmage.type = "button";
   scrimmage.setAttribute("aria-haspopup", "dialog");
   scrimmage.addEventListener("click", () => ctx.openScrimmage?.());
+  const changes = el("button", "zs-link", "Changes");
+  changes.type = "button";
+  changes.setAttribute("aria-haspopup", "dialog");
+  changes.addEventListener("click", () => ctx.openChanges?.());
   const mods = el("button", "zs-link", "Mods & SEED");
   mods.type = "button";
   mods.setAttribute("aria-haspopup", "dialog");
   mods.addEventListener("click", () => ctx.openMods?.());
   if (ctx.remote) links.append(devices, history, scrimmage);
-  else links.append(recovery, devices, history, scrimmage, mods);
+  else links.append(recovery, devices, history, changes, scrimmage, mods);
   bar.append(box, links);
   const none = el("p", "z-help zs-none");
   none.hidden = true;

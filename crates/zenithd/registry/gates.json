@@ -1,0 +1,51 @@
+{
+  "about": "Gates every new version of a versioned face passes before it goes live (crates/zenithd/src/changes.rs), cheapest first. kind is one of files, budget, health-hook, js-check, permissions, tests-kept and reported. stops: human holds the change for your yes in Changes; anything else refuses it. sources limits a gate to changes from those sources (repo, ai, wish, you); left out, it checks every change. Adding a gate of a known kind is one entry here.",
+  "gates": [
+    {
+      "id": "files",
+      "kind": "files",
+      "label": "Files are whole",
+      "params": { "entry": "index.html" }
+    },
+    {
+      "id": "budget",
+      "kind": "budget",
+      "label": "Fits its size budget",
+      "stops": "human",
+      "params": { "maxBytes": 2097152, "maxGrowthPercent": 50 }
+    },
+    {
+      "id": "health-hook",
+      "kind": "health-hook",
+      "label": "Zenith can watch it",
+      "params": { "entry": "index.html" }
+    },
+    {
+      "id": "js-check",
+      "kind": "js-check",
+      "label": "Scripts parse",
+      "params": { "node": "node", "withoutNode": "pass" }
+    },
+    {
+      "id": "permissions",
+      "kind": "permissions",
+      "label": "No new reach",
+      "stops": "human",
+      "params": { "knownOrigins": ["www.w3.org"] }
+    },
+    {
+      "id": "tests-kept",
+      "kind": "tests-kept",
+      "label": "Tests are kept",
+      "stops": "human"
+    },
+    {
+      "id": "reported",
+      "kind": "reported",
+      "label": "A critic and screenshots",
+      "stops": "human",
+      "sources": ["ai", "wish", "you"],
+      "params": { "needs": ["critic", "screens"] }
+    }
+  ]
+}

@@ -6,6 +6,8 @@ Start as `AGENTS.md` says (it reads `docs/CREED.md` and `docs/STATUS.json` too),
 ## Where things stand
 Phase 0 was built on 2026-11-24 by Relay task 1403 (carrying on task 1394), with two crew
 workflows of Opus helpers and a critic panel. Phase 1 waits until Emerson has seen Phase 0.
+Now (2026-11-28): Phase 1 is done but for the Forge bridge's every-app-opened check (needs
+Forge windows); Phase 2 "The loop" is under way (task 1599, section below).
 
 ## Verified (run, with results)
 - `bin/zenith-dev check --tests` from the repo root: "check: 0 problems (21 fine, 0 skipped)",
@@ -815,6 +817,63 @@ Emerson asked for a natural-language explorer across files, settings, apps, and 
   - Headless Chrome screenshots inspected (`~/Forge/outputs/checks/2026-11-27-nl-explorer/zenith-nl-action-followup.png` and `~/Forge/outputs/checks/2026-11-27-nl-explorer/zenith-nl-files.png`).
 - **Reasoned only:** live desktop hardware actuators (`brightnessctl`, `wpctl`, `nmcli`, `bluetoothctl`, `gsettings`, `powerprofilesctl`, `systemctl --user`, `hyprctl`) were tested via `ZENITH_NL_DRY_RUN=1` and unit tests on output parsers because the laptop panel is blanked (`PowerSaveMode 3`).
 
+## Phase 2, slice 1: the loop (task 1599, 2026-11-28)
+Emerson asked to carry the rebuild on to the next phase. The shell is now kept as versions,
+each edit is a checked change, and a new version that breaks is put back by itself.
+- **Versioned shell** (`crates/zenithd/src/faces.rs`, `crates/zenithd/registry/faces.json`
+  unit, exclude, dependsOn): the shell's files are store unit `face.zenith-shell`; an edit in the repo shows on
+  the next load as a new version, through the gates. zenith-ui stays served live from the repo.
+- **Health** (`crates/zenithd/src/health.rs`, `crates/zenithd/registry/health.json`,
+  `crates/zenithd/faces/health.js`): zenithd puts its own
+  `/core/health.js?boot=ID` right after the doctype of each served shell page. A boot is judged
+  only once the script reports (curl or a prefetch never is), never on the reach port. Did not
+  finish starting, or never ready twice: zenithd puts the last good version back, the page
+  reloads itself, a notice and a calm Home card say what happened. Running errors are only noted.
+  The first version is never rolled back; if zenith-ui changed since go-live it says so instead.
+- **Changes** (`crates/zenithd/src/changes.rs`, `crates/zenithd/registry/gates.json`,
+  `crates/zenithd/registry/rings.json`): gates (files whole,
+  size budget, Zenith can watch the page, scripts parse in Node, no new web addresses, tests kept,
+  a critic's and screens' pass for changes from an AI or from you); held changes wait for a yes,
+  refused ones never go live. Ring 0 is this computer (watched 30 min); ring 1 waits for the Halo.
+  Routes: GET /api/changes, POST /api/changes (builders), /allow, /undo, /forward, /seen.
+- **Shell**: Changes dialog (`packages/zenith-shell/src/changes.js`,
+  `packages/zenith-shell/src/logic/changes.js`; Ask
+  "changes", `?open=changes`, a Quick place, a Settings link) and the Home card. A planned 7th app
+  group "Lab" for Silicon Lab Pro (`crates/zenithd/registry/app-groups.json`, Emerson's note during the task).
+- **Verified**: `bin/zenith-dev check --tests` (via forge_offload): all tests pass (zenith-core 37,
+  zenith-host 16, zenithd 189, zenith-shell 89, zenith-ui 107, zenith-dev 70).
+  Live: `~/Forge/outputs/checks/2026-11-28-1599-zenith-loop/loop_e2e.py` (real debug zenithd on a
+  scratch home, headless Chrome over CDP, every step asserted), run in two modes. `crash`: the
+  planted app.js throws; it went live as version 2 (7 gates passed), the page's calm note showed
+  about 1.3 s after loading, version 1 was back and the page reloaded itself, ready, about 3.7 s
+  after loading; a change reaching https://weather.example held; 5 pages that would blind the watch
+  (own security policy, an entity in its name, no doctype, a base address, a second
+  `<html data-ready>`) refused; another site's or a non-script load of the script told nothing,
+  and a bare fetch never judged; no sideways overflow dark and light; Changes 8 cards; Lab card;
+  after a restart version 1 in use and all 8 records the same. `missing-import`: app.js imports a
+  file that is not there; put back the same way ("Could not load /ui/zenith-shell/src/app.js").
+  Screenshots in the same folder (looked at).
+- **Reviews**: Gemini Neon (pair, 3 turns, 6 calls, 1270 s of partner time): design, review, and a
+  second review of the fix round. Taken from the second: a version put back is no longer "good";
+  a note on a silent hang and the right words when reloading was paused; left before start, all
+  reports keepalive, ready and left never capped; the clock waits while hidden, locked or asleep;
+  no slow mark for a page once hidden; extension errors by stack; eviction keeps watched boots;
+  the script copies its boot and fetch first; inline import failures; summary from the clean
+  slate; the stronger live check. Left: injecting after `<html>` (a data-ready anywhere in the page
+  is refused instead), persisting raised alarms across restarts (at worst a repeated notice), the
+  lock-screen case in the page's own timer. Opus critics, 2 rounds: round 2 confirmed 7 (a
+  non-UTF-8 page escaped the watch; a comment before the doctype broke the page; a held repo
+  change stuck after its base moved; a roll forward from the recovery page went unwatched; the
+  zenith-ui check by file times; four ways past the page check; settled too early): all fixed with
+  regression tests (the reverse zenith-ui case is a known gap below).
+- **Picked** (say if you want otherwise): zenith-ui stays live from the repo (3 MB of fonts per
+  version otherwise); running errors never roll back; Zenith tokens, not Neon's fixed colours.
+- **Known gaps**: no pruning of kept shell versions yet (about 0.5 MB each); no tests-run gate;
+  the store lock is held while gates run (Node checks, up to 20 s); a page loaded mid-upgrade can
+  mix versions until it reloads; a held change's files are not stashed atomically; only the shell
+  is a versioned face so far; if zenith-ui and the shell break in one edit, the shell is put
+  back though zenith-ui is the cause.
+
 ## Waiting on Emerson
 His reading of "fresh copies, check and redo" (ADR-008, proposed) and paired network reach
 (ADR-010, proposed); the seed direction in `docs/CREED.md` (candidate); the business and
@@ -822,8 +881,9 @@ aesthetic picks in `docs/STATUS.json` `waiting_on`.
 
 ## Next steps
 1. Network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
-2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): wishes becoming checked
-   changes with slow rollout, health checks with automatic rollback, and headless core sync
-   with the Halo.
+2. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`), after task 1599's slice 1:
+   Change this handing a wish to a builder that POSTs /api/changes; a tests-run gate; pruning
+   kept versions; Silicon Lab Pro's face into the Lab slot; Forge-app faces; then the headless
+   core on the Halo (ring 1) when the Halo is steady (task 1595).
 3. Phase 0 leftovers: showcase look/tint panel pass (`packages/zenith-ui/DESIGN.md` section 7) if
    Emerson wants a third round beyond 8.07; fresh-session toy-unit trial; cheap-laptop profile.

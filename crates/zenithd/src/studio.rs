@@ -1813,7 +1813,7 @@ pub fn decode_png_data_url(url: &str, max_bytes: usize) -> Result<Vec<u8>, Strin
     Ok(bytes)
 }
 
-fn base64_decode(input: &str) -> Option<Vec<u8>> {
+pub(crate) fn base64_decode(input: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity((input.len() * 3) / 4);
     let mut buf = 0u32;
     let mut bits = 0u8;

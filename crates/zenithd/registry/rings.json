@@ -1,0 +1,16 @@
+{
+  "about": "Rollout rings for changes (crates/zenithd/src/changes.rs): a change goes live on the first ring at once and is watched for its quiet period; health can put the last good version back by itself only in that time. waiting says why a ring cannot be reached yet. Adding a ring is one entry here.",
+  "rings": [
+    {
+      "id": "this-computer",
+      "label": "This computer",
+      "quietMinutes": 30
+    },
+    {
+      "id": "other-computers",
+      "label": "Your other computers",
+      "quietMinutes": 60,
+      "waiting": "Waits for a second Zenith (the Halo) to be paired: Phase 2, planned."
+    }
+  ]
+}

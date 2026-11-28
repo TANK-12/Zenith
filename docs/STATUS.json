@@ -1,7 +1,7 @@
 {
   "project": "Zenith",
-  "updated": "2026-11-27",
-  "current_phase": "1",
+  "updated": "2026-11-28",
+  "current_phase": "2",
   "about": "The one progress tracker (ADR-003). verified needs evidence: the command run and its result. reasoned means thought through, not run. planned means not started.",
   "phases": [
     {
@@ -261,17 +261,17 @@
     {
       "id": "2",
       "name": "The loop and the second machine",
-      "state": "planned",
+      "state": "in progress",
       "items": [
         {
           "what": "Wishes become checked changes with a slow rollout",
-          "state": "planned",
-          "evidence": ""
+          "state": "in progress",
+          "evidence": "2026-11-28 (task 1599), built and verified: every new shell version is a change through the gates in crates/zenithd/registry/gates.json (crates/zenithd/src/changes.rs: files whole, size budget, Zenith can watch the page, scripts parse with Node, no new web addresses (any case, protocol-relative, IPv6), tests kept, a critic's and the screens' pass for changes from an AI builder or from you); ring 0 (this computer, watched 30 min) from registry/rings.json; POST /api/changes for a builder, /allow, /undo, /forward, /seen; the Changes dialog (packages/zenith-shell/src/changes.js) with each change's checks, ring and health. Verified: cargo tests (gates, held/refused/allowed, undo/forward) and loop_e2e.py: a change reaching https://weather.example was held for a yes, 5 pages that would blind the health watch refused (own security policy, an entity in its name, no doctype, a base address, a second <html data-ready>), nothing refused went live; a held repo change is checked again when the version under it moved (cargo test). Not yet: Change this handing a wish to a builder that proposes the change, 20 real wishes, a tests-run gate, ring 1 (needs the Halo core)."
         },
         {
           "what": "Health checks with automatic rollback",
-          "state": "planned",
-          "evidence": ""
+          "state": "verified",
+          "evidence": "2026-11-28 (task 1599): the shell page is a versioned store unit face.zenith-shell (crates/zenithd/src/faces.rs, registry/faces.json unit/exclude/dependsOn); zenithd puts its own health script (crates/zenithd/faces/health.js, /core/health.js?boot=ID) right after the doctype of each served shell page; a boot is judged only once that script reports (a bare fetch never is), never on the reach port; crates/zenithd/src/health.rs with registry/health.json rules (did not finish starting, never ready twice, slow, running errors only noted) rolls a failing new version back to the last good one by itself, with a notice, a calm Home card and a cooldown rebuilt from the log; the first version is never rolled back; if zenith-ui changed since go-live it says so instead of rolling back. Verified: bin/zenith-dev check --tests, all tests pass (zenithd 189, zenith-shell 89); live check ~/Forge/outputs/checks/2026-11-28-1599-zenith-loop/loop_e2e.py (real debug zenithd on a scratch home, headless Chrome over CDP, every step asserted): a planted change whose app.js throws went live as version 2 with 7 gates passed, the page showed its calm note about 1.3 s after loading, zenithd put version 1 back and the page reloaded itself, ready, about 3.7 s after loading; the same for a planted missing import; a bare fetch never judged; after a restart version 1 and all records kept; screenshots beside it. Reviews: Neon design + 2 reviews, 2 Opus critic rounds (round 2: 7 confirmed, all fixed with regression tests). Reasoned, not run: Forge-app faces (only the shell is a versioned face so far); a real suspend during a boot."
         },
         {
           "what": "Headless core on the Halo, pairing and sync",

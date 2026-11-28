@@ -92,6 +92,18 @@ impl Scratch {
             "crates/zenithd/registry/mods.json",
             include_str!("../registry/mods.json"),
         );
+        w(
+            "crates/zenithd/registry/gates.json",
+            include_str!("../registry/gates.json"),
+        );
+        w(
+            "crates/zenithd/registry/rings.json",
+            include_str!("../registry/rings.json"),
+        );
+        w(
+            "crates/zenithd/registry/health.json",
+            include_str!("../registry/health.json"),
+        );
         w("packages/zenith-ui/src/settings.json", SETTINGS);
         w(
             "packages/zenith-shell/src/settings.json",
@@ -2503,10 +2515,14 @@ fn media_api_lists_streams_persists_state_and_obeys_lock() {
     let groups = c.get("/api/apps/groups");
     assert_eq!(groups.status, 200, "{}", groups.text());
     let gj = groups.json();
+    // Six apps, plus Lab: the slot Silicon Lab Pro (task 1598) builds its face in.
     assert_eq!(
         gj.get("groups").and_then(Value::as_array).map(|a| a.len()),
-        Some(6)
+        Some(7)
     );
+    let lab = gj.get("groups").and_then(Value::as_array).unwrap()[6].clone();
+    assert_eq!(lab.str_of("id"), Some("lab"));
+    assert_eq!(lab.str_of("status"), Some("planned"));
     assert!(gj
         .get("simplicityRules")
         .and_then(Value::as_array)
@@ -2874,4 +2890,436 @@ fn seed_bridge_isolated_mods_safe_mode_and_recovery_work_end_to_end() {
         "/api/mods/toggle",
         &json::obj([("id", Value::from("x")), ("enabled", Value::Bool(false))])
     ));
+}
+
+// ---- Phase 2, the loop: versioned faces, health and changes ----
+
+impl Scratch {
+    /// A shell page with `body` in it (zenithd puts its health script in).
+    fn shell_page(&self, body: &str) {
+        fs::write(
+            self.repo().join("packages/zenith-shell/index.html"),
+            format!("<!doctype html><head><title>shell</title></head><body>{body}</body>"),
+        )
+        .unwrap();
+    }
+
+    /// Health rules quick enough for a test.
+    fn quick_health(&self) {
+        fs::write(
+            self.repo().join("crates/zenithd/registry/health.json"),
+            r#"{"readyWithinMs":400,"errorGraceMs":200,"autoRollbackCooldownMs":600000,
+            "rules":[{"id":"boot-failed","when":"failed-boot","count":1,"windowMs":600000,"action":"rollback","label":"did not finish starting"},
+            {"id":"no-ready","when":"no-ready","count":2,"windowMs":600000,"action":"rollback","label":"was never ready, twice"}]}"#,
+        )
+        .unwrap();
+    }
+}
+
+/// The boot id zenithd wrote into a served shell page.
+fn boot_in(page: &Reply) -> String {
+    let text = page.text();
+    let at = text
+        .find("/core/health.js?boot=")
+        .expect("the page names its boot")
+        + 21;
+    text[at..]
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect()
+}
+
+fn face_version(c: &Client) -> Option<f64> {
+    c.get("/api/health")
+        .json()
+        .get("faces")
+        .and_then(|f| f.get("zenith-shell"))
+        .and_then(|f| f.get("version"))
+        .and_then(Value::as_f64)
+}
+
+/// Serves the page and fetches its health script, as a browser would.
+fn fetch_shell(c: &Client) -> (Reply, String) {
+    let page = c.get("/ui/zenith-shell/");
+    assert_eq!(page.status, 200);
+    assert!(
+        page.text()
+            .starts_with("<!doctype html><script src=\"/core/health.js?boot="),
+        "zenithd puts its health script first: {}",
+        page.text()
+    );
+    let boot = boot_in(&page);
+    let js = c.get_with(
+        &format!("/core/health.js?boot={boot}"),
+        "Sec-Fetch-Dest: script\r\n",
+    );
+    assert!(
+        js.text().contains("\"unit\":\"face.zenith-shell\""),
+        "{}",
+        js.text()
+    );
+    (page, boot)
+}
+
+/// Serves the page, runs its health script (its first report arms the
+/// boot) and says how it went; an empty `kind` says nothing more.
+fn boot_shell(c: &Client, kind: &str, detail: &str) -> Reply {
+    let (page, boot) = fetch_shell(c);
+    let r = c.post(
+        "/api/health/report",
+        &format!(r#"{{"boot":"{boot}","kind":"start"}}"#),
+    );
+    assert_eq!(r.status, 200, "{}", r.text());
+    if !kind.is_empty() {
+        let r = c.post(
+            "/api/health/report",
+            &format!(r#"{{"boot":"{boot}","kind":"{kind}","ms":120,"detail":"{detail}"}}"#),
+        );
+        assert_eq!(r.status, 200, "{}", r.text());
+    }
+    page
+}
+
+fn wait_for(what: impl Fn() -> bool) -> bool {
+    let until = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < until {
+        if what() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+fn latest_change(c: &Client) -> Value {
+    let all = c.get("/api/changes").json();
+    all.get("changes")
+        .and_then(Value::as_array)
+        .and_then(|l| l.first().cloned())
+        .expect("a change")
+}
+
+#[test]
+fn the_shell_is_kept_as_versions_and_a_bad_one_is_put_back_by_itself() {
+    let s = Scratch::new();
+    s.shell_page("one");
+    let c = s.start();
+    let page = boot_shell(&c, "ready", "");
+    assert!(page.text().contains("one"));
+    assert!(
+        page.head
+            .contains("Server-Timing: zface;desc=\"face.zenith-shell 1\""),
+        "{}",
+        page.head
+    );
+    assert!(page.head.contains("no-store"));
+    // An edit in the repo shows on the next load as version 2, through the gates.
+    s.shell_page("two, a little longer");
+    let page = boot_shell(&c, "", "");
+    assert!(page.text().contains("two"));
+    let change = latest_change(&c);
+    assert_eq!(change.str_of("state"), Some("watching"));
+    assert_eq!(change.get("version").and_then(Value::as_f64), Some(2.0));
+    assert_eq!(change.get("from").and_then(Value::as_f64), Some(1.0));
+    assert!(change
+        .get("gates")
+        .and_then(Value::as_array)
+        .unwrap()
+        .iter()
+        .all(|g| matches!(g.str_of("state"), Some("passed" | "skipped"))));
+    // Version 2 throws while starting: Zenith puts version 1 back by itself.
+    boot_shell(
+        &c,
+        "error",
+        "SyntaxError: Unexpected token (/ui/zenith-shell/src/app.js:1)",
+    );
+    assert!(
+        wait_for(|| face_version(&c) == Some(1.0)),
+        "rolled back to version 1"
+    );
+    let change = latest_change(&c);
+    assert_eq!(change.str_of("state"), Some("rolled-back"));
+    assert!(change
+        .str_of("why")
+        .unwrap()
+        .contains("did not finish starting"));
+    assert_eq!(
+        change
+            .get("health")
+            .unwrap()
+            .get("failed")
+            .and_then(Value::as_f64),
+        Some(1.0)
+    );
+    let notices = c.get("/api/notices").text();
+    assert!(notices.contains("back by itself"), "{notices}");
+    let all = c.get("/api/changes").json();
+    assert_eq!(
+        all.get("attention")
+            .and_then(Value::as_array)
+            .map(<[Value]>::len),
+        Some(1)
+    );
+    assert!(c.get("/ui/zenith-shell/").text().contains("one"));
+    let first = all.get("changes").and_then(Value::as_array).unwrap()[1].clone();
+    assert_eq!(
+        first.str_of("state"),
+        Some("watching"),
+        "the first copy is in use again, watched for the rest of its own 30 minutes"
+    );
+    // The recovery page lists the shell beside settings.
+    assert!(c.get("/recovery").text().contains("face.zenith-shell"));
+    // Another start on the same home does not take the same repo copy again.
+    let c2 = s.start();
+    assert!(c2.get("/ui/zenith-shell/").text().contains("one"));
+    assert_eq!(face_version(&c2), Some(1.0));
+    // Put it back by hand, then undo it: one move each.
+    let id = change.str_of("id").unwrap().to_string();
+    let r = c2.post("/api/changes/forward", &format!(r#"{{"id":"{id}"}}"#));
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(c2.get("/ui/zenith-shell/").text().contains("two"));
+    assert_eq!(latest_change(&c2).str_of("state"), Some("watching"));
+    let r = c2.post("/api/changes/undo", &format!(r#"{{"id":"{id}"}}"#));
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(latest_change(&c2).str_of("state"), Some("undone"));
+    assert_eq!(face_version(&c2), Some(1.0));
+    let r = c2.post("/api/changes/undo", &format!(r#"{{"id":"{id}"}}"#));
+    assert_eq!(r.status, 400, "an undone change is not the one in use");
+    let r = c2.post("/api/changes/seen", &format!(r#"{{"id":"{id}"}}"#));
+    assert_eq!(r.status, 200);
+}
+
+#[test]
+fn a_shell_never_ready_twice_is_put_back_and_a_bare_fetch_is_never_judged() {
+    let s = Scratch::new();
+    s.quick_health();
+    s.shell_page("one");
+    let c = s.start();
+    boot_shell(&c, "ready", "");
+    s.shell_page("two, which hangs");
+    // Fetched but never run (curl, a prefetch), even with its script: never judged.
+    assert!(c.get("/ui/zenith-shell/").text().contains("two"));
+    fetch_shell(&c);
+    fetch_shell(&c);
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(face_version(&c), Some(2.0));
+    // Run but never ready, once: not yet; twice: put back.
+    boot_shell(&c, "", "");
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(
+        face_version(&c),
+        Some(2.0),
+        "one page never ready is not enough"
+    );
+    boot_shell(&c, "", "");
+    assert!(wait_for(|| face_version(&c) == Some(1.0)));
+    assert!(latest_change(&c)
+        .str_of("why")
+        .unwrap()
+        .contains("never ready"));
+    // A report names its boot, never a version: an unknown boot counts for nothing.
+    let r = c.post(
+        "/api/health/report",
+        r#"{"boot":"nope","kind":"error","detail":"x"}"#,
+    );
+    assert_eq!(r.status, 400);
+    // Reports need zenithd's token and its own page.
+    let r = c.post_with("/api/health/report", r#"{"boot":"x","kind":"ready"}"#, "");
+    assert_eq!(r.status, 403);
+}
+
+#[test]
+fn the_first_version_is_never_rolled_back_and_a_page_zenith_cannot_watch_stays_in_the_repo() {
+    let s = Scratch::new();
+    s.quick_health();
+    // A page that sets its own base address could load its code past the
+    // watch: the copy is refused and the repo is served.
+    fs::write(
+        s.repo().join("packages/zenith-shell/index.html"),
+        "<!doctype html><base href=\"https://elsewhere.example/\"><title>shell</title>",
+    )
+    .unwrap();
+    let c = s.start();
+    assert_eq!(face_version(&c), None);
+    let refused = latest_change(&c);
+    assert_eq!(refused.str_of("state"), Some("refused"));
+    assert!(
+        refused.to_json().contains("sets a base address"),
+        "{}",
+        refused.to_json()
+    );
+    assert!(c.get("/ui/zenith-shell/").text().contains("shell"));
+    // A page it can watch is version 1; it fails, but there is nothing earlier to go to.
+    s.shell_page("one");
+    boot_shell(&c, "error", "TypeError: x (/ui/zenith-shell/src/app.js:3)");
+    assert!(wait_for(|| c
+        .get("/api/notices")
+        .text()
+        .contains("did not roll it back")));
+    assert_eq!(face_version(&c), Some(1.0));
+}
+
+#[test]
+fn changes_from_a_builder_pass_the_gates_or_wait_for_a_yes() {
+    let s = Scratch::new();
+    s.shell_page("one");
+    let c = s.start();
+    boot_shell(&c, "ready", "");
+    let ok = r#""reported":{"critic":{"by":"gemini-neon","verdict":"pass"},"screens":{"by":"forge_shot","verdict":"pass"}}"#;
+    // A new web address waits for your yes; letting it through puts it live.
+    let r = c.post(
+        "/api/changes",
+        &format!(
+            r#"{{"unit":"face.zenith-shell","title":"Weather card","source":"ai","base":true,"files":{{"src/weather.js":"fetch('https://weather.example/today')"}},{ok}}}"#
+        ),
+    );
+    assert_eq!(r.status, 200, "{}", r.text());
+    let change = r.json().get("change").unwrap().clone();
+    assert_eq!(change.str_of("state"), Some("held"));
+    let id = change.str_of("id").unwrap().to_string();
+    assert_eq!(face_version(&c), Some(1.0));
+    let r = c.post("/api/changes/allow", &format!(r#"{{"id":"{id}"}}"#));
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(face_version(&c), Some(2.0));
+    assert!(c
+        .get("/ui/zenith-shell/src/weather.js")
+        .text()
+        .contains("weather.example"));
+    let r = c.post("/api/changes/allow", &format!(r#"{{"id":"{id}"}}"#));
+    assert_eq!(r.status, 400, "only a held change can be let through");
+    // Without a critic's verdict it waits; with a no it is refused; so is a removed hook.
+    let r = c.post(
+        "/api/changes",
+        r#"{"unit":"face.zenith-shell","title":"Tidy","source":"ai","base":true,"files":{"src/tidy.js":"export const a = 1;"}}"#,
+    );
+    assert_eq!(
+        r.json().get("change").unwrap().str_of("state"),
+        Some("held")
+    );
+    let r = c.post(
+        "/api/changes",
+        r#"{"unit":"face.zenith-shell","title":"No","source":"ai","base":true,"files":{"src/no.js":"1"},"reported":{"critic":{"by":"opus","verdict":"fail"}}}"#,
+    );
+    assert_eq!(
+        r.json().get("change").unwrap().str_of("state"),
+        Some("refused")
+    );
+    let r = c.post(
+        "/api/changes",
+        &format!(r#"{{"unit":"face.zenith-shell","title":"Blind","source":"ai","base":true,"files":{{"index.html":"<p>no hook</p>"}},{ok}}}"#),
+    );
+    let refused = r.json().get("change").unwrap().clone();
+    assert_eq!(refused.str_of("state"), Some("refused"));
+    assert!(
+        refused.to_json().contains("could not watch it"),
+        "{}",
+        refused.to_json()
+    );
+    assert_eq!(face_version(&c), Some(2.0), "nothing refused went live");
+    // Not from outside: the repo is its own source, other units are not faces, no token no change.
+    let r = c.post(
+        "/api/changes",
+        r#"{"unit":"face.zenith-shell","source":"repo","files":{}}"#,
+    );
+    assert_eq!(r.status, 400);
+    let r = c.post(
+        "/api/changes",
+        r#"{"unit":"settings","source":"ai","files":{"a":"b"}}"#,
+    );
+    assert_eq!(r.status, 400);
+    let r = c.post(
+        "/api/changes",
+        r#"{"unit":"face.zenith-shell","source":"ai","files":{"../x":"b"}}"#,
+    );
+    assert_eq!(r.status, 400);
+    let r = c.post_with(
+        "/api/changes",
+        r#"{"unit":"face.zenith-shell","files":{}}"#,
+        "",
+    );
+    assert_eq!(r.status, 403);
+}
+
+#[test]
+fn a_roll_forward_from_the_recovery_page_is_watched_again() {
+    let s = Scratch::new();
+    // No cooldown, so a second rollback can follow the first at once.
+    fs::write(
+        s.repo().join("crates/zenithd/registry/health.json"),
+        r#"{"readyWithinMs":2000,"errorGraceMs":200,"autoRollbackCooldownMs":0,
+        "rules":[{"id":"boot-failed","when":"failed-boot","count":1,"windowMs":600000,"action":"rollback","label":"did not finish starting"}]}"#,
+    )
+    .unwrap();
+    s.shell_page("one");
+    let c = s.start();
+    boot_shell(&c, "ready", "");
+    s.shell_page("two");
+    boot_shell(
+        &c,
+        "error",
+        "TypeError: two (/ui/zenith-shell/src/app.js:1)",
+    );
+    assert!(wait_for(|| face_version(&c) == Some(1.0)));
+    // The recovery page puts version 2 back: its record says so and it is
+    // judged afresh, so failing again puts version 1 back again.
+    assert_eq!(
+        c.form("/recovery/roll-forward", "unit=face.zenith-shell")
+            .status,
+        303
+    );
+    assert_eq!(face_version(&c), Some(2.0));
+    let change = latest_change(&c);
+    assert_eq!(change.str_of("state"), Some("watching"));
+    assert!(change.str_of("why").unwrap().contains("Rolled forward"));
+    boot_shell(
+        &c,
+        "error",
+        "TypeError: two again (/ui/zenith-shell/src/app.js:1)",
+    );
+    assert!(
+        wait_for(|| face_version(&c) == Some(1.0)),
+        "a failure after the roll forward is acted on"
+    );
+    assert_eq!(latest_change(&c).str_of("state"), Some("rolled-back"));
+}
+
+#[test]
+fn a_held_repo_change_is_checked_again_when_the_version_under_it_moved() {
+    let s = Scratch::new();
+    s.shell_page("one");
+    let c = s.start();
+    boot_shell(&c, "ready", "");
+    s.shell_page("two");
+    boot_shell(&c, "ready", "");
+    assert_eq!(face_version(&c), Some(2.0));
+    let two = latest_change(&c).str_of("id").unwrap().to_string();
+    // A new web address: it waits for a yes.
+    s.shell_page("<script>fetch('https://weather.example/today')</script>");
+    c.get("/ui/zenith-shell/");
+    let held = latest_change(&c);
+    assert_eq!(held.str_of("state"), Some("held"));
+    assert_eq!(held.get("base").and_then(Value::as_f64), Some(2.0));
+    let id = held.str_of("id").unwrap().to_string();
+    // Version 2 is undone: the held copy was checked against it.
+    assert_eq!(
+        c.post("/api/changes/undo", &format!(r#"{{"id":"{two}"}}"#))
+            .status,
+        200
+    );
+    assert_eq!(face_version(&c), Some(1.0));
+    // Your yes checks it again against version 1; still new reach, it waits again.
+    let r = c.post("/api/changes/allow", &format!(r#"{{"id":"{id}"}}"#));
+    assert_eq!(r.status, 200, "{}", r.text());
+    let again = r.json().get("change").unwrap().clone();
+    assert_eq!(again.str_of("state"), Some("held"), "{}", again.to_json());
+    assert_eq!(again.get("base").and_then(Value::as_f64), Some(1.0));
+    assert_eq!(face_version(&c), Some(1.0));
+    // A second yes, with the checks now about the version in use, lets it through.
+    let r = c.post("/api/changes/allow", &format!(r#"{{"id":"{id}"}}"#));
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(face_version(&c), Some(3.0));
+    assert!(c
+        .get("/ui/zenith-shell/")
+        .text()
+        .contains("weather.example"));
 }

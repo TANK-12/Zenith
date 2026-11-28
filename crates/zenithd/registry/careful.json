@@ -5,7 +5,12 @@
     "/api/devices/revoke",
     "/api/search/forget",
     "/api/seed/apply",
-    "/api/mods/import"
+    "/api/mods/import",
+    "/api/changes",
+    "/api/changes/allow",
+    "/api/changes/forward"
   ],
-  "settings": ["reach.lan"]
+  "settings": [
+    "reach.lan"
+  ]
 }

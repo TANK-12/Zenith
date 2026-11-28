@@ -1,7 +1,7 @@
 {
   "about": "Declarative registry mapping every Forge and Store app into Zenith's consolidated native apps. Every Forge app stays untouched and runnable through the bridge until Emerson chooses to retire it; this registry drives Zenith's Apps overview and consolidation progress. Adding or moving a group is one entry here.",
   "simplicityRules": [
-    "One home per group: 6 native Zenith apps instead of 140+ separate tools and 30 nested suites.",
+    "One home per group: 7 native Zenith apps (Lab added for Silicon Lab Pro) instead of 140+ separate tools and 30 nested suites.",
     "No second top bar: Zenith's single header stays on top; views switch with one calm inline control.",
     "Two clicks to act: play a track, open a video, read a note or start a job straight from the first screen.",
     "Readable text everywhere: Zenith's OKLCH tokens, generous line height, zero ALL-CAPS shouting, zero cramped pills.",
@@ -197,6 +197,22 @@
         "tester", "devices", "phone", "petal", "workers", "radicale", "ntfy",
         "settings", "forge-desktop", "setups", "keymap", "guide", "habitnet"
       ]
+    },
+    {
+      "id": "lab",
+      "label": "Lab",
+      "icon": "projects",
+      "place": "apps",
+      "status": "planned",
+      "order": 7,
+      "summary": "Design and test better computers: simulate CPUs, GPUs, memory, storage and chip making, then try new kinds of hardware. Its front end is being built as Silicon Lab Pro (Relay task 1598) and calls the Silicon Lab engines in Forge's siliconlab app until they come over as fresh copies.",
+      "takes": [
+        "Silicon Lab: CPU, GPU, RAM, storage and lithography simulators with a design builder (Silicon Lab)",
+        "Silicon Lab Pro: an industrial chip design and test flow, new kinds of computing and new storage (task 1598, being built)"
+      ],
+      "droppedDuplicates": [],
+      "builder": "Relay task 1598 (Silicon Lab Pro) builds this app's face; Zenith keeps the slot, the place and the gates.",
+      "forgeApps": ["siliconlab"]
     }
   ]
 }

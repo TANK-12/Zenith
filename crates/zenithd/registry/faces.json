@@ -1,5 +1,5 @@
 {
-  "about": "The web faces zenithd serves: each mount is served at /ui/<mount>/ from a repo folder. home is where / goes. Hidden files, paths with .. and links that lead outside a folder are never served. Adding a face is one entry here.",
+  "about": "The web faces zenithd serves: each mount is served at /ui/<mount>/ from a repo folder. A face with a unit is kept as versions in the undo store (crates/zenithd/src/faces.rs): the repo copy becomes a change that passes the gates (gates.json) and health watch (health.json), and the store's current version is served; exclude names top-level files left out of a version; dependsOn names live folders the page also loads (when they change under a new version, its failure is not blamed on it). home is where / goes. Hidden files, paths with .. and links that lead outside a folder are never served. Adding a face is one entry here.",
   "home": "/ui/zenith-shell/",
   "faces": [
     {
@@ -8,7 +8,17 @@
     },
     {
       "mount": "zenith-shell",
-      "dir": "packages/zenith-shell"
+      "dir": "packages/zenith-shell",
+      "unit": "face.zenith-shell",
+      "exclude": [
+        "DESIGN.md",
+        "README.md"
+      ],
+      "dependsOn": [
+        "zenith-ui/src",
+        "zenith-ui/dist",
+        "zenith-ui/tokens"
+      ]
     }
   ]
 }
