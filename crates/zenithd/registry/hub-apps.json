@@ -80,6 +80,19 @@
       "keywords": "prompts templates suno lyrics style blender 3d claude gemini ai fill variables"
     },
     {
+      "id": "logs",
+      "label": "Logs & Services",
+      "tagline": "Read-only Zenith notices, Forge app logs, systemd user services and error copy",
+      "section": "system",
+      "icon": "cpu",
+      "monogram": "LG",
+      "kind": "app",
+      "module": "logs.js",
+      "localOnly": true,
+      "replaces": ["logs"],
+      "keywords": "logs journal errors traceback services systemd notices debug"
+    },
+    {
       "id": "today",
       "label": "Today & Focus",
       "tagline": "Daily tasks in priority lanes, circular Focus timer and 7-day habit streaks",

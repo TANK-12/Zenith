@@ -524,3 +524,12 @@
 .zpr-active {
   border-color: var(--z-accent);
 }
+
+.zlg-sources {
+  max-height: 36rem;
+  overflow-y: auto;
+}
+
+.zlg-pre {
+  max-height: 32rem;
+}
