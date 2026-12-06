@@ -1,10 +1,10 @@
 # Zenith map
-date: 2026-11-26 · for: anyone finding their way round the repo
+date: 2026-12-06 · for: anyone finding their way round the repo
 
-The repo is split into areas. Every folder directly inside an area is one
-unit, with its own native manifest and README. The areas are listed as data
-in `tools/zenith-dev/registry/areas.json`, so `bin/zenith-dev map` always
-shows what really exists. This page explains how the pieces fit.
+Zenith is Forge rewritten in Rust. The repo is split into areas, and every
+folder directly inside an area is one unit with its own native manifest and
+README. The areas live as data in `tools/zenith-dev/registry/areas.json`, so
+`bin/zenith-dev map` always shows what really exists.
 
 ## Areas and units today
 
@@ -27,31 +27,38 @@ shows what really exists. This page explains how the pieces fit.
   product code never imports them (ADR-007).
 
 ### `packages/`: front-end packages
-- `packages/zenith-ui/`: Zenith's look and the shell pieces every screen
-  shares: OKLCH design tokens as data, light, dark and wallpaper-tinted
-  themes, eight looks (`packages/zenith-ui/tokens/looks.json`), four arrangements
-  (`packages/zenith-ui/tokens/layouts.json`), the rail, the focus-aware header, panes, the two
-  context drawers and a showcase page with self-tests (`packages/zenith-ui/DESIGN.md`).
-- `packages/zenith-shell/`: the shell face (Phase 1): Home, Apps, Music and
-  Settings, forgiving Ask search and calculator, Change this live wishes,
-  History restore, Sign-in and behaviour lock, and paired device reach, all
-  kept by `zenithd`. Served at `/ui/zenith-shell/` (`packages/zenith-shell/DESIGN.md`).
+- `packages/zenith-ui/`: Zenith's look and shared shell pieces: OKLCH design
+  tokens as data, light, dark and wallpaper-tinted themes, eight looks
+  (`packages/zenith-ui/tokens/looks.json`), four arrangements
+  (`packages/zenith-ui/tokens/layouts.json`), the rail, focus-aware header,
+  panes, context drawers and showcase self-tests (`packages/zenith-ui/DESIGN.md`).
+- `packages/zenith-apps/`: plain ES module faces and shared UI kit for ported
+  Forge apps (`Calendar`, `Files`, `Mission Control`, `Clipboard`, `Prompts`,
+  `Logs & Services`, `Wallpapers`, `Librarian`), mounted at `/ui/zenith-apps/`.
+- `packages/zenith-shell/`: the desktop and phone shell face (`Home`, `Apps`
+  Rust hub launcher with `Alt+1..9` pinned dock, `Today`, `Studio`, `Toolbox`,
+  `Media` and `Settings`, plus Ask/NL search, `Change this`, History, Sign-in,
+  Changes and paired reach). Served from store unit `face.zenith-shell` at
+  `/ui/zenith-shell/` (`packages/zenith-shell/DESIGN.md`).
 - Packages may use other packages only. They stay free of tool and core code
   so any face can load them (ADR-005).
 
-### `crates/`: the Rust core and window
-- `crates/zenith-core/`: the core library. Holds the undo store v0: version
-  folders, an atomic pointer flip, data snapshots, rollback and roll forward,
-  file locking and crash recovery. Standard library only.
-- `crates/zenithd/`: the core service (Phase 1): HTTP on `127.0.0.1` (plus an
-  opt-in paired reach port) that serves the faces, keeps settings with one-move
-  undo and history, plans and records wishes, searches, checks passcode and
-  behaviour sign-in, streams music, reads Forge's apps, and serves `/recovery`
-  with no JavaScript. Standard library only (ADR-009, ADR-010).
+### `crates/`: the Rust core, app hub and window
+- `crates/zenith-core/`: the undo store v0: immutable version folders, atomic
+  pointer flips, data snapshots, rollback and roll forward, file locking and
+  crash recovery. Standard library only.
+- `crates/zenith-hub/`: the Rust app hub and modular Forge app backends: merges
+  `crates/zenithd/registry/hub-apps.json` with bridged Forge manifests, keeps
+  pins, recents and activity with one-move undo, and serves `/api/app/<id>/*`.
+  Standard library only.
+- `crates/zenithd/`: the core service on `127.0.0.1` (plus opt-in paired reach)
+  that serves the faces, settings undo/history, Ask/NL search, `Change this` +
+  SEED + `mods/`, sign-in and behaviour trust, built-in places (`Today`,
+  `Studio`, `Media`, `Toolbox`, `Machine Pulse`, `Scrimmage`), the read-only
+  Forge bridge, Phase 2 gated changes and health rollback, and `/recovery`.
+  Standard library only (ADR-009, ADR-010).
 - `crates/zenith-host/`: the thin `wry` desktop window (WebKitGTK on Linux,
-  WebView2 on Windows) started by `bin/zenith` or `zenith.exe`. It probes or
-  starts `zenithd`, supervises restarts, opens external web links safely, and
-  checks framed apps for unsaved work before closing (ADR-006).
+  WebView2 on Windows) started by `bin/zenith` or `zenith.exe` (ADR-006).
 - `Cargo.toml`: the workspace at the repo root (members `crates/*`), with one
   shared `target/` folder that git ignores.
 - Crates may use crates only, so the core never depends on front-end or tool code.
@@ -64,7 +71,7 @@ shows what really exists. This page explains how the pieces fit.
 - `docs/ROADMAP.md`: phases and core requirements.
 - `docs/DECISIONS/`: ADRs, numbered from 001.
 - `docs/GUIDES/`: how-to guides.
-- `docs/PLANS/`: the original plans and the pick, kept as history.
+- `docs/PLANS/`: architecture and porting plans.
 - `docs/reviews/`: design panel and critic results.
 
 ## How they fit
@@ -75,16 +82,17 @@ shows what really exists. This page explains how the pieces fit.
 
  crates/zenith-host ──opens──► http://127.0.0.1:47860/
                                           │
- packages/zenith-ui ◄── loaded by ── packages/zenith-shell
+ packages/zenith-ui ◄── zenith-apps ◄── packages/zenith-shell
                                           │
                                           ▼
-                     crates/zenithd ──uses──► crates/zenith-core
+         crates/zenith-hub ◄──uses── crates/zenithd ──uses──► crates/zenith-core
 ```
-- The core holds the parts that must never break: storage, undo, sign-in.
-- Faces are web pages drawn with `zenith-ui` that talk to `zenithd` over HTTP.
+- Adding a ported Forge app is one Rust file in `crates/zenith-hub/src/`, one ES
+  module in `packages/zenith-apps/src/`, and one entry in `crates/zenithd/registry/hub-apps.json`.
 - `bin/zenith-dev graph` checks declared `uses` against real imports.
 
-## Future areas (planned)
-- Multi-machine sync and checked rollout loop (planned, Phase 2).
-- Native units, speech in and out, and the new Habit Net (planned, Phase 3).
-- Module kit, sandbox and community catalogue (planned, Phase 4).
+## Next horizons
+- Porting Wave 3+ Forge apps to `crates/zenith-hub` while keeping GPU/ML and
+  Godot suites bridged cleanly on demand.
+- Multi-machine sync and ring 1 rollout on Halo (Phase 2).
+- Habit Net, speech in/out and community module kit (Phases 3–4).

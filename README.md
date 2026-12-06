@@ -1,11 +1,16 @@
 # Zenith
 
-Zenith is a personal desktop workspace with a Rust core and plain web faces.
-Every change undoes in one move, everything works offline first in plain files,
-and nothing tracks you or begs for attention.
+Zenith is Forge rewritten in Rust: a personal desktop workspace and app hub
+with a zero-dependency Rust core and plain web faces. It keeps Forge's hub
+architecture — a declarative app registry, unified launcher, sections, pinned
+dock (`Alt+1..9`), recents and shared tools — while porting Forge apps to pure
+Rust one by one (`one Rust file + one JS module + one registry entry`) and
+bridging unported Python apps read-only alongside them. Every change undoes in
+one move, everything works offline first in plain files, and nothing tracks you
+or begs for attention.
 
-Version 0.1.0 (Phase 1: core and window) · GNU GPL v3.0 (`LICENSE`).
-Release notes: `docs/RELEASE-NOTES.md`.
+Version 0.1.0 · GNU GPL v3.0 (`LICENSE`).
+Release notes: `docs/RELEASE-NOTES.md`. Porting plan: `docs/PLANS/2026-12-06-zenith-rust-forge-plan.md`.
 
 ## The creed in one line each
 Full text and pillars: `docs/CREED.md`.
@@ -32,9 +37,8 @@ Full text and pillars: `docs/CREED.md`.
   anywhere (uses Microsoft Edge WebView2, built into Windows 10/11) and run
   `zenith.exe` inside the `Zenith` folder.
 - **Browser or headless service:** run `zenithd` (`zenithd.exe` on Windows) and
-  open `http://127.0.0.1:47860/`. Settings, store versions and wishes live in
-  `~/.local/share/zenith` (`%LOCALAPPDATA%\Zenith` on Windows) so replacing the
-  program folder keeps your data.
+  open `http://127.0.0.1:47860/`. Settings, hub state, app data and store
+  versions live in `~/.local/share/zenith` (`%LOCALAPPDATA%\Zenith` on Windows).
 
 ### From source
 ```sh
@@ -42,29 +46,37 @@ bin/zenith                     # build and open Zenith's window (starts zenithd)
 cargo run -p zenithd           # run only the local service on 127.0.0.1:47860
 ```
 
-## What exists in 0.1.0
+## What exists today
 States follow `docs/STATUS.json`: verified means run with recorded output.
 
 - `crates/zenith-core/`: the undo store (standard library only): immutable
   version folders, atomic pointer flips, data snapshots, rollback and roll
   forward, file locking and crash recovery.
+- `crates/zenith-hub/`: the Rust app hub and native Forge app backends (standard
+  library only): merges `crates/zenithd/registry/hub-apps.json` with bridged
+  Forge apps, persists the pinned dock (`Alt+1..9`), recents and activity log
+  with one-move undo, and runs pure-Rust backends for `Calendar`, `Files`,
+  `Mission Control`, `Clipboard`, `Prompts`, `Logs & Services`, `Wallpapers` and
+  `Librarian`.
 - `crates/zenithd/`: the local service on `127.0.0.1` (standard library only):
-  settings with one-move undo and full history restore, forgiving search with a
-  built-in calculator and learned picks, live wish planning (`Change this`),
-  passcode and local behaviour sign-in, opt-in paired device reach on the home
-  network or Tailscale, music folder playback gated by Sound level, a read-only
-  Forge app bridge, and a script-free `/recovery` page.
+  settings with one-move undo and history restore, forgiving Ask search,
+  calculator and natural-language explorer, live `Change this` wishes + SEED
+  bridge + isolated `mods/`, passcode and behaviour sign-in, paired device
+  reach, `Today & Focus`, `Studio` (Markdown, pure-Rust PDF export, PDF tools,
+  Canvas), `Media` (Listen, Visualiser, Watch, Read & Look), `Toolbox & Machine
+  Pulse`, `Scrimmage`, Phase 2 gated changes with automatic health rollback, and
+  script-free `/recovery`.
 - `crates/zenith-host/`: the thin `wry` desktop window (WebKitGTK on Linux,
-  WebView2 on Windows) that starts and supervises `zenithd` and checks framed
-  apps for unsaved work before closing.
+  WebView2 on Windows) that starts and supervises `zenithd` and guards unsaved work.
 - `packages/zenith-ui/`: OKLCH design tokens, light, dark and wallpaper-tint
   modes, eight switchable looks (`Zenith`, `Abyss`, `Corona`, `Hive`, `Nacre`,
-  `Khora`, `Solis`, `Chiral`), four shell arrangements (`Default`, `Oculus`,
-  `Stratum`, `Meridian`), and custom elements in light DOM with no framework.
-- `packages/zenith-shell/`: the desktop and phone shell (`Home`, `Apps`, `Music`
-  and `Settings`, plus `Devices and reach`, `History`, `Sign-in` and `What
-  Zenith learnt`), scored 8.61 by the four-critic design panel
-  (`docs/reviews/2026-11-25-shell-panel-round-6.md`).
+  `Khora`, `Solis`, `Chiral`), four arrangements (`Default`, `Oculus`,
+  `Stratum`, `Meridian`), and light-DOM custom elements with no framework.
+- `packages/zenith-apps/`: plain ES module faces and shared kit for ported Forge
+  apps, mounted in-pane with zero Python virtualenvs and zero build step.
+- `packages/zenith-shell/`: the desktop and phone shell (`Home`, `Apps` hub
+  launcher, `Today`, `Studio`, `Toolbox`, `Media` and `Settings`), scored 8.61
+  by the four-critic design panel (`docs/reviews/2026-11-25-shell-panel-round-6.md`).
 - `tools/zenith-dev/`: the stdlib Python developer CLI behind `bin/zenith-dev`.
 
 ## Run the checks

@@ -1,60 +1,47 @@
 # zenith-shell
 
-Zenith's shell face (zenith-ui's rail, header, panes and drawers), kept by
-zenithd and served at /ui/zenith-shell/ from store unit `face.zenith-shell`:
-every edit is a gated, watched change. Design brief: `DESIGN.md` (Gemini).
+Zenith's shell face (`zenith-ui`'s rail, header, panes and drawers), kept by
+`zenithd` and served at `/ui/zenith-shell/` from store unit `face.zenith-shell`:
+every edit is a gated, watched change. Design brief: `DESIGN.md`.
 
 ## What it owns
 
-- `index.html`: the shell page (one pane, both drawers, one audio player;
-  zenithd puts its health script first, so it must start with a doctype and set
-  no base or security policy) and `manifest.webmanifest`.
-- Apps: Forge's apps through zenithd's bridge, a running one in a sandboxed
-  frame speaking Forge's frame contract (ready, theme, painted, close, unsaved?
-  with Stay or Discard); a stopped one gets Start, which asks Forge to open it.
-- Home: a calm card when a change was put back or waits for a yes, Running apps
-  (up to eight), then Quick places over Recent wishes.
-- Changes (`src/changes.js`): each change's checks, ring, health, and Undo this
-  change, Put it back, Let it through, Say no.
-- Music: zenithd's tracks in one player, paused when Sound drops below Full.
-- Devices and reach (ADR-010): `reach.lan`, a pairing QR and code, paired
-  devices; on a paired device (`core.remote`) Recovery and Forge apps stay on
-  the main one.
-- The wiring: the registry is zenithd's version in use; each settings change is
-  one undoable change in zenithd; search, ask and Change this go through
-  zenithd.
-- Layout: one 92rem page, a rail of built places only (search says what is not
-  built); at 640px and under a phone layout (bottom bar, Sound and Devices and
-  reach in the left drawer's foot).
-- `src/settings.json`: the settings the shell owns (music.folders, reach.lan).
+- `index.html` and `manifest.webmanifest`: the single-page desktop and phone
+  shell (`zenithd` injects `/core/health.js` right after `<!doctype html>`).
+- `Apps` hub (`src/apps.js`): unified Rust Hub launcher with `Alt+1..9` pinned
+  dock (`Alt+0` Home), recents, section/runtime filters, in-pane mounting of
+  native Rust apps from `zenith-apps`, and sandboxed framing of running Python
+  Forge apps (`unsaved?` handshake with Stay or Discard).
+- Built-in places: `Home` (`src/places.js`), `Today` (`src/desk.js`), `Studio`
+  (`src/studio.js`), `Toolbox & Machine Pulse` (`src/toolbox.js`), `Media`
+  (`src/music.js`), and `Settings` (with live wallpaper glass tint).
+- Dialogs and trust: `Changes` (`src/changes.js`), `Mods & SEED` (`src/mods.js`),
+  `Scrimmage` (`src/scrimmage.js`), `History` (`src/history.js`), `Devices and
+  reach` (`src/devices.js`), `Sign-in` (`src/signin.js`, `src/lock.js`), and
+  `Behaviour` (`src/behaviour.js`, `src/behaviour-page.js`).
 
 ## Public entry points
 
-- `src/app.js`: the page's module; `?place=music` opens a place first,
-  `?app=calendar` opens a running Forge app, `?ask=` types into Ask, `?open=`
-  opens `learned`, `signin`, `behaviour`, `history`, `changes` and more.
-- `src/api.js`: `Core` (session token and `remote`, refetched on a restart or a
-  refused change; get, post, plain errors; a 423 tells the page Zenith locked; a
-  428 asks `onCareful` for the passcode and tries once more).
-- `src/logic/` (sync, frame, music, reach, qr, signin, behaviour, history,
-  changes and more): pure helpers tested in node.
+- `src/app.js`: main shell module (`?place=`, `?app=`, `?ask=`, `?open=`).
+- `src/api.js`: `Core` HTTP client (session token, 423 lock event, 428 passcode).
+- `src/logic/`: pure state, search, sync, media, studio, desk, toolbox, QR and
+  frame helpers tested under Node.
 
 ## Key files
 
-- `src/places.js` (Home, Settings), `src/apps.js`, `src/music.js`,
-  `src/devices.js`, `src/learned.js`, `src/history.js`, `src/changes.js`,
-  `src/lock.js`, `src/signin.js`, `src/behaviour.js`, `src/behaviour-page.js`.
-- `src/shell.css`: layout only; every colour and size is a zenith-ui token.
+- `src/app.js`, `src/places.js`, `src/apps.js`, `src/desk.js`, `src/studio.js`,
+  `src/toolbox.js`, `src/music.js`: shell coordinator and built-in places.
+- `src/changes.js`, `src/mods.js`, `src/scrimmage.js`, `src/history.js`,
+  `src/devices.js`, `src/signin.js`, `src/behaviour.js`: dialogs and security.
+- `src/shell.css`: layout stylesheet using `--z-*` tokens only.
 
 ## Tests & checks
 
-- `node --test` here: search, wishes, settings sync, the API client, the frame
-  contract, apps, the QR encoder, the dialogs' and Changes' words.
-- Screens: headless shots of ?place= or ?app= with zenithd up; `--dom` reads
-  data-frame (painted: the theme took).
+- `node --test`: settings sync, hub search routing, NL chips, frame handshake,
+  QR Reed-Solomon, Studio, Media, Today, Toolbox and Changes (`tests/*.test.mjs`).
+- Headless Chrome: `packages/zenith-ui/build/shot.mjs` against a scratch `zenithd`.
 
 ## Boundaries
 
-- Uses zenith-ui only, by relative imports; talks to zenithd over HTTP.
-- No localStorage for anything that matters: zenithd keeps it all.
-- Never starts a Forge app itself.
+- Uses `zenith-ui` and `zenith-apps` only, via relative ES module imports.
+- Holds no durable state in `localStorage`; `zenithd` persists everything.

@@ -1,60 +1,44 @@
 # zenithd
 
-Zenith's core service: one local server, on 127.0.0.1, that serves the web
-faces and keeps what must never break, plus paired Phone and browser reach
-(off by default), and Phase 2's loop: gated, watched changes. Standard library only.
+Zenith's core service: one local server on `127.0.0.1` that serves the web
+faces, runs the Rust app hub and built-in tools, keeps settings and undo,
+offers opt-in paired reach, and watches Phase 2 gated changes. Standard library only.
 
 ## What it owns
-- The HTTP server: strict reading (16 KiB head, 1 MiB body, 10 s), a thread per
-  connection (64 at most), strict CSP, Referrer-Policy same-origin.
-- The guard (ADR-009): the Host must be zenithd; a change needs this start's
-  token (`X-Zenith-Token` or the recovery forms' field) and, when sent, zenithd's
-  Origin and `Sec-Fetch-Site: same-origin`; GET /api/* refuses other sites.
-- Settings: `registry/settings-sources.json` as the store unit `settings` (a
-  registry change is a new version); a log of 200 changes (undo, redo).
-- Reach (ADR-010): while `reach.lan` is on, a second port; single-use codes; a
-  `Zenith-Device` cookie kept as SHA-256. Recovery and Forge starts stay local.
-- Music (`registry/music.json`): files in `music.folders` by id, byte ranges, only at `playsAt`.
-- The Forge bridge (`registry/forge.json`), read-only: apps and their state from
-  Forge's and the Store's files or a port probe; Start only asks Forge's socket.
-- Wishes and asks (one file each under `records/`); the importer dry run
-  (`registry/import-forge.json`); search over
-  `registry/search-sources.json`; faces from `registry/faces.json`; /recovery.
-- The loop (Phase 2): a face with a `unit` is served from the store; a changed
-  repo copy or POST /api/changes runs `registry/gates.json`, goes live on ring 0
-  (`registry/rings.json`) and is watched; `faces/health.js` reports each boot and
-  `registry/health.json` rolls a failing new change back by itself.
+- HTTP server (`16 KiB` head, `1 MiB` body, `10 s`, 64 threads max), strict CSP,
+  Host/Origin/`X-Zenith-Token` guards (ADR-009), and 423 sign-in lock gate.
+- Settings (`registry/settings-sources.json`) as store unit `settings`, with a
+  200-step undo/redo and restore log, plus `/recovery` (no JavaScript).
+- Rust app hub (`registry/hub-apps.json`, `/api/hub*`, `/api/app/*`) via
+  `zenith-hub` under `Shared.app_lock` (outside `Core` mutex), raster-only
+  sandboxed previews, and the read-only Forge bridge (`registry/forge.json`).
+- Built-in suites: Desk/Today (`src/desk.rs`), Studio (`src/studio.rs`), Media
+  (`src/media.rs`), Machine Pulse (`src/sysinfo.rs`), Scrimmage (`src/scrimmage.rs`),
+  Ask/NL explorer (`src/search.rs`, `src/nl.rs`), Wishes + SEED + isolated
+  `mods/` (`src/wish.rs`, `src/seed.rs`, `src/mods.rs`), and Reach (`src/devices.rs`).
+- Phase 2 loop: versioned faces (`registry/faces.json`), static gates
+  (`registry/gates.json`), ring 0 watch (`faces/health.js`) and auto-rollback.
 
 ## Public entry points
-- `src/main.rs`: `zenithd [serve]`, `status`, `recover`, `rollback UNIT`, `roll-forward
-  UNIT`, `import --dry-run`; `src/lib.rs`: `Server::bind(Config)`, `run`, `core::Core`.
-- HTTP, every route in `route()` (`src/server.rs`): GET /api/ health, session,
-  settings, units, notices, search, wishes, asks, music, forge/apps, devices, changes,
-  signin, behaviour, /core/health.js, /recovery and /pair; POSTs in `api_post`.
-  `zenithd signin-reset` resets a forgotten passcode from the terminal.
-- Environment: ZENITH_HOME, ZENITH_REPO, ZENITH_PORT (47860), ZENITH_REACH_PORT
-  (47861), FORGE_ROOT, FORGE_STORE_APPS, FORGE_SOCKET, FORGE_CONFIG.
+- `src/main.rs`: `zenithd [serve] [--safe-mode]`, `status`, `recover`,
+  `rollback UNIT`, `roll-forward UNIT`, `import --dry-run`, `signin-reset`.
+- `src/lib.rs`: `Server::bind(Config)`, `run`, `core::Core`.
+- Environment: `ZENITH_HOME`, `ZENITH_REPO`, `ZENITH_PORT` (47860),
+  `ZENITH_REACH_PORT` (47861), `FORGE_ROOT`, `FORGE_STORE_APPS`, `FORGE_SOCKET`.
 
 ## Key files
-- `src/server.rs`: routing, the guards, the reach listener, static faces.
-- `src/http.rs`, `src/json.rs`, `src/core.rs` (store, registry, rollback);
-  the loop: `src/faces.rs`, `src/changes.rs` (gates, rings), `src/health.rs`.
-- `src/settings.rs`, `src/records.rs`, `src/search.rs`, `src/recovery.rs`,
-  `src/music.rs`, `src/forge.rs`, `src/import.rs`, `src/devices.rs`.
-- Ask: `src/fuzzy.rs`, `src/calc.rs` (`registry/units.json`), `src/picks.rs` (picks under
-  an HMAC), `src/crypto.rs`, `registry/actions.json`; wishes: `src/wish.rs`, `registry/wishes.json`.
-- Sign-in: `src/signin.rs` (passcode, waits, the 423 gate), `src/behaviour/`
-  (opt-in: `features.rs` windows, `model.rs` models, `store.rs` its 0600 file,
-  `mod.rs` trust and locks), `registry/careful.json` (passcode while trust is low).
+- `src/server.rs`, `src/http.rs`, `src/json.rs`, `src/core.rs`: HTTP, guards, core.
+- `src/faces.rs`, `src/changes.rs`, `src/health.rs`: versioned faces, gates, rollback.
+- `src/settings.rs`, `src/desk.rs`, `src/studio.rs`, `src/media.rs`, `src/sysinfo.rs`.
+- `src/search.rs`, `src/nl.rs`, `src/wish.rs`, `src/seed.rs`, `src/mods.rs`, `src/scrimmage.rs`.
+- `src/signin.rs`, `src/behaviour/`, `src/devices.rs`, `src/forge.rs`, `src/recovery.rs`.
 
 ## Tests & checks
-- `cargo test -q` here: units, `src/tests.rs` (a real server over TCP: guard, undo,
-  recovery, music, Forge, reach, sign-in, changes and health) and `tests/sweep.rs`
-  (kill-and-corrupt; `-- --ignored` measures budgets). Root: fmt --check, clippy.
+- `cargo test -q -p zenithd`: unit and live TCP server tests (`src/tests.rs`:
+  guards, undo, hub/apps, studio, media, NL, sign-in, reach, changes, health)
+  plus `tests/sweep.rs` (`-- --ignored` measures hardware budgets).
 
 ## Boundaries
-- Uses zenith-core only; no crates.io code, no unsafe code. Reads faces,
-  registries, Forge's files and music folders; writes only in its home.
-  Never starts, stops or changes a Forge app or Forge's files.
-- Not built yet: pruning old store versions, local times on /recovery, real
-  Forge import (ADR-008).
+- Uses `zenith-core` and `zenith-hub` only; no crates.io code, no `unsafe` code.
+- Writes only inside `ZENITH_HOME` (or user-confirmed Files actions); never
+  starts, stops or mutates Forge's own files.
