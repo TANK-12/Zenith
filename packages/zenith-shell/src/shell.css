@@ -4853,3 +4853,161 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
     width: 100%;
   }
 }
+
+/* Rust Hub Launcher: Pinned dock (Alt+1..9), Recents, Native cards and Pin/Rust pills */
+.zh-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--z-space-3);
+  margin-bottom: var(--z-space-3);
+}
+
+.zh-sec-head .zs-heading {
+  margin-bottom: 0;
+}
+
+.zh-sec-acts,
+.zh-row-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2);
+}
+
+.zh-dock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
+  gap: var(--z-space-3);
+}
+
+.zh-dock-card {
+  display: flex;
+  min-width: 0;
+}
+
+.zh-dock-open {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--z-space-2);
+  padding: var(--z-space-3);
+  background: var(--z-surface);
+  border: 1px solid var(--z-edge);
+  border-radius: var(--z-radius-m);
+  color: var(--z-ink);
+  font-family: var(--z-font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.zh-dock-open:hover {
+  background: var(--z-surface-2);
+  border-color: var(--z-border-strong);
+}
+
+.zh-dock-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-2);
+}
+
+.zh-dock-kbd {
+  font-size: var(--z-text-xs);
+}
+
+.zh-dock-title {
+  font-size: var(--z-text-m);
+  font-weight: var(--z-weight-strong);
+  color: var(--z-ink);
+  overflow-wrap: anywhere;
+}
+
+.zh-dock-kind {
+  margin: 0;
+}
+
+.zh-recent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--z-space-2);
+}
+
+.zh-hub-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-3);
+}
+
+.zh-native-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--z-space-3);
+  min-width: 0;
+  flex: 1 1 9rem;
+}
+
+.zh-native-card .zh-row-acts {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.zh-replaces-line {
+  margin: var(--z-space-2) 0 0;
+}
+
+.za-pin-btn {
+  appearance: none;
+  border: 1px solid var(--z-edge);
+  background: transparent;
+  color: var(--z-ink-2);
+  font-family: var(--z-font);
+  font-size: var(--z-text-xs);
+  font-weight: var(--z-weight-medium);
+  padding: 0 var(--z-space-2);
+  min-height: 1.75rem;
+  border-radius: var(--z-radius-pill);
+  cursor: pointer;
+}
+
+.za-pin-btn:hover {
+  color: var(--z-ink);
+  border-color: var(--z-border-strong);
+}
+
+.za-pin-btn.is-pinned {
+  background: var(--z-accent-soft);
+  color: var(--z-accent);
+  border-color: var(--z-accent);
+}
+
+.za-rust-pill {
+  appearance: none;
+  border: 1px solid var(--z-accent);
+  background: var(--z-accent-soft);
+  color: var(--z-accent);
+  font-family: var(--z-font);
+  font-size: var(--z-text-xs);
+  font-weight: var(--z-weight-medium);
+  padding: 0 var(--z-space-2);
+  min-height: 1.75rem;
+  border-radius: var(--z-radius-pill);
+  cursor: pointer;
+}
+
+.za-rust-pill:hover {
+  filter: brightness(0.96);
+}
+
+.zh-arch-details {
+  margin-top: var(--z-space-2);
+}
+
+.zh-arch-grid {
+  margin-top: var(--z-space-3);
+}

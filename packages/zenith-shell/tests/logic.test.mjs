@@ -444,3 +444,26 @@ test("a group's weight counts help lines and, given a filter, only what it shows
   assert.equal(groupWeight(group, (e) => !e.when), 1 + 1 + 2);
   assert.equal(groupWeight({ name: "empty" }), 1);
 });
+
+test("toHeaderResults maps native Rust hubApp search items cleanly", () => {
+  const res = toHeaderResults({
+    groups: [
+      {
+        label: "Native apps",
+        items: [
+          {
+            title: "Calendar",
+            detail: "Rust app · Your day as a timeline",
+            open: { hubApp: "calendar", kind: "app", place: "apps", view: "" },
+            target: "hub:calendar",
+            verb: "Open",
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(res.length, 1);
+  assert.equal(res[0].kind, "hub-app");
+  assert.equal(res[0].id, "calendar");
+  assert.equal(res[0].verb, "Open");
+});

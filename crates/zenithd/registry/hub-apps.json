@@ -1,0 +1,94 @@
+{
+  "about": "Zenith's Rust Hub app registry (Forge in Rust). Lists sections and every native Rust app (both built-in places and modular apps in crates/zenith-hub + packages/zenith-apps). Adding a ported Forge app is one Rust file, one JS module, and one entry here. Bridged Python apps from ~/Forge/apps and Store merge underneath automatically.",
+  "sections": [
+    { "id": "life", "label": "Life & Day", "order": 1 },
+    { "id": "create", "label": "Create & Studio", "order": 2 },
+    { "id": "system", "label": "System & Machine", "order": 3 },
+    { "id": "research", "label": "Research & Knowledge", "order": 4 },
+    { "id": "watch", "label": "Listen & Watch", "order": 5 },
+    { "id": "assistants", "label": "Assistants & Jobs", "order": 6 },
+    { "id": "play", "label": "Play", "order": 7 },
+    { "id": "learn", "label": "Learn & Judgement", "order": 8 }
+  ],
+  "apps": [
+    {
+      "id": "today",
+      "label": "Today & Focus",
+      "tagline": "Daily tasks in priority lanes, circular Focus timer and 7-day habit streaks",
+      "section": "life",
+      "icon": "timer",
+      "monogram": "TF",
+      "kind": "place",
+      "place": "projects",
+      "defaultPinned": true,
+      "replaces": ["focus"],
+      "keywords": "tasks timer pomodoro habits streak todo countdown"
+    },
+    {
+      "id": "studio",
+      "label": "Studio",
+      "tagline": "Markdown notes with pure-Rust PDF export, PDF workbench and vector Canvas",
+      "section": "create",
+      "icon": "make",
+      "monogram": "ST",
+      "kind": "place",
+      "place": "make",
+      "defaultPinned": true,
+      "replaces": ["notes", "pdf", "bentopdf", "paint", "silverbullet"],
+      "keywords": "write markdown notes pdf merge split rotate canvas draw sketch"
+    },
+    {
+      "id": "media",
+      "label": "Media",
+      "tagline": "Local music player, Web Audio visualiser, byte-range video player and reader",
+      "section": "watch",
+      "icon": "music",
+      "monogram": "MD",
+      "kind": "place",
+      "place": "music",
+      "defaultPinned": true,
+      "replaces": ["media", "visualiser", "reader", "shelf", "ipod", "beets", "calibre-web", "inkforge"],
+      "keywords": "music songs playlists visualiser video anime watch read books pictures"
+    },
+    {
+      "id": "toolbox",
+      "label": "Toolbox & Snippets",
+      "tagline": "Offline maths, unit converter, WCAG colour lab, hashes/UUIDs and saved snippets",
+      "section": "system",
+      "icon": "wrench",
+      "monogram": "TB",
+      "kind": "place",
+      "place": "library",
+      "view": "utilities",
+      "defaultPinned": true,
+      "replaces": ["it-tools", "cyberchef", "linkding"],
+      "keywords": "calculator units contrast colour hex oklch json base64 sha256 uuid snippets bookmarks"
+    },
+    {
+      "id": "pulse",
+      "label": "Machine Pulse",
+      "tagline": "Live CPU, memory, swap, drives, battery and Zenith core footprint from Rust",
+      "section": "system",
+      "icon": "cpu",
+      "monogram": "MP",
+      "kind": "place",
+      "place": "library",
+      "view": "machine",
+      "localOnly": true,
+      "replaces": ["monitor", "gauge", "glances"],
+      "keywords": "cpu ram memory disk drives battery uptime system monitor processes"
+    },
+    {
+      "id": "scrimmage",
+      "label": "Scrimmage",
+      "tagline": "Decide, practise and trade skill map with timestamp-locked judgement drills",
+      "section": "learn",
+      "icon": "spark",
+      "monogram": "SC",
+      "kind": "dialog",
+      "dialog": "scrimmage",
+      "replaces": [],
+      "keywords": "judgement drills skills practise compare ai alarm"
+    }
+  ]
+}

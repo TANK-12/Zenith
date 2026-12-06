@@ -8,7 +8,9 @@
     "/api/mods/import",
     "/api/changes",
     "/api/changes/allow",
-    "/api/changes/forward"
+    "/api/changes/forward",
+    "/api/app/files/trash",
+    "/api/app/files/rename"
   ],
   "settings": [
     "reach.lan"

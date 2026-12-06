@@ -43,6 +43,12 @@ import {
 } from "./studio.js";
 import { desk, leaveDesk } from "./desk.js";
 import { leaveToolbox, toolbox } from "./toolbox.js";
+import {
+  hasNativeUnsaved,
+  leaveNativeApp,
+  mayLeaveNativeApp,
+  mountNativeApp,
+} from "../../zenith-apps/src/index.js";
 import { applyModVisuals, openMods, syncMods } from "./mods.js";
 import { openDevices } from "./devices.js";
 import { openLearned } from "./learned.js";
@@ -191,6 +197,7 @@ function context() {
     goView,
     say,
     openApp,
+    openHubApp,
     showSetting,
     openDevices: devices,
     openHistory: () => historyDialog(),
@@ -213,9 +220,21 @@ const APP_ACTIONS = [
   { id: "browser", icon: "external", label: "Open in browser", text: true },
 ];
 
-function strip(p, app = null) {
+// A native Rust app's actions in the strip (runs in-page, no external port).
+const NATIVE_APP_ACTIONS = [
+  { id: "apps", icon: "back", label: "All apps", text: true },
+  { id: "reload", icon: "retry", label: "Reload", text: true },
+];
+
+let nativeCurrent = null;
+
+function strip(p, app = null, nativeApp = null) {
   pane.dataset.gear = p.id === "settings" ? "off" : "on";
-  pane.dataset.actions = app ? JSON.stringify(APP_ACTIONS) : "[]";
+  pane.dataset.actions = app
+    ? JSON.stringify(APP_ACTIONS)
+    : nativeApp
+    ? JSON.stringify(NATIVE_APP_ACTIONS)
+    : "[]";
   // A framed Forge app's gear opens Zenith's settings, not the app's own.
   if (app) pane.dataset.gearTitle = "Zenith";
   else delete pane.dataset.gearTitle;
@@ -248,20 +267,23 @@ let shown = 0;
 // that comes back after a newer navigation began does nothing, whichever answers first.
 let navTurn = 0;
 
-async function show(id, app = null, navEntry = null) {
+async function show(id, app = null, navEntry = null, nativeApp = null) {
   const turn = ++shown;
   navTurn++;
   const p = PLACES.find((x) => x.id === id) ?? PLACES[0];
   current = p.id;
+  nativeCurrent = nativeApp;
   shell.rail.setAttribute("current", p.id);
-  pane.dataset.title = app ? app.label : p.label;
+  pane.dataset.title = app ? app.label : nativeApp ? nativeApp.label : p.label;
   pane.dataset.place = p.id;
   pane.dataset.module = `shell.${p.id}`;
   if (app) pane.dataset.app = app.name;
+  else if (nativeApp) pane.dataset.app = nativeApp.id;
   else delete pane.dataset.app;
-  strip(p, app);
+  strip(p, app, nativeApp);
   paneSettings(p);
   appsPlace.leaveApp();
+  leaveNativeApp();
   place.leaveHome();
   leaveDesk();
   leaveToolbox();
@@ -270,6 +292,7 @@ async function show(id, app = null, navEntry = null) {
   const draw = BUILT[p.id];
   const ctx = { ...context(), navEntry, live: () => turn === shown };
   if (app) appsPlace.appPane(page, ctx, app);
+  else if (nativeApp) await mountNativeApp(page, ctx, nativeApp);
   else if (draw) await draw(page, ctx);
   else place.notYet(page, ctx, p);
   if (turn === shown) sections();
@@ -282,6 +305,7 @@ async function show(id, app = null, navEntry = null) {
  */
 function mayLeave(verb = "leave") {
   if (appsPlace.hasApp()) return appsPlace.mayLeaveApp(verb);
+  if (nativeCurrent && hasNativeUnsaved()) return mayLeaveNativeApp();
   if (current === "make" && hasStudioUnsaved()) return mayLeaveStudio(verb);
   return true;
 }
@@ -321,31 +345,107 @@ async function goView(id, view, extra = null) {
   return true;
 }
 
+function recordHubOpen(id, label, runtime = "rust") {
+  if (core.remote) return;
+  core.post("/api/hub/open", { id, label, runtime }).catch(() => {});
+}
+
+/** Open a native Rust modular app inside the pane at zenith://apps/<id>. */
+async function openNativeApp(nativeApp) {
+  if (core.remote && nativeApp.localOnly) {
+    if (await go("apps")) {
+      say(`${nativeApp.label} runs on the main machine; open it there`);
+    }
+    return false;
+  }
+  const ok = mayLeave();
+  if (ok !== true && !(await ok)) return false;
+  appsPlace.leaveApp();
+  leaveNativeApp();
+  pane.dataset.app = nativeApp.id;
+  const entry = {
+    address: `zenith://apps/${nativeApp.id}`,
+    place: "apps",
+    nativeApp: nativeApp.id,
+  };
+  pane.go(entry);
+  recordHubOpen(nativeApp.id, nativeApp.label, "rust");
+  await show("apps", null, entry, nativeApp);
+  return true;
+}
+
+/** Open any Hub entry (built-in place, dialog, modular native Rust app, or bridged Forge app). */
+async function openHubApp(item) {
+  if (!item) return false;
+  if (item.runtime === "python-bridge") {
+    const id = item.name || item.id;
+    if (item.state === "running" || item.state === "asleep") {
+      recordHubOpen(id, item.label, "python-bridge");
+      return openApp(item);
+    }
+    return appsPlace.startInForge(item, context());
+  }
+  if (item.kind === "dialog") {
+    recordHubOpen(item.id, item.label, "rust");
+    if (item.dialog === "scrimmage") await scrimmageDialog();
+    return true;
+  }
+  if (item.kind === "place") {
+    if (core.remote && item.localOnly) {
+      say(`${item.label} runs on the main machine`);
+      return false;
+    }
+    recordHubOpen(item.id, item.label, "rust");
+    if (item.view) return goView(item.place || "home", item.view);
+    return go(item.place || "home");
+  }
+  return openNativeApp(item);
+}
+
 /** A running Forge app in the pane, at zenith://apps/<name>. */
 async function openApp(app) {
   // Another app (or this one, opened afresh) replaces the framed one: ask about its work.
   const ok = mayLeave();
   if (ok !== true && !(await ok)) return false;
   appsPlace.leaveApp();
+  leaveNativeApp();
   pane.dataset.app = app.name;
   pane.go({
     address: `zenith://apps/${app.name}`,
     place: "apps",
     app: app.name,
   });
+  recordHubOpen(app.name, app.label, "python-bridge");
   show("apps", app);
   return true;
 }
 
-/** Find an app by name in zenithd's list, then open it (search, back and forward). */
+/** Find an app by name in zenithd's hub (native Rust first, then Forge bridge) and open it. */
 async function openAppNamed(name) {
   const turn = ++navTurn;
   try {
-    const answer = await core.get("/api/forge/apps");
-    // A newer navigation began while the list loaded: it stays.
+    const hub = await core.get("/api/hub").catch(() => null);
+    if (turn !== navTurn) return;
+    const nativeApps = hub?.nativeApps ?? [];
+    const directNative = nativeApps.find((a) => a.id === name);
+    if (directNative) {
+      await openHubApp(directNative);
+      return;
+    }
+    const answer = hub?.bridgeApps
+      ? { apps: hub.bridgeApps }
+      : await core.get("/api/forge/apps");
     if (turn !== navTurn) return;
     const app = answer.apps.find((a) => a.name === name);
-    if (!app) say(`There is no Forge app called ${name}`, { error: true });
+    const replacement = nativeApps.find((a) => a.replaces?.includes(name));
+    if (
+      replacement &&
+      (!app || (app.state !== "running" && app.state !== "asleep"))
+    ) {
+      await openHubApp(replacement);
+      return;
+    }
+    if (!app) say(`There is no app called ${name}`, { error: true });
     else if (core.remote) {
       // Forge's apps listen on the main machine's own 127.0.0.1, out of this device's reach.
       if (await go("apps")) {
@@ -458,7 +558,12 @@ async function locked(status, { refresh = false } = {}) {
   signinChannel?.postMessage({ type: "unlocked" });
   // Unlocked: behaviour sign-in listens again (and may offer to learn a new keyboard).
   refreshBehaviour();
-  if (refresh && settings && !pane.dataset.app) await show(current);
+  if (refresh && settings) {
+    if (!pane.dataset.app) await show(current);
+    else if (nativeCurrent && !hasNativeUnsaved()) {
+      await show("apps", null, null, nativeCurrent);
+    }
+  }
 }
 
 /** Whether a question to zenithd about the lock is out (checkLock asks one at a time). */
@@ -640,11 +745,15 @@ function wire() {
     beforeCloseHost({
       token: typeof token === "string" ? token : "",
       hasApp: () =>
-        appsPlace.hasApp() || (current === "make" && hasStudioUnsaved()),
+        appsPlace.hasApp() ||
+        Boolean(nativeCurrent && hasNativeUnsaved()) ||
+        (current === "make" && hasStudioUnsaved()),
       locked: isLocked,
       mayLeave: (onPrompt) =>
         appsPlace.hasApp()
           ? appsPlace.mayLeaveApp("close", { onPrompt })
+          : nativeCurrent && hasNativeUnsaved()
+          ? Promise.resolve(mayLeaveNativeApp())
           : mayLeaveStudio("close", { onPrompt }),
       post: (msg) => globalThis.ipc?.postMessage(msg),
     });
@@ -724,6 +833,36 @@ function wire() {
     () => {},
   );
 
+  // Alt+0 returns Home; Alt+1..9 opens Pinned Dock slots 1..9 from the Rust Hub.
+  document.addEventListener("keydown", async (e) => {
+    if (
+      !e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      e.isComposing ||
+      isLocked() ||
+      document.querySelector("dialog[open]")
+    ) {
+      return;
+    }
+    if (!/^[0-9]$/.test(e.key)) return;
+    e.preventDefault();
+    if (e.key === "0") {
+      await go("home");
+      return;
+    }
+    const idx = Number(e.key) - 1;
+    try {
+      const hub = await core.get("/api/hub");
+      const target = hub?.pinned?.[idx];
+      if (target) await openHubApp(target);
+      else say(`No app pinned to Alt+${e.key} yet`);
+    } catch {
+      // Ignore shortcut failure when offline from zenithd.
+    }
+  });
+
   shell.addEventListener("z-place", (e) => go(e.detail.place));
   // Ctrl Alt L (keymap.json): lock now.
   shell.addEventListener("z-lock", () => lockNow());
@@ -770,7 +909,11 @@ function wire() {
       }
     }
     appsPlace.leaveApp();
-    if (entry.app) {
+    leaveNativeApp();
+    if (entry.nativeApp) {
+      pane.dataset.app = entry.nativeApp;
+      openAppNamedInPlace(entry.nativeApp);
+    } else if (entry.app) {
       pane.dataset.app = entry.app;
       openAppNamedInPlace(entry.app);
     } else {
@@ -782,8 +925,10 @@ function wire() {
     const action = e.detail.action;
     if (action === "undo") step(false);
     else if (action === "apps") go("apps");
-    else if (action === "reload") appsPlace.reloadApp();
-    else if (action === "browser") appsPlace.openOutside();
+    else if (action === "reload") {
+      if (nativeCurrent) show("apps", null, null, nativeCurrent);
+      else appsPlace.reloadApp();
+    } else if (action === "browser") appsPlace.openOutside();
   });
   shell.addEventListener("z-ask", async (e) => {
     const r = e.detail.result;
@@ -815,6 +960,8 @@ function wire() {
         say(`${p.label} is planned; it is not built yet`);
       } else go(r.id);
     } else if (r.kind === "app") {
+      openAppNamed(r.id);
+    } else if (r.kind === "hub-app") {
       openAppNamed(r.id);
     } else if (r.kind === "group") {
       if (r.id === "media") await go("music");
@@ -1001,7 +1148,22 @@ function phoneActions() {
 async function openAppNamedInPlace(name) {
   const turn = ++navTurn;
   try {
-    const answer = await core.get("/api/forge/apps");
+    const hub = await core.get("/api/hub").catch(() => null);
+    if (turn !== navTurn) return;
+    const nativeApp = (hub?.nativeApps ?? []).find((a) => a.id === name);
+    if (nativeApp) {
+      if (core.remote && nativeApp.localOnly) {
+        delete pane.dataset.app;
+        show("apps");
+        say(`${nativeApp.label} runs on the main machine; open it there`);
+      } else {
+        await show("apps", null, null, nativeApp);
+      }
+      return;
+    }
+    const answer = hub?.bridgeApps
+      ? { apps: hub.bridgeApps }
+      : await core.get("/api/forge/apps");
     if (turn !== navTurn) return;
     const app = answer.apps.find((a) => a.name === name);
     const live = app && (app.state === "running" || app.state === "asleep");

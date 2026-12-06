@@ -91,6 +91,12 @@ pub struct Core {
     pub media_state: media::MediaState,
     /// `registry/app-groups.json`: declarative consolidation map of Forge apps.
     pub app_groups: Value,
+    /// `registry/hub-apps.json`: declarative Rust Hub apps and sections.
+    pub hub_registry: Value,
+    /// Raw JSON text of `registry/hub-apps.json` passed to `zenith-hub`.
+    pub hub_registry_text: String,
+    /// Hub state: pinned apps, recents, activity feed and undo stack.
+    pub hub: zenith_hub::hub::HubStore,
     /// `registry/forge.json`.
     pub forge_registry: Value,
     /// Forge's apps as last read, and when.
@@ -143,6 +149,7 @@ impl Core {
         let (health_state, health_note) =
             health::Health::open(&config.home, health::Rules::from(&Value::Null));
         let (desk_store, desk_note) = desk::Desk::open(&config.home);
+        let (hub_store, hub_note) = zenith_hub::hub::HubStore::open(&config.home);
         let mut core = Core {
             faces: Vec::new(),
             face_stamps: Vec::new(),
@@ -177,6 +184,9 @@ impl Core {
             media: media::Library::default(),
             media_state,
             app_groups: Value::Null,
+            hub_registry: Value::Null,
+            hub_registry_text: "{}".to_string(),
+            hub: hub_store,
             forge_registry: Value::Null,
             forge: forge::Listing::default(),
             forge_at: None,
@@ -197,6 +207,9 @@ impl Core {
         if let Some(note) = desk_note {
             core.notice(note);
         }
+        if let Some(note) = hub_note {
+            core.notice(note);
+        }
         if core.config.safe_mode {
             core.notice("Started in Safe Mode: all Zenith mods and visual tweaks are paused.");
         }
@@ -209,6 +222,8 @@ impl Core {
         core.music_rules = music::Rules::from(&core.own_registry("music.json"));
         core.media_rules = media::Rules::from(&core.own_registry("media.json"));
         core.app_groups = core.own_registry("app-groups.json");
+        core.hub_registry = core.own_registry("hub-apps.json");
+        core.hub_registry_text = core.hub_registry.to_json();
         core.forge_registry = core.own_registry("forge.json");
         core.scrimmage_registry = core.own_registry("scrimmage.json");
         core.desk_registry = core.own_registry("desk.json");

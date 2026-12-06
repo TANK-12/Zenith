@@ -7,6 +7,10 @@
       "dir": "packages/zenith-ui"
     },
     {
+      "mount": "zenith-apps",
+      "dir": "packages/zenith-apps"
+    },
+    {
       "mount": "zenith-shell",
       "dir": "packages/zenith-shell",
       "unit": "face.zenith-shell",
@@ -17,7 +21,8 @@
       "dependsOn": [
         "zenith-ui/src",
         "zenith-ui/dist",
-        "zenith-ui/tokens"
+        "zenith-ui/tokens",
+        "zenith-apps/src"
       ]
     }
   ]

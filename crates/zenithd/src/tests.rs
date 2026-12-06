@@ -65,6 +65,10 @@ impl Scratch {
             include_str!("../registry/app-groups.json"),
         );
         w(
+            "crates/zenithd/registry/hub-apps.json",
+            include_str!("../registry/hub-apps.json"),
+        );
+        w(
             "crates/zenithd/registry/forge.json",
             include_str!("../registry/forge.json"),
         );
@@ -3448,4 +3452,78 @@ fn desk_routes_and_system_pulse_work_end_to_end() {
     assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
     assert_eq!(c.get("/api/desk").status, 423);
     assert_eq!(c.get("/api/system/stats").status, 423);
+}
+
+#[test]
+fn rust_hub_merges_native_and_forge_apps_and_gates_lock_and_tokens() {
+    let s = Scratch::new();
+    let c = s.start();
+
+    let hub = c.get("/api/hub");
+    assert_eq!(hub.status, 200, "{}", hub.text());
+    let hj = hub.json();
+    assert!(
+        hj.get("counts")
+            .and_then(|x| x.get("native"))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            >= 6.0
+    );
+    let pinned_before = hj
+        .get("pinned")
+        .and_then(Value::as_array)
+        .map(<[Value]>::len)
+        .unwrap_or(0);
+    assert!(pinned_before >= 1);
+
+    // Pin pulse, record open, then undo.
+    let pin = c.post("/api/hub/pin", r#"{"id":"pulse","label":"Machine Pulse"}"#);
+    assert_eq!(pin.status, 200, "{}", pin.text());
+    assert_eq!(
+        pin.json()
+            .get("pinned")
+            .and_then(Value::as_array)
+            .map(<[Value]>::len),
+        Some(pinned_before + 1)
+    );
+
+    let opened = c.post(
+        "/api/hub/open",
+        r#"{"id":"today","label":"Today & Focus","runtime":"rust"}"#,
+    );
+    assert_eq!(opened.status, 200);
+    assert_eq!(
+        opened
+            .json()
+            .get("recents")
+            .and_then(Value::as_array)
+            .map(<[Value]>::len),
+        Some(1)
+    );
+
+    let undone = c.post("/api/hub/undo", "{}");
+    assert_eq!(undone.status, 200);
+    assert_eq!(
+        undone
+            .json()
+            .get("pinned")
+            .and_then(Value::as_array)
+            .map(<[Value]>::len),
+        Some(pinned_before)
+    );
+
+    // Search includes hub-apps.
+    let search = c.get("/api/search?q=Machine+Pulse");
+    assert_eq!(search.status, 200);
+    assert!(search.text().contains("hubApp"));
+
+    // Locking gates /api/hub and /api/app/* behind 423.
+    assert_eq!(
+        c.post("/api/signin/set", r#"{"passcode":"hub-lock-pass"}"#)
+            .status,
+        200
+    );
+    assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
+    assert_eq!(c.get("/api/hub").status, 423);
+    assert_eq!(c.get("/api/app/pulse").status, 423);
 }

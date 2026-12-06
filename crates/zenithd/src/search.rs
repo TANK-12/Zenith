@@ -137,7 +137,7 @@ pub fn search(core: &Core, query: &str, remote: bool) -> Value {
                     unambiguous(&mut hits, &hard);
                     hits
                 }
-                _ => items(core, source)
+                _ => items(core, source, remote)
                     .into_iter()
                     .filter_map(|it| hit(it, &q, &terms, &[], &learned))
                     .collect::<Vec<_>>(),
@@ -582,7 +582,7 @@ fn hidden(source: &Value, e: &Entry) -> bool {
         .any(|m| module.starts_with(m.as_str()))
 }
 
-fn items(core: &Core, source: &Value) -> Vec<Item> {
+fn items(core: &Core, source: &Value, remote: bool) -> Vec<Item> {
     match source.str_of("builtin") {
         Some("settings") => core
             .registry
@@ -621,6 +621,56 @@ fn items(core: &Core, source: &Value) -> Vec<Item> {
                 setting: None,
                 verb: String::new(),
                 needs: Vec::new(),
+            })
+            .collect(),
+        Some("hub-apps") => core
+            .hub_registry
+            .get("apps")
+            .and_then(Value::as_array)
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|a| {
+                let id = a.str_of("id")?;
+                let local_only = a.get("localOnly") == Some(&Value::Bool(true));
+                if remote && local_only {
+                    return None;
+                }
+                let label = a.str_of("label")?;
+                let tagline = a.str_of("tagline").unwrap_or("");
+                let section = a.str_of("section").unwrap_or("");
+                let keywords = a.str_of("keywords").unwrap_or("");
+                let kind = a.str_of("kind").unwrap_or("app");
+                let place = a.str_of("place").unwrap_or("apps");
+                let view = a.str_of("view").unwrap_or("");
+                let dialog = a.str_of("dialog").unwrap_or("");
+                let replaces = a
+                    .get("replaces")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .unwrap_or_default();
+                Some(Item {
+                    title: label.to_string(),
+                    detail: format!("Rust app · {tagline}"),
+                    words: format!("{id} {section} {keywords} {replaces} rust native"),
+                    open: json::obj([
+                        ("hubApp", Value::from(id)),
+                        ("kind", Value::from(kind)),
+                        ("place", Value::from(place)),
+                        ("view", Value::from(view)),
+                        ("dialog", Value::from(dialog)),
+                    ]),
+                    target: format!("hub:{id}"),
+                    acts: false,
+                    value_words: None,
+                    setting: None,
+                    verb: "Open".to_string(),
+                    needs: Vec::new(),
+                })
             })
             .collect(),
         Some("app-groups") => core

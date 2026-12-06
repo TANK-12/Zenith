@@ -100,6 +100,8 @@ struct Shared {
     reach_error: Mutex<Option<String>>,
     /// Live machine pulse sampler, kept on its own lock so `df` never blocks Core.
     sys: Mutex<sysinfo::SysSampler>,
+    /// Serialises per-app state mutations outside `shared.core` so app I/O never blocks Core.
+    app_lock: Mutex<()>,
 }
 
 /// The reach listener while it is open: its accept thread stops when
@@ -169,6 +171,7 @@ impl Server {
             reach_ips: Mutex::new(Vec::new()),
             reach_error: Mutex::new(None),
             sys: Mutex::new(sysinfo::SysSampler::new()),
+            app_lock: Mutex::new(()),
         });
         sync_reach(&shared);
         start_watch(&shared);
@@ -707,6 +710,9 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
                 Err(e) => Response::error(404, &e),
             };
         }
+        if let Some(rest) = p.strip_prefix("/api/app/") {
+            return app_get(shared, rest, req, remote);
+        }
     }
     match (m, p) {
         ("GET", "/api/health") if remote => {
@@ -864,6 +870,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             let core = lock(&shared.core);
             Response::json(200, &core.app_groups_json()).with("Cache-Control", "no-store")
         }
+        ("GET", "/api/hub") => hub_get(shared, remote),
         ("GET", "/api/forge/apps") => forge_apps(shared),
         ("GET", "/api/wishes") | ("GET", "/api/asks") => {
             let kind = &p["/api/".len()..];
@@ -966,6 +973,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/music"
             | "/api/media"
             | "/api/apps/groups"
+            | "/api/hub"
             | "/api/forge/apps"
             | "/api/devices"
             | "/api/scrimmage"
@@ -1225,6 +1233,12 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     }
     if p.starts_with("/api/studio/pdf/") {
         return studio_pdf_post(shared, p, &body);
+    }
+    if let Some(act) = p.strip_prefix("/api/hub/") {
+        return hub_post(shared, act, &body, remote);
+    }
+    if let Some(rest) = p.strip_prefix("/api/app/") {
+        return app_post(shared, rest, req, &body, remote);
     }
     if p == "/api/devices/code" || p == "/api/devices/revoke" {
         // Another device never gets here (remote_gate); checked again all the same.
@@ -2788,7 +2802,7 @@ fn refresh_forge(shared: &Shared, fresh: bool) {
 }
 
 /// Forge's apps with their state: running when the port answers.
-fn forge_apps(shared: &Shared) -> Response {
+fn forge_apps_value(shared: &Shared) -> Value {
     // Forge's manifests and status file are read outside the core's lock.
     let job = lock(&shared.core).forge_job_now();
     let listing = job.run();
@@ -2824,30 +2838,211 @@ fn forge_apps(shared: &Shared) -> Response {
             None => a.to_json(forge::answers(a.port, wait), false),
         })
         .collect();
-    Response::json(
-        200,
-        &json::obj([
-            (
-                "forge",
-                Value::from(match asked {
-                    Asked::NotOpen => "not open",
-                    Asked::Busy => "busy",
-                    _ => "open",
-                }),
+    json::obj([
+        (
+            "forge",
+            Value::from(match asked {
+                Asked::NotOpen => "not open",
+                Asked::Busy => "busy",
+                _ => "open",
+            }),
+        ),
+        ("apps", Value::Arr(apps)),
+        (
+            "problems",
+            Value::Arr(
+                listing
+                    .problems
+                    .iter()
+                    .map(|p| Value::from(p.as_str()))
+                    .collect(),
             ),
-            ("apps", Value::Arr(apps)),
-            (
-                "problems",
-                Value::Arr(
-                    listing
-                        .problems
-                        .iter()
-                        .map(|p| Value::from(p.as_str()))
-                        .collect(),
-                ),
-            ),
-        ]),
+        ),
+    ])
+}
+
+fn forge_apps(shared: &Shared) -> Response {
+    Response::json(200, &forge_apps_value(shared))
+}
+
+fn hub_get(shared: &Shared, remote: bool) -> Response {
+    let forge_val = forge_apps_value(shared);
+    let forge_text = forge_val.to_json();
+    let mut core = lock(&shared.core);
+    let reg_text = core.hub_registry_text.clone();
+    let (status, out) =
+        zenith_hub::dispatch_hub(&mut core.hub, &reg_text, &forge_text, remote, "GET", "", "");
+    Response::new(status, "application/json; charset=utf-8", out).with("Cache-Control", "no-store")
+}
+
+fn hub_post(shared: &Shared, action: &str, body: &Value, remote: bool) -> Response {
+    let forge_val = forge_apps_value(shared);
+    let forge_text = forge_val.to_json();
+    let body_text = body.to_json();
+    let mut core = lock(&shared.core);
+    let reg_text = core.hub_registry_text.clone();
+    let (status, out) = zenith_hub::dispatch_hub(
+        &mut core.hub,
+        &reg_text,
+        &forge_text,
+        remote,
+        "POST",
+        action,
+        &body_text,
+    );
+    Response::new(status, "application/json; charset=utf-8", out).with("Cache-Control", "no-store")
+}
+
+fn query_string(req: &Request) -> String {
+    req.query
+        .iter()
+        .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+struct AppSnap {
+    home: PathBuf,
+    user_home: PathBuf,
+    forge_root: PathBuf,
+    repo_root: PathBuf,
+    reg_text: String,
+    activity: Vec<zenith_hub::hub::ActivityEvent>,
+    notices: Vec<(u64, String)>,
+}
+
+fn app_snapshot(shared: &Shared) -> AppSnap {
+    let core = lock(&shared.core);
+    let notices = core
+        .notices
+        .iter()
+        .map(|n| (n.at, n.text.clone()))
+        .collect();
+    AppSnap {
+        home: core.config.home.clone(),
+        user_home: core.config.user_home.clone(),
+        forge_root: core.config.forge_root.clone(),
+        repo_root: core.config.repo.clone(),
+        reg_text: core.hub_registry_text.clone(),
+        activity: core.hub.activity().to_vec(),
+        notices,
+    }
+}
+
+fn app_raw_image(user_home: &Path, repo_root: &Path, req: &Request) -> Response {
+    let Some(raw_path) = req.query_value("path") else {
+        return Response::error(400, "missing path query parameter");
+    };
+    let lower = raw_path.to_ascii_lowercase();
+    let raster = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".ico"]
+        .iter()
+        .any(|ext| lower.ends_with(ext));
+    if !raster {
+        return Response::error(415, "only raster image previews may be streamed");
+    }
+    let candidate = PathBuf::from(raw_path);
+    if fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Response::error(403, "refusing symbolic link preview");
+    }
+    let Ok(full) = candidate.canonicalize() else {
+        return Response::error(404, "image not found");
+    };
+    let allowed = [
+        user_home.canonicalize().ok(),
+        repo_root
+            .join("packages/zenith-ui/showcase/walls")
+            .canonicalize()
+            .ok(),
+    ];
+    if !allowed.iter().flatten().any(|root| full.starts_with(root)) {
+        return Response::error(403, "path is outside allowed preview roots");
+    }
+    let Ok(file) = File::open(&full) else {
+        return Response::error(404, "could not open image");
+    };
+    let Ok(meta) = file.metadata() else {
+        return Response::error(404, "could not inspect image");
+    };
+    if !meta.is_file() {
+        return Response::error(404, "not a regular file");
+    }
+    let name = full
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image.png".into());
+    file_response(
+        file,
+        meta.len(),
+        &name,
+        req.header("range"),
+        "private, max-age=60",
     )
+    .with("Content-Security-Policy", "sandbox; default-src 'none'")
+    .with("X-Content-Type-Options", "nosniff")
+}
+
+fn app_get(shared: &Shared, rest: &str, req: &Request, remote: bool) -> Response {
+    let (app_id, subpath) = match rest.split_once('/') {
+        Some((id, sub)) => (id, sub),
+        None => (rest, ""),
+    };
+    let snap = app_snapshot(shared);
+    if remote && zenith_hub::is_local_only(&snap.reg_text, app_id) {
+        return Response::error(403, "this app runs only on the main machine");
+    }
+    if subpath == "raw" && matches!(app_id, "files" | "wallpapers") {
+        if remote {
+            return Response::error(403, "local file previews run only on the main machine");
+        }
+        return app_raw_image(&snap.user_home, &snap.repo_root, req);
+    }
+    let qs = query_string(req);
+    let _guard = lock(&shared.app_lock);
+    let ctx = zenith_hub::AppContext {
+        home: &snap.home,
+        user_home: &snap.user_home,
+        forge_root: &snap.forge_root,
+        repo_root: &snap.repo_root,
+        remote,
+        activity: &snap.activity,
+        notices: &snap.notices,
+    };
+    let (status, out) =
+        zenith_hub::dispatch_app(&ctx, &snap.reg_text, app_id, "GET", subpath, &qs, "");
+    Response::new(status, "application/json; charset=utf-8", out).with("Cache-Control", "no-store")
+}
+
+fn app_post(shared: &Shared, rest: &str, req: &Request, body: &Value, remote: bool) -> Response {
+    let (app_id, subpath) = match rest.split_once('/') {
+        Some((id, sub)) => (id, sub),
+        None => (rest, ""),
+    };
+    let snap = app_snapshot(shared);
+    if remote && zenith_hub::is_local_only(&snap.reg_text, app_id) {
+        return Response::error(403, "this app runs only on the main machine");
+    }
+    let qs = query_string(req);
+    let body_text = body.to_json();
+    let _guard = lock(&shared.app_lock);
+    let ctx = zenith_hub::AppContext {
+        home: &snap.home,
+        user_home: &snap.user_home,
+        forge_root: &snap.forge_root,
+        repo_root: &snap.repo_root,
+        remote,
+        activity: &snap.activity,
+        notices: &snap.notices,
+    };
+    let (status, out) = zenith_hub::dispatch_app(
+        &ctx,
+        &snap.reg_text,
+        app_id,
+        "POST",
+        subpath,
+        &qs,
+        &body_text,
+    );
+    Response::new(status, "application/json; charset=utf-8", out).with("Cache-Control", "no-store")
 }
 
 /// Asks Forge to open an app; never starts anything itself.

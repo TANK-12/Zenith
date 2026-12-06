@@ -1,0 +1,13 @@
+{
+  "name": "@zenith/zenith-apps",
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "description": "Zenith's native Forge app faces: shared app kit and one plain ES module per ported app",
+  "zenith": {
+    "entry": ["src/index.js"],
+    "tests": ["node", "--test"],
+    "uses": ["zenith-ui"]
+  }
+}

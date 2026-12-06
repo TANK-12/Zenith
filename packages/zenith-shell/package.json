@@ -8,6 +8,6 @@
   "zenith": {
     "entry": ["src/app.js"],
     "tests": ["node", "--test"],
-    "uses": ["zenith-ui"]
+    "uses": ["zenith-ui", "zenith-apps"]
   }
 }

@@ -9,10 +9,11 @@ description = "Zenith's core service: one local server for the faces, settings w
 [package.metadata.zenith]
 entry = ["src/main.rs", "src/lib.rs"]
 tests = ["cargo", "test", "-q"]
-uses = ["zenith-core"]
+uses = ["zenith-core", "zenith-hub"]
 
 [dependencies]
 zenith-core = { path = "../zenith-core" }
+zenith-hub = { path = "../zenith-hub" }
 
 [lints]
 workspace = true

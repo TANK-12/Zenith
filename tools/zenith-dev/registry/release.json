@@ -3,6 +3,7 @@
   "version_manifest": "Cargo.toml",
   "sync_manifests": [
     "packages/zenith-ui/package.json",
+    "packages/zenith-apps/package.json",
     "packages/zenith-shell/package.json",
     "tools/zenith-dev/pyproject.toml"
   ],
@@ -20,6 +21,9 @@
     "packages/zenith-ui/tokens",
     "packages/zenith-ui/src",
     "packages/zenith-ui/showcase/walls/day.jpg",
+    "packages/zenith-apps/package.json",
+    "packages/zenith-apps/README.md",
+    "packages/zenith-apps/src",
     "packages/zenith-shell/package.json",
     "packages/zenith-shell/README.md",
     "packages/zenith-shell/index.html",

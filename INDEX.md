@@ -32,7 +32,9 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 |---|---|---|---|---|
 | `crates/zenith-core` | crate | Zenith's core: the undo store, where every change to a unit undoes in one move | `crates/zenith-core/src/lib.rs` | `cargo test -q` |
 | `crates/zenith-host` | crate | Zenith's window: a thin wry window that opens zenithd's address and starts zenithd if nothing answers | `crates/zenith-host/src/main.rs`, `crates/zenith-host/src/lib.rs` | `cargo test -q` |
+| `crates/zenith-hub` | crate | Zenith's Rust app hub and native Forge apps: declarative registry, pins, recents and pure-Rust backends | `crates/zenith-hub/src/lib.rs` | `cargo test -q` |
 | `crates/zenithd` | crate | Zenith's core service: one local server for the faces, settings with one-move undo, wishes, search and the recovery page | `crates/zenithd/src/main.rs`, `crates/zenithd/src/lib.rs` | `cargo test -q` |
+| `packages/zenith-apps` | package | Zenith's native Forge app faces: shared app kit and one plain ES module per ported app | `packages/zenith-apps/src/index.js` | `node --test` |
 | `packages/zenith-shell` | package | Zenith's shell face: places, ask and search, Change this and settings, all kept by zenithd | `packages/zenith-shell/src/app.js` | `node --test` |
 | `packages/zenith-ui` | package | Zenith's look and shared shell pieces: OKLCH design tokens, light, dark and wallpaper-tinted themes, the rail, the focus-aware header and the context drawers | `packages/zenith-ui/src/index.js` | `node --test` |
 | `tools/zenith-dev` | tool | Agent and developer CLI: repo map, generated index, dependency graph and one-command checks, all driven by registries | `tools/zenith-dev/zenith_dev/cli.py` | `python3 -m unittest discover -s tests -q` |
@@ -90,6 +92,7 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Zenith: three plans and my pick](docs/PLANS/2026-11-24-zenith-three-plans.md)
 - [Zenith Vision: Runner-Up Directions](docs/PLANS/2026-11-28-zenith-vision-runner-ups.md)
 - [Zenith Vision: Calm Daily Command Bench](docs/PLANS/2026-11-28-zenith-vision.md)
+- [Zenith as the Rust Version of Forge: Architecture & Porting Plan](docs/PLANS/2026-12-06-zenith-rust-forge-plan.md)
 
 ### zenith-dev commands
 

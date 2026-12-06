@@ -24,7 +24,7 @@ class ReleaseTest(unittest.TestCase):
             f'[workspace]\nmembers = ["crates/*"]\n[workspace.package]\nversion = "{version}"\nlicense = "GPL-3.0-only"\n',
             encoding="utf-8",
         )
-        for pkg in ["zenith-ui", "zenith-shell"]:
+        for pkg in ["zenith-ui", "zenith-apps", "zenith-shell"]:
             d = root / "packages" / pkg
             (d / "src").mkdir(parents=True)
             (d / "package.json").write_text(

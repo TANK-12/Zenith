@@ -1,0 +1,16 @@
+[package]
+name = "zenith-hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Zenith's Rust app hub and native Forge apps: declarative registry, pins, recents and pure-Rust backends"
+
+[package.metadata.zenith]
+entry = ["src/lib.rs"]
+tests = ["cargo", "test", "-q"]
+uses = []
+
+[lints]
+workspace = true

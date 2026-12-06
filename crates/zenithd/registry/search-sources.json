@@ -47,6 +47,11 @@
       }
     },
     {
+      "id": "hub-apps",
+      "label": "Native apps",
+      "builtin": "hub-apps"
+    },
+    {
       "id": "zenith-apps",
       "label": "Zenith apps",
       "builtin": "app-groups"

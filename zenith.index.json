@@ -68,6 +68,28 @@
       "used_by": []
     },
     {
+      "id": "zenith-hub",
+      "path": "crates/zenith-hub",
+      "kind": "crate",
+      "area": "crates",
+      "manifest": "Cargo.toml",
+      "name": "zenith-hub",
+      "summary": "Zenith's Rust app hub and native Forge apps: declarative registry, pins, recents and pure-Rust backends",
+      "entry": [
+        "src/lib.rs"
+      ],
+      "tests": [
+        "cargo",
+        "test",
+        "-q"
+      ],
+      "uses": [],
+      "readme": "crates/zenith-hub/README.md",
+      "used_by": [
+        "zenithd"
+      ]
+    },
+    {
       "id": "zenithd",
       "path": "crates/zenithd",
       "kind": "crate",
@@ -85,10 +107,34 @@
         "-q"
       ],
       "uses": [
-        "zenith-core"
+        "zenith-core",
+        "zenith-hub"
       ],
       "readme": "crates/zenithd/README.md",
       "used_by": []
+    },
+    {
+      "id": "zenith-apps",
+      "path": "packages/zenith-apps",
+      "kind": "package",
+      "area": "packages",
+      "manifest": "package.json",
+      "name": "@zenith/zenith-apps",
+      "summary": "Zenith's native Forge app faces: shared app kit and one plain ES module per ported app",
+      "entry": [
+        "src/index.js"
+      ],
+      "tests": [
+        "node",
+        "--test"
+      ],
+      "uses": [
+        "zenith-ui"
+      ],
+      "readme": "packages/zenith-apps/README.md",
+      "used_by": [
+        "zenith-shell"
+      ]
     },
     {
       "id": "zenith-shell",
@@ -106,7 +152,8 @@
         "--test"
       ],
       "uses": [
-        "zenith-ui"
+        "zenith-ui",
+        "zenith-apps"
       ],
       "readme": "packages/zenith-shell/README.md",
       "used_by": []
@@ -129,6 +176,7 @@
       "uses": [],
       "readme": "packages/zenith-ui/README.md",
       "used_by": [
+        "zenith-apps",
         "zenith-shell"
       ]
     },
@@ -353,6 +401,10 @@
     {
       "path": "docs/PLANS/2026-11-28-zenith-vision.md",
       "title": "Zenith Vision: Calm Daily Command Bench"
+    },
+    {
+      "path": "docs/PLANS/2026-12-06-zenith-rust-forge-plan.md",
+      "title": "Zenith as the Rust Version of Forge: Architecture & Porting Plan"
     }
   ],
   "commands": [

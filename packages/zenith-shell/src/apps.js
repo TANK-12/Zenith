@@ -1,6 +1,6 @@
-// The Apps place and an app's pane: Forge's apps through zenithd's bridge. A running app
-// opens here in a sandboxed frame that speaks Forge's frame contract; a stopped one is only
-// ever started by Forge itself (Start in Forge), so there is one launcher, Forge's.
+// The Apps place (Zenith's Rust Hub Launcher) and framed Python bridge panes.
+// Merges native Rust apps from hub-apps.json with bridged Forge & Store apps,
+// supporting Pinned Dock (Alt+1..9, Alt+0 Home), Recent apps, sections and undo.
 
 import { filterBox } from "./filter.js";
 import { groupStatusText } from "./logic/media.js";
@@ -24,9 +24,14 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-// What a sandboxed app may do: run its own page at its own origin (another port, so it can
-// never reach zenithd's token), forms, downloads, pop-ups and dialogs. It may not move
-// Zenith's own page.
+function tip(node, title, detail = "") {
+  node.dataset.tip = title;
+  if (detail) node.dataset.tipDetail = detail;
+  return node;
+}
+
+// What a sandboxed framed app may do: run its own page at its own origin (another port,
+// so it can never reach zenithd's token), forms, downloads, pop-ups and dialogs.
 const SANDBOX = [
   "allow-scripts",
   "allow-same-origin",
@@ -45,11 +50,8 @@ const WORDS = {
   unknown: "Forge has not said",
 };
 
-// The Apps place's groups, each with the states it holds; the last (no states) holds every
-// other state, so an app in a state Zenith does not know yet still shows. A row names its
-// state only when its group does not already say it.
 const GROUPS = [
-  { id: "apps-running", heading: "Running", states: ["running"] },
+  { id: "apps-running", heading: "Running in Forge", states: ["running"] },
   {
     id: "apps-asleep",
     heading: "Asleep in Forge",
@@ -58,32 +60,52 @@ const GROUPS = [
   },
   {
     id: "apps-all",
-    heading: "Not running",
+    heading: "Python bridge (not running)",
     states: null,
     said: ["stopped"],
-    help: "Stopped apps start in Forge.",
+    help: "Stopped Python apps start through Forge when Forge is open.",
   },
 ];
 
-/** Whether an app belongs in a group. */
+const hubUi = {
+  runtime: "all",
+  section: "all",
+};
+
 function inGroup(group, app) {
   return group.states
     ? group.states.includes(app.state)
     : !GROUPS.some((g) => g.states?.includes(app.state));
 }
 
-/** A neutral two-letter tile (Forge's emoji icons and colours stay in Forge). */
 function tile(app) {
   const t = el(
     "span",
     "zs-app-tile",
-    appMonogram(app.label || app.name, app.monogram),
+    appMonogram(app.label || app.name || app.id, app.monogram),
   );
   t.setAttribute("aria-hidden", "true");
   return t;
 }
 
-/** Ask Forge to open a stopped app; say what happened. */
+function nativeMatches(app, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return true;
+  const hay = [
+    app.id,
+    app.label,
+    app.tagline,
+    app.section,
+    app.keywords,
+    ...(app.replaces || []),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return q.split(/\s+/).every((w) => hay.includes(w));
+}
+
+/** Ask Forge to open a stopped bridged app; say what happened. */
 export async function startInForge(app, ctx) {
   try {
     const r = await ctx.core.post("/api/forge/start", { name: app.name });
@@ -95,8 +117,33 @@ export async function startInForge(app, ctx) {
   }
 }
 
-/** One app's row; `said` lists the states its group's heading already names. */
-function row(app, ctx, said = ["running"]) {
+function pinButton(app, onToggle) {
+  const id = app.id || app.name;
+  const pinned = Boolean(app.pinned);
+  const btn = tip(
+    el(
+      "button",
+      `za-pin-btn${pinned ? " is-pinned" : ""}`,
+      pinned ? "Pinned" : "Pin",
+    ),
+    pinned ? `Unpin ${app.label}` : `Pin ${app.label} to dock`,
+    pinned
+      ? "Removes this app from your quick Alt+1..9 dock"
+      : "Adds this app to your quick Alt+1..9 dock",
+  );
+  btn.type = "button";
+  btn.setAttribute("aria-pressed", pinned ? "true" : "false");
+  btn.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    btn.disabled = true;
+    await onToggle(id, app.label);
+    btn.disabled = false;
+  });
+  return btn;
+}
+
+/** One bridged Forge app row. */
+function row(app, ctx, said = ["running"], onPin = null, onOpenRust = null) {
   const li = el("li", "zs-row zs-app-row");
   li.dataset.app = app.name;
   li.dataset.state = app.state;
@@ -110,12 +157,24 @@ function row(app, ctx, said = ["running"]) {
   );
   text.title = `${app.label}: ${app.tagline}`;
   li.append(tile(app), text);
+
+  const actions = el("span", "zh-row-acts");
+  if (app.portedTo && onOpenRust) {
+    const rustBtn = tip(
+      el("button", "za-rust-pill", `Rust: ${app.portedLabel || app.portedTo}`),
+      `Open ${app.portedLabel || app.portedTo} (native Rust)`,
+      `Ported to Zenith's Rust core; click to open the native Rust version`,
+    );
+    rustBtn.type = "button";
+    rustBtn.addEventListener("click", () => onOpenRust(app.portedTo));
+    actions.append(rustBtn);
+  }
+  if (onPin && !ctx.remote) {
+    actions.append(pinButton(app, onPin));
+  }
   if (ctx.remote) {
-    // Another device: the app listens on the main machine's own 127.0.0.1, and only the
-    // main machine may start one, so the row says where it is instead of offering a
-    // button that cannot work here.
     const up = app.state === "running" || app.state === "asleep";
-    li.append(
+    actions.append(
       el("span", "z-meta zs-row-note", up ? "On main machine" : "Stopped"),
     );
   } else if (app.state === "running" || app.state === "asleep") {
@@ -124,7 +183,7 @@ function row(app, ctx, said = ["running"]) {
     open.dataset.act = "open";
     open.setAttribute("aria-label", `Open ${app.label}`);
     open.addEventListener("click", () => ctx.openApp(app));
-    li.append(open);
+    actions.append(open);
   } else if (app.state === "stopped" || app.state === "unknown") {
     const start = el("button", "z-btn zs-row-btn", "Start");
     start.type = "button";
@@ -136,30 +195,61 @@ function row(app, ctx, said = ["running"]) {
       await startInForge(app, ctx);
       start.disabled = false;
     });
-    li.append(start);
+    actions.append(start);
   }
+  li.append(actions);
   return li;
 }
 
-/** The Apps place: Zenith's 6 consolidated apps first, then every Forge app underneath. */
+/** The Apps place: Zenith's Rust Hub Launcher with Pinned Dock, Native Rust Apps & Python Bridge. */
 export async function apps(page, ctx) {
-  const zenithSec = el("section", "zs-section");
-  zenithSec.id = "apps-zenith";
-  zenithSec.append(
-    el("h2", "zs-heading", "Zenith apps"),
+  const dockSec = el("section", "zs-section");
+  dockSec.id = "apps-dock";
+  const dockHead = el("div", "zh-sec-head");
+  dockHead.append(
+    el("h2", "zs-heading", "Pinned dock"),
+    el("span", "z-meta", "Alt+1..9 launches pinned apps · Alt+0 goes Home"),
+  );
+  const dockActions = el("div", "zh-sec-acts");
+  dockHead.append(dockActions);
+  const dockGrid = el("div", "zh-dock-grid");
+  dockSec.append(dockHead, dockGrid);
+
+  const recentSec = el("section", "zs-section");
+  recentSec.id = "apps-recent";
+  recentSec.hidden = true;
+  const recentHead = el("div", "zh-sec-head");
+  recentHead.append(el("h2", "zs-heading", "Recently opened"));
+  const recentActs = el("div", "zh-sec-acts");
+  recentHead.append(recentActs);
+  const recentRow = el("div", "zh-recent-row");
+  recentSec.append(recentHead, recentRow);
+
+  const barWrap = el("div", "zh-hub-controls");
+  const bar = el("div", "zs-toolbar");
+  const { box, input: filter } = filterBox(
+    "Filter Rust & Forge apps",
+    () => draw(),
+  );
+  const forgeSummary = el("p", "z-help zs-forge-state");
+  bar.append(box, forgeSummary);
+  const runtimeBar = el("div", "za-pills");
+  const sectionBar = el("div", "za-pills");
+  barWrap.append(bar, runtimeBar, sectionBar);
+
+  const nativeSec = el("section", "zs-section");
+  nativeSec.id = "apps-native";
+  nativeSec.append(
+    el("h2", "zs-heading", "Native Rust apps"),
     el(
       "p",
       "z-help",
-      "Six simpler native apps folding in Forge's tools. Your old Forge apps stay untouched below.",
+      "Built directly into zenithd with zero Python virtualenvs, instant start and one-move undo.",
     ),
   );
-  const zenithGrid = el("div", "za-grid");
-  zenithSec.append(zenithGrid);
+  const nativeGrid = el("div", "za-grid");
+  nativeSec.append(nativeGrid);
 
-  const bar = el("div", "zs-toolbar");
-  const { box, input: filter } = filterBox("Filter Forge apps", () => draw());
-  const forge = el("p", "z-help zs-forge-state");
-  bar.append(box, forge);
   const groups = GROUPS.map((g) => {
     const section = el("section", "zs-section");
     section.id = g.id;
@@ -169,109 +259,345 @@ export async function apps(page, ctx) {
     section.append(list);
     return { ...g, section, list };
   });
+
+  const archSec = el("section", "zs-section");
+  archSec.id = "apps-zenith";
+  archSec.hidden = true;
+
   const none = el("p", "z-help zs-none");
   none.hidden = true;
-  page.replaceChildren(zenithSec, bar, none, ...groups.map((g) => g.section));
+
+  page.replaceChildren(
+    dockSec,
+    recentSec,
+    barWrap,
+    none,
+    nativeSec,
+    ...groups.map((g) => g.section),
+    archSec,
+  );
+
+  let hubData = null;
   let draw = () => {};
 
-  const [groupsRes, forgeRes] = await Promise.allSettled([
+  const [hubRes, groupsRes] = await Promise.allSettled([
+    ctx.core.get("/api/hub"),
     ctx.core.get("/api/apps/groups"),
-    ctx.core.get("/api/forge/apps"),
   ]);
   if (!ctx.live()) return;
 
   if (groupsRes.status === "fulfilled" && groupsRes.value?.groups?.length) {
+    const det = document.createElement("details");
+    det.className = "za-details zh-arch-details";
+    det.append(
+      el(
+        "summary",
+        "za-summary",
+        `Consolidation map (${groupsRes.value.groups.length} domains across ${
+          groupsRes.value.forgeInstalledTotal ?? 0
+        } Forge apps)`,
+      ),
+    );
+    const grid = el("div", "za-grid zh-arch-grid");
     for (const g of groupsRes.value.groups) {
       const card = el("article", "za-card");
       card.dataset.group = g.id;
-      const top = el("div", "za-card-top");
-      const titleBox = el("div");
-      titleBox.append(
+      card.append(
         el("h3", "za-card-title", g.label),
         el("p", "z-meta za-card-meta", groupStatusText(g)),
+        el("p", "z-help za-card-sum", g.summary),
       );
-      top.append(titleBox);
-      if (g.status === "built" || g.status === "in_progress") {
-        const open = el("button", "z-btn z-btn-primary", "Open");
-        open.type = "button";
-        open.dataset.tip = `Open ${g.label}`;
-        open.dataset.tipDetail = g.summary || "";
-        open.addEventListener("click", () => {
-          if (g.id === "system") ctx.goView?.("library", "machine");
-          else ctx.go(g.place || "music");
-        });
-        top.append(open);
-      }
-      card.append(top, el("p", "z-help za-card-sum", g.summary));
-      const det = document.createElement("details");
-      det.className = "za-details";
-      det.append(
-        el(
-          "summary",
-          "za-summary",
-          `Mapped apps (${
-            g.forgeTotal ?? g.forgeApps?.length ?? 0
-          }) & dropped duplicates`,
-        ),
-      );
-      const bodyBox = el("div", "za-det-body");
-      if (g.forgeApps?.length) {
-        bodyBox.append(
-          el("p", "z-meta", `Includes: ${g.forgeApps.join(", ")}`),
-        );
-      }
-      if (g.droppedDuplicates?.length) {
-        const ul = el("ul", "za-drop-list");
-        for (const d of g.droppedDuplicates) {
-          ul.append(el("li", "z-meta", `${d.app}: ${d.why}`));
-        }
-        bodyBox.append(ul);
-      }
-      det.append(bodyBox);
-      card.append(det);
-      zenithGrid.append(card);
+      grid.append(card);
     }
-  } else {
-    zenithSec.hidden = true;
+    det.append(grid);
+    archSec.replaceChildren(det);
+    archSec.hidden = false;
   }
 
-  if (forgeRes.status !== "fulfilled") {
+  if (hubRes.status !== "fulfilled") {
     page.replaceChildren(
-      zenithSec,
       el(
         "p",
         "z-help",
-        `Forge's apps could not load: ${
-          forgeRes.reason?.message ?? "unavailable"
-        }.`,
+        `Hub apps could not load: ${hubRes.reason?.message ?? "unavailable"}.`,
       ),
     );
     ctx.syncSections?.();
     return;
   }
-  const answer = forgeRes.value;
-  const up = answer.apps.filter((a) => a.state === "running").length;
-  const counts = `${answer.apps.length} apps · ${up} running`;
-  forge.textContent = answer.forge !== "not open"
-    ? counts
-    : `${counts} · Forge is not open, so stopped apps cannot start`;
-  const list = sortApps(answer.apps);
+
+  hubData = hubRes.value;
+
+  const togglePin = async (id, label) => {
+    try {
+      const next = await ctx.core.post("/api/hub/pin", { id, label });
+      hubData = next;
+      ctx.say(next.what || "Updated dock");
+      draw();
+    } catch (err) {
+      ctx.say(err.message, { error: true });
+    }
+  };
+
+  const stepHubUndo = async () => {
+    try {
+      const next = await ctx.core.post("/api/hub/undo", {});
+      hubData = next;
+      ctx.say(next.what ? `Undone: ${next.what}` : "Nothing to undo");
+      draw();
+    } catch (err) {
+      ctx.say(err.message, { error: true });
+    }
+  };
+
+  const clearRecents = async () => {
+    try {
+      const next = await ctx.core.post("/api/hub/clear-recents", {});
+      hubData = next;
+      ctx.say(next.what || "Cleared recent apps");
+      draw();
+    } catch (err) {
+      ctx.say(err.message, { error: true });
+    }
+  };
+
+  const launchItem = (item) => {
+    if (ctx.openHubApp) ctx.openHubApp(item);
+    else if (item.runtime === "python-bridge") ctx.openApp(item);
+    else if (item.place) ctx.go(item.place);
+  };
+
   draw = () => {
+    const nativeAll = hubData.nativeApps ?? [];
+    const bridgeAll = sortApps(hubData.bridgeApps ?? []);
+    const counts = hubData.counts ?? {};
+    const sectionMap = new Map(
+      (hubData.sections ?? []).map((s) => [s.id, s.label]),
+    );
+
+    forgeSummary.textContent =
+      `${counts.native ?? nativeAll.length} native Rust · ${
+        counts.bridge ?? bridgeAll.length
+      } Python bridge (${counts.runningBridge ?? 0} running)` +
+      (hubData.forge === "not open" ? " · Forge is closed" : "");
+
+    // Undo button in dock header when available
+    dockActions.replaceChildren();
+    if (counts.canUndo && !ctx.remote) {
+      const undoBtn = tip(
+        el("button", "z-btn zs-quiet-btn", "Undo dock change"),
+        "Undo last pin or recents change",
+      );
+      undoBtn.type = "button";
+      undoBtn.addEventListener("click", stepHubUndo);
+      dockActions.append(undoBtn);
+    }
+
+    // Pinned dock
+    dockGrid.replaceChildren();
+    const pinned = hubData.pinned ?? [];
+    if (!pinned.length) {
+      dockGrid.append(
+        el(
+          "p",
+          "z-help",
+          "No apps pinned yet. Click Pin on any Rust or Forge app below to add it to Alt+1..9.",
+        ),
+      );
+    } else {
+      for (const p of pinned) {
+        const card = el("div", "zh-dock-card");
+        card.dataset.dock = p.id || p.name;
+        const mainBtn = tip(
+          el("button", "zh-dock-open"),
+          `Open ${p.label}`,
+          p.tagline || "",
+        );
+        mainBtn.type = "button";
+        mainBtn.addEventListener("click", () => launchItem(p));
+        const topRow = el("span", "zh-dock-top");
+        topRow.append(tile(p));
+        if (p.shortcut) {
+          topRow.append(el("kbd", "z-kbd zh-dock-kbd", p.shortcut));
+        }
+        mainBtn.append(
+          topRow,
+          el("span", "zh-dock-title", p.label),
+          el(
+            "span",
+            "z-meta zh-dock-kind",
+            p.runtime === "python-bridge" ? "Python bridge" : "Native Rust",
+          ),
+        );
+        card.append(mainBtn);
+        dockGrid.append(card);
+      }
+    }
+
+    // Recents
+    const recents = hubData.recents ?? [];
+    recentSec.hidden = recents.length === 0;
+    recentActs.replaceChildren();
+    if (recents.length && !ctx.remote) {
+      const clr = el("button", "z-btn zs-quiet-btn", "Clear");
+      clr.type = "button";
+      clr.addEventListener("click", clearRecents);
+      recentActs.append(clr);
+    }
+    recentRow.replaceChildren(
+      ...recents.slice(0, 6).map((r) => {
+        const b = tip(
+          el("button", "za-pill", `${r.label} (${r.opens || 1})`),
+          `Reopen ${r.label}`,
+          r.tagline || "",
+        );
+        b.type = "button";
+        b.addEventListener("click", () => launchItem(r));
+        return b;
+      }),
+    );
+
+    // Runtime filter pills
+    const runtimes = [
+      { id: "all", label: "All apps" },
+      { id: "rust", label: `Native Rust (${nativeAll.length})` },
+      {
+        id: "running",
+        label: `Running in Forge (${counts.runningBridge ?? 0})`,
+      },
+      { id: "bridge", label: `Python bridge (${bridgeAll.length})` },
+    ];
+    runtimeBar.replaceChildren(
+      ...runtimes.map((rt) => {
+        const b = el(
+          "button",
+          `za-pill${hubUi.runtime === rt.id ? " is-active" : ""}`,
+          rt.label,
+        );
+        b.type = "button";
+        b.dataset.runtime = rt.id;
+        b.addEventListener("click", () => {
+          hubUi.runtime = rt.id;
+          draw();
+        });
+        return b;
+      }),
+    );
+
+    // Section filter pills
+    const secs = [
+      { id: "all", label: "All sections" },
+      ...(hubData.sections ?? []),
+    ];
+    sectionBar.replaceChildren(
+      ...secs.map((sc) => {
+        const b = el(
+          "button",
+          `za-pill${hubUi.section === sc.id ? " is-active" : ""}`,
+          sc.label,
+        );
+        b.type = "button";
+        b.dataset.section = sc.id;
+        b.addEventListener("click", () => {
+          hubUi.section = sc.id;
+          draw();
+        });
+        return b;
+      }),
+    );
+
     const q = filter.value;
-    const shown = list.filter((a) => appMatches(a, q));
+    const showNative = hubUi.runtime === "all" || hubUi.runtime === "rust";
+    const showBridge = hubUi.runtime !== "rust";
+
+    const filteredNative = showNative
+      ? nativeAll.filter(
+        (a) =>
+          (hubUi.section === "all" || a.section === hubUi.section) &&
+          nativeMatches(a, q),
+      )
+      : [];
+
+    nativeGrid.replaceChildren(
+      ...filteredNative.map((a) => {
+        const card = el("article", "za-card zh-native-card");
+        card.dataset.nativeApp = a.id;
+        const top = el("div", "za-card-top");
+        const left = el("div", "zh-native-head");
+        const textWrap = el("div");
+        const secLabel = sectionMap.get(a.section) || a.section || "Zenith";
+        textWrap.append(
+          el("h3", "za-card-title", a.label),
+          el("p", "z-meta za-card-meta", `Native Rust · ${secLabel}`),
+        );
+        left.append(tile(a), textWrap);
+        top.append(left);
+
+        const acts = el("div", "zh-row-acts");
+        if (!ctx.remote) {
+          acts.append(pinButton(a, togglePin));
+        }
+        if (ctx.remote && a.localOnly) {
+          acts.append(el("span", "z-meta", "On main machine"));
+        } else {
+          const open = tip(
+            el("button", "z-btn z-btn-primary", "Open"),
+            `Open ${a.label}`,
+            a.tagline || "",
+          );
+          open.type = "button";
+          open.addEventListener("click", () => launchItem(a));
+          acts.append(open);
+        }
+        top.append(acts);
+        card.append(top, el("p", "z-help za-card-sum", a.tagline));
+        if (a.replaces?.length) {
+          card.append(
+            el(
+              "p",
+              "z-meta zh-replaces-line",
+              `Replaces in Rust: ${a.replaces.join(", ")}`,
+            ),
+          );
+        }
+        return card;
+      }),
+    );
+    nativeSec.hidden = filteredNative.length === 0;
+
+    const filteredBridge = showBridge
+      ? bridgeAll.filter((a) => {
+        if (hubUi.runtime === "running" && a.state !== "running") return false;
+        if (hubUi.section !== "all" && a.section !== hubUi.section) {
+          return false;
+        }
+        return appMatches(a, q);
+      })
+      : [];
+
+    const openRustById = (rustId) => {
+      const target = nativeAll.find((n) => n.id === rustId);
+      if (target) launchItem(target);
+    };
+
     for (const g of groups) {
-      const mine = shown.filter((a) => inGroup(g, a));
+      const mine = filteredBridge.filter((a) => inGroup(g, a));
       g.list.replaceChildren(
-        ...mine.map((a) => row(a, ctx, g.said ?? g.states)),
+        ...mine.map((a) =>
+          row(a, ctx, g.said ?? g.states, togglePin, openRustById)
+        ),
       );
       g.section.hidden = !mine.length;
     }
-    none.hidden = shown.length > 0;
-    none.textContent = list.length
+
+    const anyShown = filteredNative.length + filteredBridge.length > 0;
+    none.hidden = anyShown;
+    none.textContent = q.trim()
       ? `No apps match "${q.trim()}".`
-      : "Forge lists no apps.";
+      : "No apps in this filter.";
     ctx.syncSections?.();
   };
+
   draw();
 }
 
@@ -301,16 +627,10 @@ export async function runningOn(section, ctx) {
 }
 
 let framed = null;
-
-// How long an app has to answer "unsaved?"; an app that does not answer by then (most
-// Forge apps hold nothing unsaved and never will) is left at once. A local frame that
-// speaks the handshake answers in a few milliseconds, so 180 ms still feels instant.
 const UNSAVED_WAIT_MS = 180;
-// The questions waiting for an answer: ask id to the function that takes it.
 const asking = new Map();
 let asks = 0;
 
-/** Ask a framed app whether it holds unsaved work: true, false, or null with no answer. */
 function askUnsaved(f) {
   return new Promise((resolve) => {
     const ask = `zenith-${Date.now().toString(36)}-${++asks}`;
@@ -331,7 +651,6 @@ function askUnsaved(f) {
 
 let dialog = null;
 
-/** The one unsaved-work dialog, made on first use. */
 function unsavedDialog() {
   if (dialog) return dialog;
   dialog = document.createElement("dialog");
@@ -352,10 +671,8 @@ function unsavedDialog() {
   return dialog;
 }
 
-/** Ask whether to discard an app's unsaved work; Stay, Esc and closing all keep it. */
 function confirmDiscard(label, verb, onPrompt) {
   const d = unsavedDialog();
-  // One ask at a time: a second leave while the first is asking stays.
   if (d.open) return Promise.resolve(false);
   const words = unsavedCopy(label, verb);
   d.querySelector(".zs-dialog-title").textContent = words.title;
@@ -373,30 +690,18 @@ function confirmDiscard(label, verb, onPrompt) {
   });
 }
 
-/**
- * Whether the pane may leave (or with `verb`, reload or close) the framed app: it asks the
- * app "unsaved?" and, only when the app says it holds unsaved work, asks the person. An app
- * that does not answer within 180 ms, or says no, is left at once, so this never hangs.
- */
 export async function mayLeaveApp(verb = "leave", { onPrompt } = {}) {
   const f = framed;
   if (!f?.frame?.contentWindow) return true;
   const on = await askUnsaved(f);
-  // The pane moved on while the app was answering: nothing of it is left to keep.
   if (on !== true || framed !== f) return true;
   return confirmDiscard(f.app.label, verb, onPrompt);
 }
 
-/** Whether a Forge app is framed in the pane now. */
 export function hasApp() {
   return Boolean(framed);
 }
 
-/**
- * Load the framed app's start page again. The address goes without its #tab, so this is
- * always a whole new load, never a jump inside the page that fires no load event; a page
- * that still has not loaded after 4 s is shown as it is.
- */
 export async function reloadApp() {
   if (!framed) return;
   const f = framed;
@@ -409,12 +714,10 @@ export async function reloadApp() {
   }, 4000);
 }
 
-/** The framed app in the browser, outside Zenith. */
 export function openOutside() {
   if (framed) globalThis.open(framed.app.url, "_blank", "noopener");
 }
 
-/** Messages from the framed app: only its own window at its own origin is heard. */
 export function listen(ctx) {
   globalThis.addEventListener("message", (e) => {
     if (!framed) return;
@@ -431,7 +734,6 @@ export function listen(ctx) {
     } else if (what === "painted") {
       framed.box.dataset.frame = "painted";
     } else if (what === "close") {
-      // The app asked to close; it is asked about unsaved work all the same.
       const f = framed;
       mayLeaveApp("close").then((ok) => {
         if (ok && framed === f) ctx.go("apps", { asked: true });
@@ -440,7 +742,6 @@ export function listen(ctx) {
   });
 }
 
-/** Zenith's colours to the framed app, now and whenever the look changes. */
 export function sendTheme() {
   if (!framed) return;
   const css = getComputedStyle(document.documentElement);
@@ -451,11 +752,6 @@ export function sendTheme() {
   );
 }
 
-/**
- * An app in the pane: its page in a sandboxed frame from edge to edge; All apps, Reload and
- * Open in browser sit in the pane's strip (app.js). Forge apps draw their own tabs and
- * actions in their page, so Zenith does not draw them a second time.
- */
 export function appPane(page, ctx, app) {
   const origin = appOrigin(app.url);
   if (!origin) {
@@ -471,7 +767,6 @@ export function appPane(page, ctx, app) {
   frame.setAttribute("allow", "fullscreen; clipboard-write");
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.src = withTab(app.url, ctx.tab ?? "");
-  // An app that never says it painted is shown shortly after it loads.
   frame.addEventListener("load", () => {
     setTimeout(() => {
       if (box.dataset.frame !== "painted") box.dataset.frame = "shown";
@@ -483,7 +778,6 @@ export function appPane(page, ctx, app) {
   framed = { frame, box, origin, app };
 }
 
-/** The pane left the app: stop listening to it. */
 export function leaveApp() {
   framed = null;
 }

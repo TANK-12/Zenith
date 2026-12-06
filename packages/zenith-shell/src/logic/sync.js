@@ -58,6 +58,13 @@ export function toHeaderResults(answer, allowedSettings = null) {
       } else if (open.app) {
         kind = "app";
         id = open.app;
+      } else if (open.hubApp) {
+        kind = "hub-app";
+        id = open.hubApp;
+        extra.appKind = open.kind ?? "app";
+        extra.place = open.place ?? "apps";
+        extra.view = open.view ?? "";
+        extra.dialog = open.dialog ?? "";
       } else if (open.group) {
         kind = "group";
         id = open.group;
