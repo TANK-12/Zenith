@@ -157,18 +157,38 @@ function post(path, body) {
   return run;
 }
 
+let activeWallpaper = WALLPAPER;
+
 /** Draw the look; `get` reads a look setting (the lock screen's come from GET /api/signin). */
 async function applyLook(get = (id) => settings.get(id)) {
   const look = lookFrom(get);
   if (look.tint && !theme.wall) {
     try {
-      await theme.setWallpaper(WALLPAPER);
+      await theme.setWallpaper(activeWallpaper);
     } catch (err) {
       say(`${err.message}; the look stays solid`, { error: true });
       look.tint = false;
     }
   }
   theme.apply(look);
+  shell.layout();
+}
+
+/** Apply (or clear when `url` is empty) a chosen Zenith wallpaper and sync `look.tint`. */
+async function setShellWallpaper(url) {
+  const nextTint = Boolean(url);
+  activeWallpaper = url || WALLPAPER;
+  if (nextTint) {
+    await theme.setWallpaper(activeWallpaper);
+  } else {
+    theme.wall = null;
+  }
+  const prevTint = Boolean(settings.get("look.tint"));
+  if (prevTint !== nextTint) {
+    settings.set("look.tint", nextTint);
+    await save({ id: "look.tint", before: prevTint, after: nextTint });
+  }
+  theme.apply(lookFrom((id) => settings.get(id)));
   shell.layout();
 }
 
@@ -198,6 +218,7 @@ function context() {
     say,
     openApp,
     openHubApp,
+    setWallpaper: setShellWallpaper,
     showSetting,
     openDevices: devices,
     openHistory: () => historyDialog(),
@@ -1204,6 +1225,14 @@ async function start() {
   );
   settings = new Settings(values);
   wire();
+  if (!core.remote) {
+    try {
+      const w = await core.get("/api/app/wallpapers/active");
+      if (w?.rawUrl) activeWallpaper = w.rawUrl;
+    } catch {
+      // Keep the built-in studio wallpaper when none is set.
+    }
+  }
   await applyLook();
   await syncMods(core);
   await startBehaviour({

@@ -10,6 +10,7 @@ pub mod logs;
 pub mod mission;
 pub mod prompts;
 pub mod util;
+pub mod wallpapers;
 
 use hub::{ActivityEvent, HubStore};
 use std::path::Path;
@@ -87,6 +88,7 @@ pub fn dispatch_app(
         "logs" => logs::handle(ctx, method, subpath, query, body),
         "mission" => mission::handle(ctx, method, subpath, query, body),
         "prompts" => prompts::handle(ctx, method, subpath, query, body),
+        "wallpapers" => wallpapers::handle(ctx, method, subpath, query, body),
         _ => json_err(
             404,
             format!("no Rust backend registered for app '{app_id}'"),
