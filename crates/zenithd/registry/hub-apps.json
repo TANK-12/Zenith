@@ -53,6 +53,20 @@
       "keywords": "mission control relay jobs tasks sessions crew workflows queue claude gemini"
     },
     {
+      "id": "clipboard",
+      "label": "Clipboard",
+      "tagline": "Searchable pinned and recent clips with secret blurring, kind tags and undo",
+      "section": "system",
+      "icon": "copy",
+      "monogram": "CB",
+      "kind": "app",
+      "module": "clipboard.js",
+      "localOnly": true,
+      "defaultPinned": true,
+      "replaces": ["clipboard"],
+      "keywords": "clipboard copy paste clips history pinned secrets links code"
+    },
+    {
       "id": "today",
       "label": "Today & Focus",
       "tagline": "Daily tasks in priority lanes, circular Focus timer and 7-day habit streaks",

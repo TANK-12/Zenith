@@ -2,6 +2,7 @@
 //! recents and pure-Rust app backends.
 
 pub mod calendar;
+pub mod clipboard;
 pub mod files;
 pub mod hub;
 pub mod json;
@@ -79,6 +80,7 @@ pub fn dispatch_app(
     }
     match app_id {
         "calendar" => calendar::handle(ctx, method, subpath, query, body),
+        "clipboard" => clipboard::handle(ctx, method, subpath, query, body),
         "files" => files::handle(ctx, method, subpath, query, body),
         "mission" => mission::handle(ctx, method, subpath, query, body),
         _ => json_err(
