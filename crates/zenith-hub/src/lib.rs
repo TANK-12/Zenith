@@ -2,8 +2,10 @@
 //! recents and pure-Rust app backends.
 
 pub mod calendar;
+pub mod files;
 pub mod hub;
 pub mod json;
+pub mod mission;
 pub mod util;
 
 use hub::{ActivityEvent, HubStore};
@@ -77,6 +79,8 @@ pub fn dispatch_app(
     }
     match app_id {
         "calendar" => calendar::handle(ctx, method, subpath, query, body),
+        "files" => files::handle(ctx, method, subpath, query, body),
+        "mission" => mission::handle(ctx, method, subpath, query, body),
         _ => json_err(
             404,
             format!("no Rust backend registered for app '{app_id}'"),

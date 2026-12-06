@@ -449,3 +449,47 @@
   background: var(--z-surface-2);
   border-radius: var(--z-radius-s);
 }
+
+/* Files Manager */
+.zf-open-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--z-ink);
+  font-family: var(--z-font);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+  flex: 1 1 12rem;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.zf-place-btn {
+  text-align: left;
+  width: 100%;
+}
+
+.zf-path-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.zf-preview-img {
+  max-width: 100%;
+  max-height: 22rem;
+  object-fit: contain;
+  border-radius: var(--z-radius-s);
+  border: 1px solid var(--z-edge);
+  background: var(--z-surface-2);
+}
+
+.zf-inline-form {
+  width: 100%;
+}
+
+.zm-state-box {
+  width: 100%;
+}

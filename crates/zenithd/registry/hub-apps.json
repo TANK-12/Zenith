@@ -25,6 +25,34 @@
       "keywords": "calendar timeline events schedule reminders alarms journal mood day week month ics"
     },
     {
+      "id": "files",
+      "label": "Files",
+      "tagline": "Browse, filter, star and preview local files safely with undoable Trash",
+      "section": "system",
+      "icon": "projects",
+      "monogram": "FL",
+      "kind": "app",
+      "module": "files.js",
+      "localOnly": true,
+      "defaultPinned": true,
+      "replaces": ["files", "disk"],
+      "keywords": "files folders browse finder preview star recent trash rename copy duplicate"
+    },
+    {
+      "id": "mission",
+      "label": "Mission Control",
+      "tagline": "Live Relay jobs, active AI sessions, Zenith wishes & reusable workflow starters",
+      "section": "assistants",
+      "icon": "laptop",
+      "monogram": "MC",
+      "kind": "app",
+      "module": "mission.js",
+      "localOnly": true,
+      "defaultPinned": true,
+      "replaces": ["mission", "board", "crewroom"],
+      "keywords": "mission control relay jobs tasks sessions crew workflows queue claude gemini"
+    },
+    {
       "id": "today",
       "label": "Today & Focus",
       "tagline": "Daily tasks in priority lanes, circular Focus timer and 7-day habit streaks",
