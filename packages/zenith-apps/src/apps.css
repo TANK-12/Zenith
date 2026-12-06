@@ -84,6 +84,11 @@
   min-width: 0;
 }
 
+.za-app > .za-search {
+  flex: 0 0 auto;
+  max-width: none;
+}
+
 .za-search-icon {
   position: absolute;
   left: var(--z-space-3);
@@ -514,4 +519,8 @@
   height: 1rem;
   border-radius: var(--z-radius-pill);
   border: 1px solid var(--z-edge);
+}
+
+.zpr-active {
+  border-color: var(--z-accent);
 }

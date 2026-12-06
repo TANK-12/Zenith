@@ -67,6 +67,19 @@
       "keywords": "clipboard copy paste clips history pinned secrets links code"
     },
     {
+      "id": "prompts",
+      "label": "Prompts",
+      "tagline": "Fill-in prompt templates for Suno songs, Blender 3D scenes, coding and chat",
+      "section": "create",
+      "icon": "bookmark",
+      "monogram": "PR",
+      "kind": "app",
+      "module": "prompts.js",
+      "defaultPinned": true,
+      "replaces": ["prompts"],
+      "keywords": "prompts templates suno lyrics style blender 3d claude gemini ai fill variables"
+    },
+    {
       "id": "today",
       "label": "Today & Focus",
       "tagline": "Daily tasks in priority lanes, circular Focus timer and 7-day habit streaks",
