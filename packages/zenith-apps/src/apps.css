@@ -343,3 +343,109 @@
   color: var(--z-accent);
   border-color: var(--z-accent);
 }
+
+/* Calendar & Life Timeline */
+.zc-month-head,
+.zc-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--z-space-1);
+}
+
+.zc-dow {
+  text-align: center;
+  font-weight: var(--z-weight-medium);
+  padding: var(--z-space-1) 0;
+}
+
+.zc-cell {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.1875rem;
+  min-height: 5.25rem;
+  padding: var(--z-space-2);
+  background: var(--z-surface);
+  border: 1px solid var(--z-edge);
+  border-radius: var(--z-radius-s);
+  color: var(--z-ink);
+  font-family: var(--z-font);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.zc-cell:hover {
+  border-color: var(--z-border-strong);
+  background: var(--z-surface-2);
+}
+
+.zc-cell.is-outside {
+  opacity: 0.55;
+}
+
+.zc-cell.is-today {
+  border-color: var(--z-accent);
+}
+
+.zc-cell.is-selected {
+  box-shadow: inset 0 0 0 1px var(--z-accent);
+}
+
+.zc-cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-1);
+}
+
+.zc-day-num {
+  font-size: var(--z-text-s);
+  font-weight: var(--z-weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.zc-cell-line {
+  font-size: var(--z-text-xs);
+  color: var(--z-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zc-journal-line {
+  color: var(--z-accent);
+  font-weight: var(--z-weight-medium);
+}
+
+.zc-week-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--z-space-3);
+}
+
+.zc-week-head {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--z-font);
+  font-size: var(--z-text-m);
+  font-weight: var(--z-weight-strong);
+  color: var(--z-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.zc-week-head.is-today {
+  color: var(--z-accent);
+}
+
+.zc-mini-row {
+  font-size: var(--z-text-xs);
+  color: var(--z-ink);
+  padding: var(--z-space-1) var(--z-space-2);
+  background: var(--z-surface-2);
+  border-radius: var(--z-radius-s);
+}

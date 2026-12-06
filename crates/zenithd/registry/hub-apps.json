@@ -12,6 +12,19 @@
   ],
   "apps": [
     {
+      "id": "calendar",
+      "label": "Calendar",
+      "tagline": "Your day, week and month timeline, reminders, daily mood journal and .ics sync",
+      "section": "life",
+      "icon": "timer",
+      "monogram": "CA",
+      "kind": "app",
+      "module": "calendar.js",
+      "defaultPinned": true,
+      "replaces": ["calendar"],
+      "keywords": "calendar timeline events schedule reminders alarms journal mood day week month ics"
+    },
+    {
       "id": "today",
       "label": "Today & Focus",
       "tagline": "Daily tasks in priority lanes, circular Focus timer and 7-day habit streaks",

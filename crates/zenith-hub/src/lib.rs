@@ -1,6 +1,7 @@
 //! Zenith's Rust app hub and native Forge apps: declarative registry, pins,
 //! recents and pure-Rust app backends.
 
+pub mod calendar;
 pub mod hub;
 pub mod json;
 pub mod util;
@@ -74,11 +75,13 @@ pub fn dispatch_app(
     if ctx.remote && is_local_only(registry_text, app_id) {
         return json_err(403, "this app runs only on the main machine");
     }
-    let _ = (method, subpath, query, body);
-    json_err(
-        404,
-        format!("no Rust backend registered for app '{app_id}'"),
-    )
+    match app_id {
+        "calendar" => calendar::handle(ctx, method, subpath, query, body),
+        _ => json_err(
+            404,
+            format!("no Rust backend registered for app '{app_id}'"),
+        ),
+    }
 }
 
 #[cfg(test)]
