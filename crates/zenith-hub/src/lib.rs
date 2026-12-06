@@ -6,6 +6,7 @@ pub mod clipboard;
 pub mod files;
 pub mod hub;
 pub mod json;
+pub mod librarian;
 pub mod logs;
 pub mod mission;
 pub mod prompts;
@@ -85,6 +86,7 @@ pub fn dispatch_app(
         "calendar" => calendar::handle(ctx, method, subpath, query, body),
         "clipboard" => clipboard::handle(ctx, method, subpath, query, body),
         "files" => files::handle(ctx, method, subpath, query, body),
+        "librarian" => librarian::handle(ctx, method, subpath, query, body),
         "logs" => logs::handle(ctx, method, subpath, query, body),
         "mission" => mission::handle(ctx, method, subpath, query, body),
         "prompts" => prompts::handle(ctx, method, subpath, query, body),
