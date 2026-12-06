@@ -280,7 +280,11 @@ fn resolve_inside(
     } else {
         let p = PathBuf::from(raw.trim());
         if p.is_absolute() {
-            p
+            if let Ok(rel) = p.strip_prefix(user_home) {
+                canon_home.join(rel)
+            } else {
+                p
+            }
         } else {
             canon_home.join(p)
         }
@@ -290,6 +294,7 @@ fn resolve_inside(
     if sym_meta.file_type().is_symlink() {
         return Err("refusing to follow symbolic link".into());
     }
+    crate::util::verify_no_symlink_chain(&canon_home, &candidate)?;
     let canon = candidate
         .canonicalize()
         .map_err(|_| "could not resolve path".to_string())?;
@@ -541,6 +546,18 @@ fn preview_file(
             ("text", Value::from(text)),
             ("ext", Value::from(ext)),
         ])),
+        Err(e) if e.error_len().is_none() && n == MAX_PREVIEW_BYTES => {
+            let valid = std::str::from_utf8(&buf[..e.valid_up_to()]).unwrap_or("");
+            Ok(json::obj([
+                ("name", Value::from(name)),
+                ("path", Value::from(path_str)),
+                ("size", Value::from(meta.len())),
+                ("previewKind", Value::from("text")),
+                ("truncated", Value::Bool(true)),
+                ("text", Value::from(valid)),
+                ("ext", Value::from(ext)),
+            ]))
+        }
         Err(_) => Ok(json::obj([
             ("name", Value::from(name)),
             ("path", Value::from(path_str)),
@@ -592,6 +609,7 @@ pub fn handle(
             };
             let raw = body.str_of("path").unwrap_or("");
             let cwd = body.str_of("cwd").unwrap_or("");
+            let hidden = body.bool_of("hidden").unwrap_or(false);
             let full = match resolve_inside(ctx.user_home, raw, false) {
                 Ok(p) => p,
                 Err(e) => return json_err(400, e),
@@ -615,7 +633,7 @@ pub fn handle(
                 return json_err(500, e);
             }
             let said = format!("{} {name}", if was { "Unstarred" } else { "Starred" });
-            match list_dir_payload(ctx, &state, cwd, false, Some(said)) {
+            match list_dir_payload(ctx, &state, cwd, hidden, Some(said)) {
                 Ok(v) => json_ok(&v),
                 Err(e) => json_err(400, e),
             }
@@ -625,6 +643,7 @@ pub fn handle(
                 return json_err(400, "invalid JSON");
             };
             let cwd = body.str_of("cwd").unwrap_or("");
+            let hidden = body.bool_of("hidden").unwrap_or(false);
             let name = body.str_of("name").unwrap_or("").trim();
             if !valid_child_name(name) {
                 return json_err(400, "enter a plain folder name without slashes");
@@ -654,7 +673,7 @@ pub fn handle(
                 ctx,
                 &state,
                 &parent.to_string_lossy(),
-                false,
+                hidden,
                 Some(format!("Created folder {name}")),
             ) {
                 Ok(v) => json_ok(&v),
@@ -666,6 +685,8 @@ pub fn handle(
                 return json_err(400, "invalid JSON");
             };
             let raw = body.str_of("path").unwrap_or("");
+            let cwd = body.str_of("cwd").unwrap_or("");
+            let hidden = body.bool_of("hidden").unwrap_or(false);
             let src = match resolve_inside(ctx.user_home, raw, false) {
                 Ok(p) => p,
                 Err(e) => return json_err(400, e),
@@ -704,11 +725,16 @@ pub fn handle(
                 .file_name()
                 .map(|x| x.to_string_lossy().into_owned())
                 .unwrap_or_default();
+            let view_dir = if cwd.trim().is_empty() {
+                parent.to_string_lossy().into_owned()
+            } else {
+                cwd.to_string()
+            };
             match list_dir_payload(
                 ctx,
                 &state,
-                &parent.to_string_lossy(),
-                false,
+                &view_dir,
+                hidden,
                 Some(format!("Created {dname}")),
             ) {
                 Ok(v) => json_ok(&v),
@@ -720,6 +746,8 @@ pub fn handle(
                 return json_err(400, "invalid JSON");
             };
             let raw = body.str_of("path").unwrap_or("");
+            let cwd = body.str_of("cwd").unwrap_or("");
+            let hidden = body.bool_of("hidden").unwrap_or(false);
             let new_name = body.str_of("newName").unwrap_or("").trim();
             if !valid_child_name(new_name) {
                 return json_err(400, "enter a plain name without slashes");
@@ -757,11 +785,16 @@ pub fn handle(
                 to: dest.to_string_lossy().into_owned(),
             });
             let _ = state.save(ctx.home);
+            let view_dir = if cwd.trim().is_empty() {
+                parent.to_string_lossy().into_owned()
+            } else {
+                cwd.to_string()
+            };
             match list_dir_payload(
                 ctx,
                 &state,
-                &parent.to_string_lossy(),
-                false,
+                &view_dir,
+                hidden,
                 Some(format!("Renamed to {new_name}")),
             ) {
                 Ok(v) => json_ok(&v),
@@ -773,6 +806,8 @@ pub fn handle(
                 return json_err(400, "invalid JSON");
             };
             let raw = body.str_of("path").unwrap_or("");
+            let cwd = body.str_of("cwd").unwrap_or("");
+            let hidden = body.bool_of("hidden").unwrap_or(false);
             let src = match resolve_inside(ctx.user_home, raw, false) {
                 Ok(p) => p,
                 Err(e) => return json_err(400, e),
@@ -800,15 +835,33 @@ pub fn handle(
             let staged_str = match fs::rename(&src, &staged) {
                 Ok(()) => staged.to_string_lossy().into_owned(),
                 Err(_) => {
-                    // Cross-device fallback: try `gio trash` (never `rm`).
+                    // Cross-device fallback: try `gio trash` with bounded 1.5s timeout (never `rm`).
                     let gio_ok = std::process::Command::new("gio")
                         .arg("trash")
                         .arg(&src)
+                        .env_remove("DBUS_SESSION_BUS_ADDRESS")
                         .stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::null())
                         .stderr(std::process::Stdio::null())
-                        .status()
-                        .is_ok_and(|s| s.success());
+                        .spawn()
+                        .ok()
+                        .is_some_and(|mut ch| {
+                            let deadline =
+                                std::time::Instant::now() + std::time::Duration::from_millis(1500);
+                            loop {
+                                match ch.try_wait() {
+                                    Ok(Some(s)) => break s.success(),
+                                    Ok(None) if std::time::Instant::now() < deadline => {
+                                        std::thread::sleep(std::time::Duration::from_millis(20));
+                                    }
+                                    _ => {
+                                        let _ = ch.kill();
+                                        let _ = ch.wait();
+                                        break false;
+                                    }
+                                }
+                            }
+                        });
                     if !gio_ok {
                         return json_err(
                             500,
@@ -834,11 +887,16 @@ pub fn handle(
             if let Err(e) = state.save(ctx.home) {
                 return json_err(500, e);
             }
+            let view_dir = if cwd.trim().is_empty() {
+                parent.to_string_lossy().into_owned()
+            } else {
+                cwd.to_string()
+            };
             match list_dir_payload(
                 ctx,
                 &state,
-                &parent.to_string_lossy(),
-                false,
+                &view_dir,
+                hidden,
                 Some(format!("Moved {name} to Trash")),
             ) {
                 Ok(v) => json_ok(&v),
@@ -851,6 +909,7 @@ pub fn handle(
             };
             let id = body.str_of("id").unwrap_or("");
             let cwd = body.str_of("cwd").unwrap_or("");
+            let hidden = body.bool_of("hidden").unwrap_or(false);
             let Some(pos) = state.trashed.iter().position(|t| t.id == id) else {
                 return json_err(404, "trash item not found");
             };
@@ -877,7 +936,7 @@ pub fn handle(
                 ctx,
                 &state,
                 cwd,
-                false,
+                hidden,
                 Some(format!("Restored {}", item.name)),
             ) {
                 Ok(v) => json_ok(&v),
@@ -889,12 +948,13 @@ pub fn handle(
                 return json_err(400, "invalid JSON");
             };
             let cwd = body.str_of("cwd").unwrap_or("");
+            let hidden = body.bool_of("hidden").unwrap_or(false);
             let Some(op) = state.undo.pop() else {
                 return match list_dir_payload(
                     ctx,
                     &state,
                     cwd,
-                    false,
+                    hidden,
                     Some("Nothing to undo".into()),
                 ) {
                     Ok(v) => json_ok(&v),
@@ -944,7 +1004,7 @@ pub fn handle(
                 }
             };
             let _ = state.save(ctx.home);
-            match list_dir_payload(ctx, &state, cwd, false, Some(said)) {
+            match list_dir_payload(ctx, &state, cwd, hidden, Some(said)) {
                 Ok(v) => json_ok(&v),
                 Err(e) => json_err(400, e),
             }

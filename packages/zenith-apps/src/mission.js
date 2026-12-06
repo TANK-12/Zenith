@@ -165,6 +165,7 @@ export async function mount(page, ctx) {
     refBtn.type = "button";
     refBtn.addEventListener("click", async () => {
       await refresh();
+      if (!ctx.live?.()) return;
       draw();
       ctx.say("Refreshed Mission Control");
     });

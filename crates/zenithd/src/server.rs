@@ -100,8 +100,8 @@ struct Shared {
     reach_error: Mutex<Option<String>>,
     /// Live machine pulse sampler, kept on its own lock so `df` never blocks Core.
     sys: Mutex<sysinfo::SysSampler>,
-    /// Serialises per-app state mutations outside `shared.core` so app I/O never blocks Core.
-    app_lock: Mutex<()>,
+    /// Serialises per-app state mutations outside `shared.core` so one slow app never blocks others.
+    app_locks: Mutex<std::collections::HashMap<String, Arc<Mutex<()>>>>,
 }
 
 /// The reach listener while it is open: its accept thread stops when
@@ -171,7 +171,7 @@ impl Server {
             reach_ips: Mutex::new(Vec::new()),
             reach_error: Mutex::new(None),
             sys: Mutex::new(sysinfo::SysSampler::new()),
-            app_lock: Mutex::new(()),
+            app_locks: Mutex::new(std::collections::HashMap::new()),
         });
         sync_reach(&shared);
         start_watch(&shared);
@@ -254,8 +254,14 @@ fn accept(shared: &Arc<Shared>, listener: &TcpListener, remote: bool, active: Op
         let spawned = std::thread::Builder::new()
             .name("zenithd-conn".into())
             .spawn(move || {
+                struct SlotGuard<'a>(&'a Shared, bool);
+                impl Drop for SlotGuard<'_> {
+                    fn drop(&mut self) {
+                        counter(self.0, self.1).fetch_sub(1, Ordering::SeqCst);
+                    }
+                }
+                let _slot = SlotGuard(&mine, remote);
                 serve(&mine, stream, remote);
-                counter(&mine, remote).fetch_sub(1, Ordering::SeqCst);
             });
         if spawned.is_err() {
             counter(shared, remote).fetch_sub(1, Ordering::SeqCst);
@@ -1235,6 +1241,9 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
         return studio_pdf_post(shared, p, &body);
     }
     if let Some(act) = p.strip_prefix("/api/hub/") {
+        if remote {
+            return Response::error(403, "Hub pins and recents are changed on the main machine");
+        }
         return hub_post(shared, act, &body, remote);
     }
     if let Some(rest) = p.strip_prefix("/api/app/") {
@@ -2929,7 +2938,7 @@ fn app_snapshot(shared: &Shared) -> AppSnap {
     }
 }
 
-fn app_raw_image(user_home: &Path, repo_root: &Path, req: &Request) -> Response {
+fn app_raw_image(app_id: &str, user_home: &Path, repo_root: &Path, req: &Request) -> Response {
     let Some(raw_path) = req.query_value("path") else {
         return Response::error(400, "missing path query parameter");
     };
@@ -2941,21 +2950,74 @@ fn app_raw_image(user_home: &Path, repo_root: &Path, req: &Request) -> Response 
         return Response::error(415, "only raster image previews may be streamed");
     }
     let candidate = PathBuf::from(raw_path);
+    if !candidate.is_absolute() {
+        return Response::error(400, "image path must be absolute");
+    }
     if fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_symlink()) {
         return Response::error(403, "refusing symbolic link preview");
     }
-    let Ok(full) = candidate.canonicalize() else {
+    let canon_home = user_home.canonicalize().ok();
+    let canon_repo = repo_root.canonicalize().ok();
+    let rebased = if let Some(ch) = &canon_home {
+        if let Ok(rel) = candidate.strip_prefix(user_home) {
+            ch.join(rel)
+        } else {
+            candidate
+        }
+    } else {
+        candidate
+    };
+    let allowed: Vec<PathBuf> = if app_id == "wallpapers" {
+        let mut roots = Vec::new();
+        if let Some(ch) = &canon_home {
+            let pics_walls = ch.join("Pictures/Wallpapers");
+            if zenith_hub::util::verify_no_symlink_chain(ch, &pics_walls).is_ok() {
+                if let Ok(c) = pics_walls.canonicalize() {
+                    if !zenith_hub::util::has_protected_segment(ch, &c) {
+                        roots.push(c);
+                    }
+                }
+            }
+        }
+        if let Some(cr) = &canon_repo {
+            let studio_walls = cr.join("packages/zenith-ui/showcase/walls");
+            if zenith_hub::util::verify_no_symlink_chain(cr, &studio_walls).is_ok() {
+                if let Ok(c) = studio_walls.canonicalize() {
+                    roots.push(c);
+                }
+            }
+        }
+        roots
+    } else {
+        canon_home.clone().into_iter().collect()
+    };
+    let Some(matched_root) = allowed
+        .iter()
+        .find(|root| rebased.starts_with(root.as_path()))
+    else {
+        return Response::error(403, "path is outside allowed preview roots");
+    };
+    if zenith_hub::util::verify_no_symlink_chain(matched_root, &rebased).is_err() {
+        return Response::error(403, "refusing symbolic link preview");
+    }
+    let Ok(full) = rebased.canonicalize() else {
         return Response::error(404, "image not found");
     };
-    let allowed = [
-        user_home.canonicalize().ok(),
-        repo_root
-            .join("packages/zenith-ui/showcase/walls")
-            .canonicalize()
-            .ok(),
-    ];
-    if !allowed.iter().flatten().any(|root| full.starts_with(root)) {
+    if !allowed.iter().any(|root| full.starts_with(root)) {
         return Response::error(403, "path is outside allowed preview roots");
+    }
+    if zenith_hub::util::has_protected_segment(matched_root, &full)
+        || canon_home
+            .as_ref()
+            .is_some_and(|ch| zenith_hub::util::has_protected_segment(ch, &full))
+    {
+        return Response::error(403, "protected folder may not be previewed");
+    }
+    let Ok(pre_meta) = fs::symlink_metadata(&full) else {
+        return Response::error(404, "image not found");
+    };
+    if pre_meta.file_type().is_symlink() || !pre_meta.is_file() {
+        return Response::error(403, "not a regular file");
     }
     let Ok(file) = File::open(&full) else {
         return Response::error(404, "could not open image");
@@ -2965,6 +3027,13 @@ fn app_raw_image(user_home: &Path, repo_root: &Path, req: &Request) -> Response 
     };
     if !meta.is_file() {
         return Response::error(404, "not a regular file");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.dev() != pre_meta.dev() || meta.ino() != pre_meta.ino() {
+            return Response::error(403, "image changed while opening");
+        }
     }
     let name = full
         .file_name()
@@ -2981,6 +3050,18 @@ fn app_raw_image(user_home: &Path, repo_root: &Path, req: &Request) -> Response 
     .with("X-Content-Type-Options", "nosniff")
 }
 
+fn app_mutex(shared: &Shared, app_id: &str) -> Arc<Mutex<()>> {
+    let mut map = lock(&shared.app_locks);
+    if let Some(m) = map.get(app_id) {
+        return Arc::clone(m);
+    }
+    let m = Arc::new(Mutex::new(()));
+    if map.len() < 64 {
+        map.insert(app_id.to_string(), Arc::clone(&m));
+    }
+    m
+}
+
 fn app_get(shared: &Shared, rest: &str, req: &Request, remote: bool) -> Response {
     let (app_id, subpath) = match rest.split_once('/') {
         Some((id, sub)) => (id, sub),
@@ -2994,10 +3075,11 @@ fn app_get(shared: &Shared, rest: &str, req: &Request, remote: bool) -> Response
         if remote {
             return Response::error(403, "local file previews run only on the main machine");
         }
-        return app_raw_image(&snap.user_home, &snap.repo_root, req);
+        return app_raw_image(app_id, &snap.user_home, &snap.repo_root, req);
     }
     let qs = query_string(req);
-    let _guard = lock(&shared.app_lock);
+    let per_app = app_mutex(shared, app_id);
+    let _guard = lock(&per_app);
     let ctx = zenith_hub::AppContext {
         home: &snap.home,
         user_home: &snap.user_home,
@@ -3023,7 +3105,8 @@ fn app_post(shared: &Shared, rest: &str, req: &Request, body: &Value, remote: bo
     }
     let qs = query_string(req);
     let body_text = body.to_json();
-    let _guard = lock(&shared.app_lock);
+    let per_app = app_mutex(shared, app_id);
+    let _guard = lock(&per_app);
     let ctx = zenith_hub::AppContext {
         home: &snap.home,
         user_home: &snap.user_home,

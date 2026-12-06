@@ -326,7 +326,7 @@ async function show(id, app = null, navEntry = null, nativeApp = null) {
  */
 function mayLeave(verb = "leave") {
   if (appsPlace.hasApp()) return appsPlace.mayLeaveApp(verb);
-  if (nativeCurrent && hasNativeUnsaved()) return mayLeaveNativeApp();
+  if (nativeCurrent && hasNativeUnsaved()) return mayLeaveNativeApp(verb);
   if (current === "make" && hasStudioUnsaved()) return mayLeaveStudio(verb);
   return true;
 }
@@ -774,7 +774,7 @@ function wire() {
         appsPlace.hasApp()
           ? appsPlace.mayLeaveApp("close", { onPrompt })
           : nativeCurrent && hasNativeUnsaved()
-          ? Promise.resolve(mayLeaveNativeApp())
+          ? mayLeaveNativeApp("close", { onPrompt })
           : mayLeaveStudio("close", { onPrompt }),
       post: (msg) => globalThis.ipc?.postMessage(msg),
     });
@@ -857,6 +857,7 @@ function wire() {
   // Alt+0 returns Home; Alt+1..9 opens Pinned Dock slots 1..9 from the Rust Hub.
   document.addEventListener("keydown", async (e) => {
     if (
+      e.repeat ||
       !e.altKey ||
       e.ctrlKey ||
       e.metaKey ||
@@ -874,8 +875,10 @@ function wire() {
       return;
     }
     const idx = Number(e.key) - 1;
+    const turn = ++navTurn;
     try {
       const hub = await core.get("/api/hub");
+      if (turn !== navTurn) return;
       const target = hub?.pinned?.[idx];
       if (target) await openHubApp(target);
       else say(`No app pinned to Alt+${e.key} yet`);
@@ -942,13 +945,18 @@ function wire() {
       show(entry.place ?? "home", null, entry);
     }
   });
-  shell.addEventListener("z-pane-action", (e) => {
+  shell.addEventListener("z-pane-action", async (e) => {
     const action = e.detail.action;
     if (action === "undo") step(false);
     else if (action === "apps") go("apps");
     else if (action === "reload") {
-      if (nativeCurrent) show("apps", null, null, nativeCurrent);
-      else appsPlace.reloadApp();
+      if (nativeCurrent) {
+        const ok = mayLeave("reload");
+        if (ok !== true && !(await ok)) return;
+        await show("apps", null, null, nativeCurrent);
+      } else {
+        appsPlace.reloadApp();
+      }
     } else if (action === "browser") appsPlace.openOutside();
   });
   shell.addEventListener("z-ask", async (e) => {

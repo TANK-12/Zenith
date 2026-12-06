@@ -10,7 +10,8 @@
     "/api/changes/allow",
     "/api/changes/forward",
     "/api/app/files/trash",
-    "/api/app/files/rename"
+    "/api/app/files/rename",
+    "/api/app/convert/run"
   ],
   "settings": [
     "reach.lan"

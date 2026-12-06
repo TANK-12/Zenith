@@ -89,10 +89,14 @@ export async function mount(page, ctx) {
     try {
       const next = await ctx.core.post(`/api/app/files/${subpath}`, {
         cwd: state.cwd,
+        hidden: state.showHidden,
         ...payload,
       });
+      if (!ctx.live?.()) return false;
       state.data = next;
-      state.cwd = next.cwd || state.cwd;
+      if (state.view === "browse") {
+        state.cwd = next.cwd || state.cwd;
+      }
       state.confirmTrashPath = null;
       state.renamingPath = null;
       state.mkdirOpen = false;

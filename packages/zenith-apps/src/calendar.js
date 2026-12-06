@@ -265,9 +265,16 @@ export async function mount(page, ctx) {
     titleIn.maxLength = 160;
     titleIn.placeholder = "What is happening?";
     titleIn.value = editing?.title || "";
-    titleIn.addEventListener("input", () => {
-      dirtyForm = titleIn.value.trim().length > 0;
-    });
+    const markEventDirty = () => {
+      dirtyForm = Boolean(
+        titleIn.value !== (editing?.title || "") ||
+          notesIn.value !== (editing?.notes || "") ||
+          startIn.value !== (editing?.startTime || "") ||
+          dateIn.value !== (editing?.date || initialDate) ||
+          kindSel.value !== (editing?.kind || "event"),
+      );
+    };
+    titleIn.addEventListener("input", markEventDirty);
 
     const row = el("div", "za-form-grid");
     const dateField = el("label", "za-field");
@@ -307,6 +314,11 @@ export async function mount(page, ctx) {
     notesIn.maxLength = 600;
     notesIn.placeholder = "Optional notes or location…";
     notesIn.value = editing?.notes || "";
+
+    dateIn.addEventListener("input", markEventDirty);
+    startIn.addEventListener("input", markEventDirty);
+    kindSel.addEventListener("change", markEventDirty);
+    notesIn.addEventListener("input", markEventDirty);
 
     const submitRow = el("div", "za-item-actions");
     const saveBtn = el(
@@ -494,6 +506,7 @@ export async function mount(page, ctx) {
     if (document.activeElement === sInput) sInput.focus();
 
     function drawBody() {
+      dirtyForm = false;
       const curFiltered = filterCalendar(
         state.data.events ?? [],
         state.data.journals ?? [],
@@ -583,6 +596,7 @@ export async function mount(page, ctx) {
         split.append(calPanel, side);
         bodySlot.replaceChildren(split);
       } else if (state.view === "week") {
+        dirtyForm = false;
         const wkGrid = el("div", "zc-week-grid");
         for (const iso of weekDates(state.cursor)) {
           const col = el("div", "za-panel zc-week-col");
@@ -660,6 +674,8 @@ export async function mount(page, ctx) {
                 b.type = "button";
                 b.addEventListener("click", () => {
                   pickedMood = pickedMood === m.value ? 0 : m.value;
+                  dirtyForm = pickedMood !== (existing?.mood || 0) ||
+                    jInput.value !== (existing?.text || "");
                   syncMoodPills();
                 });
                 return b;
@@ -672,12 +688,17 @@ export async function mount(page, ctx) {
           jInput.maxLength = 300;
           jInput.placeholder = "One sentence on what stood out…";
           jInput.value = existing?.text || "";
+          jInput.addEventListener("input", () => {
+            dirtyForm = pickedMood !== (existing?.mood || 0) ||
+              jInput.value !== (existing?.text || "");
+          });
           const jActs = el("div", "za-item-actions");
           const jSave = el("button", "z-btn z-btn-primary", "Save reflection");
           jSave.type = "submit";
           jActs.append(jSave);
           jPanel.addEventListener("submit", (e) => {
             e.preventDefault();
+            dirtyForm = false;
             postAndDraw("journal", {
               date: state.cursor,
               mood: pickedMood,
@@ -727,6 +748,7 @@ export async function mount(page, ctx) {
         bodySlot.replaceChildren(split);
       } else {
         // Reminders & .ics import/export
+        dirtyForm = false;
         const split = el("div", "za-split");
         const remPanel = el("div", "za-panel");
         remPanel.append(

@@ -116,6 +116,7 @@ export async function mount(page, ctx) {
     refBtn.type = "button";
     refBtn.addEventListener("click", async () => {
       await load();
+      if (!ctx.live?.()) return;
       draw();
       ctx.say("Refreshed logs & services");
     });

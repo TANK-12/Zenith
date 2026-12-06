@@ -56,8 +56,9 @@ States follow `docs/STATUS.json`: verified means run with recorded output.
   library only): merges `crates/zenithd/registry/hub-apps.json` with bridged
   Forge apps, persists the pinned dock (`Alt+1..9`), recents and activity log
   with one-move undo, and runs pure-Rust backends for `Calendar`, `Files`,
-  `Mission Control`, `Clipboard`, `Prompts`, `Logs & Services`, `Wallpapers` and
-  `Librarian`.
+  `Mission Control`, `Clipboard`, `Prompts`, `Logs & Services`, `Wallpapers`,
+  `Librarian`, `Convert`, `Reps`, `Power & Processes` and `Arcade` (18 native
+  Rust apps alongside 6 built-in places).
 - `crates/zenithd/`: the local service on `127.0.0.1` (standard library only):
   settings with one-move undo and history restore, forgiving Ask search,
   calculator and natural-language explorer, live `Change this` wishes + SEED

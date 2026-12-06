@@ -68,7 +68,18 @@ export function filterPrompts(prompts, view = "all", query = "") {
     });
 }
 
+let editorDirty = false;
+
+export function hasUnsaved() {
+  return editorDirty;
+}
+
+export function leave() {
+  editorDirty = false;
+}
+
 export async function mount(page, ctx) {
+  editorDirty = false;
   const state = {
     view: "all",
     query: "",
@@ -96,6 +107,7 @@ export async function mount(page, ctx) {
   const postAction = async (sub, payload) => {
     try {
       const next = await ctx.core.post(`/api/app/prompts/${sub}`, payload);
+      if (!ctx.live?.()) return null;
       state.data = next;
       if (next.what) ctx.say(next.what);
       if (
@@ -129,6 +141,7 @@ export async function mount(page, ctx) {
         const cancel = el("button", "z-btn zs-quiet-btn", "Back to fill-in");
         cancel.type = "button";
         cancel.addEventListener("click", () => {
+          editorDirty = false;
           state.editorMode = false;
           state.editId = null;
           draw();
@@ -168,22 +181,41 @@ export async function mount(page, ctx) {
       bodyIn.placeholder = "Prompt or lyrics template with {{variables}}…";
       bodyIn.value = editing?.template || "";
 
+      const markDirty = () => {
+        editorDirty = tIn.value !== (editing?.title || "") ||
+          catSel.value !== (editing?.category || "songs") ||
+          styleIn.value !== (editing?.styleTemplate || "") ||
+          bodyIn.value !== (editing?.template || "");
+      };
+      tIn.addEventListener("input", markDirty);
+      catSel.addEventListener("change", markDirty);
+      styleIn.addEventListener("input", markDirty);
+      bodyIn.addEventListener("input", markDirty);
+
       const saveBtn = el("button", "z-btn z-btn-primary", "Save template");
       saveBtn.type = "submit";
       form.append(tIn, catSel, styleIn, bodyIn, saveBtn);
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
+        const keepId = editing && !editing.builtin ? editing.id : null;
         const res = await postAction("save", {
-          ...(editing && !editing.builtin ? { id: editing.id } : {}),
+          ...(keepId ? { id: keepId } : {}),
           title: tIn.value,
           category: catSel.value,
           styleTemplate: styleIn.value,
           template: bodyIn.value,
         });
         if (res) {
+          editorDirty = false;
           state.editorMode = false;
           state.editId = null;
-          state.selectedId = res.prompts?.[0]?.id || state.selectedId;
+          state.selectedId = (keepId && res.prompts?.some((p) =>
+              p.id === keepId
+            )
+            ? keepId
+            : res.prompts?.find((p) => !p.builtin)?.id) ||
+            res.prompts?.[0]?.id ||
+            state.selectedId;
           draw();
         }
       });
@@ -341,6 +373,7 @@ export async function mount(page, ctx) {
     const newBtn = el("button", "z-btn z-btn-primary", "New template");
     newBtn.type = "button";
     newBtn.addEventListener("click", () => {
+      editorDirty = false;
       state.editorMode = true;
       state.editId = null;
       draw();
@@ -385,6 +418,7 @@ export async function mount(page, ctx) {
         if (p.uses) meta.append(el("span", "z-meta", `${p.uses} uses`));
         openBtn.append(meta, el("span", "za-item-title", p.title));
         openBtn.addEventListener("click", () => {
+          editorDirty = false;
           state.selectedId = p.id;
           state.editorMode = false;
           state.editId = null;

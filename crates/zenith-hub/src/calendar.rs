@@ -410,18 +410,35 @@ pub fn export_ics(events: &[CalEvent]) -> String {
 }
 
 fn escape_ics(s: &str) -> String {
-    s.replace('\\', "\\\\")
+    let normalised = s.replace("\r\n", "\n").replace('\r', "\n");
+    normalised
+        .replace('\\', "\\\\")
         .replace('\n', "\\n")
         .replace(',', "\\,")
         .replace(';', "\\;")
 }
 
 fn unescape_ics(s: &str) -> String {
-    s.replace("\\n", "\n")
-        .replace("\\N", "\n")
-        .replace("\\,", ",")
-        .replace("\\;", ";")
-        .replace("\\\\", "\\")
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.next() {
+                Some('n' | 'N') => out.push('\n'),
+                Some('\\') => out.push('\\'),
+                Some(',') => out.push(','),
+                Some(';') => out.push(';'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 /// Parses RFC 5545 `VEVENT` blocks into `CalEvent` items.
@@ -514,24 +531,23 @@ pub fn parse_ics(text: &str) -> Vec<CalEvent> {
 
 fn parse_ics_dt(val: &str) -> Option<(String, String)> {
     let clean = val.trim().trim_end_matches('Z');
-    if clean.len() < 8 {
+    let bytes = clean.as_bytes();
+    if bytes.len() < 8 || !bytes[..8].iter().all(u8::is_ascii_digit) {
         return None;
     }
-    let d_part = &clean[..8];
-    if !d_part.chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
+    let d_part = std::str::from_utf8(&bytes[..8]).ok()?;
     let iso = format!("{}-{}-{}", &d_part[0..4], &d_part[4..6], &d_part[6..8]);
     if !valid_iso_date(&iso) {
         return None;
     }
-    let time = if let Some(after_t) = clean.get(9..) {
-        if clean.as_bytes().get(8) == Some(&b'T') && after_t.len() >= 4 {
-            let hhmm = format!("{}:{}", &after_t[0..2], &after_t[2..4]);
-            normalize_time(&hhmm).unwrap_or_default()
-        } else {
-            String::new()
-        }
+    let time = if bytes.get(8) == Some(&b'T')
+        && bytes.len() >= 13
+        && bytes[9..13].iter().all(u8::is_ascii_digit)
+    {
+        let hh = std::str::from_utf8(&bytes[9..11]).unwrap_or("");
+        let mm = std::str::from_utf8(&bytes[11..13]).unwrap_or("");
+        let hhmm = format!("{hh}:{mm}");
+        normalize_time(&hhmm).unwrap_or_default()
     } else {
         String::new()
     };

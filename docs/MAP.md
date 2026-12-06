@@ -32,9 +32,10 @@ README. The areas live as data in `tools/zenith-dev/registry/areas.json`, so
   (`packages/zenith-ui/tokens/looks.json`), four arrangements
   (`packages/zenith-ui/tokens/layouts.json`), the rail, focus-aware header,
   panes, context drawers and showcase self-tests (`packages/zenith-ui/DESIGN.md`).
-- `packages/zenith-apps/`: plain ES module faces and shared UI kit for ported
+- `packages/zenith-apps/`: plain ES module faces and shared UI kit for 12 ported
   Forge apps (`Calendar`, `Files`, `Mission Control`, `Clipboard`, `Prompts`,
-  `Logs & Services`, `Wallpapers`, `Librarian`), mounted at `/ui/zenith-apps/`.
+  `Logs & Services`, `Wallpapers`, `Librarian`, `Convert`, `Reps`,
+  `Power & Processes` and `Arcade`), mounted at `/ui/zenith-apps/`.
 - `packages/zenith-shell/`: the desktop and phone shell face (`Home`, `Apps`
   Rust hub launcher with `Alt+1..9` pinned dock, `Today`, `Studio`, `Toolbox`,
   `Media` and `Settings`, plus Ask/NL search, `Change this`, History, Sign-in,

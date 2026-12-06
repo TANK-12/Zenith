@@ -8,11 +8,12 @@ Zenith is now **Forge rewritten in Rust** (Relay task 1850, 2026-12-06): it comb
 declarative hub architecture (`crates/zenithd/registry/hub-apps.json`, `crates/zenith-hub`,
 `packages/zenith-apps`, `Alt+1..9` pinned dock, recents, section/runtime filters) with all of
 Zenith's existing undo store, looks, arrangements, Ask/NL explorer, `Change this` + SEED +
-`mods/`, sign-in, paired reach, built-in places and Phase 2 health/gate rollback. Eight
+`mods/`, sign-in, paired reach, built-in places and Phase 2 health/gate rollback. Twelve
 high-frequency Forge apps (`Calendar`, `Files`, `Mission Control`, `Clipboard`, `Prompts`,
-`Logs & Services`, `Wallpapers`, `Librarian`) are ported to pure stdlib Rust alongside six
-native Zenith places (14 native Rust apps total), while unported Python/GPU/Godot apps stay
-reachable behind the read-only Forge bridge.
+`Logs & Services`, `Wallpapers`, `Librarian`, `Convert`, `Reps`, `Power & Processes`, `Arcade`)
+are ported to pure stdlib Rust alongside six native Zenith places (18 native Rust apps total
+across all 8 Hub sections), while unported Python/GPU/Godot apps stay reachable behind the
+read-only Forge bridge.
 
 ## Verified (run, with results)
 - `bin/zenith-dev check --tests` from the repo root: "check: 0 problems (21 fine, 0 skipped)",
@@ -899,28 +900,36 @@ Emerson asked to fill Zenith with real things to use immediately, picking our ow
   - 12 real headless Chrome screenshots inspected in `outputs/2026-11-28-zenith-bench-shots/` and 2×3 collage sent to Emerson (`outputs/2026-11-28-zenith-bench-collage.png`).
 - **Reasoned only:** live speaker chime audition (headless Chrome runs `--mute-audio`; `sound.level === "off"` gate checked in code) and Windows rendering of Machine Pulse (falls back cleanly to `null` Linux `/proc` metrics).
 
-## Zenith becomes the Rust version of Forge: Rust Hub + 8 ported apps (task 1850, 2026-12-06)
+## Zenith becomes the Rust version of Forge: Rust Hub + 12 ported apps (task 1850, 2026-12-06)
 Emerson asked on WhatsApp: *"Also get more of forge working on zenith let's change Zenith to be the rust version of forge"*.
 - **Architecture & porting plan (`docs/PLANS/2026-12-06-zenith-rust-forge-plan.md`, reviewed by fresh-context critic `66372321`):**
   - Declarative `crates/zenithd/registry/hub-apps.json` + zero-dependency `crates/zenith-hub` (`#![forbid(unsafe_code)]`, stdlib only) + plain-ES `packages/zenith-apps` (mounted at `/ui/zenith-apps/` in `crates/zenithd/registry/faces.json`, `dependsOn` of `face.zenith-shell`, shipped in `tools/zenith-dev/registry/release.json`).
   - Adding a ported Forge app is strictly **one Rust file + one JS module + one registry entry**. Keeping ported app UIs in unversioned `packages/zenith-apps` preserves `face.zenith-shell`'s 50% Phase 2 per-version growth budget (`crates/zenithd/registry/gates.json`).
-  - `/api/hub`, `/api/hub/*` and `/api/app/*` run under `Shared.app_lock` **outside** `Shared.core` in `crates/zenithd/src/server.rs`, with `localOnly` enforcement over paired reach, `crates/zenithd/registry/careful.json` coverage, and CSP-sandboxed (`sandbox; default-src 'none'` + `nosniff`) raster-only image streaming on `/api/app/{files,wallpapers}/raw`.
-  - Unified Hub Launcher in `packages/zenith-shell/src/{app.js,apps.js,logic/sync.js,shell.css}`: `Alt+1..9` pinned dock (`Alt+0` goes Home, avoiding reserved `Ctrl+0..2`), Recent launches, runtime/section filters, `portedTo` badges on bridged Forge apps, Ask search integration (`crates/zenithd/src/search.rs`), and unsaved-work navigation guards.
-- **First 8 Forge apps ported to pure Rust + plain ES modules (14 native Rust apps total):**
+  - `/api/hub`, `/api/hub/*` and `/api/app/*` run under per-app `Shared.app_locks` **outside** `Shared.core` in `crates/zenithd/src/server.rs` (with `SlotGuard` panic-safe connection counters), fail-closed `localOnly` enforcement over paired reach, `crates/zenithd/registry/careful.json` coverage, and CSP-sandboxed (`sandbox; default-src 'none'` + `nosniff`) raster-only image streaming on `/api/app/{files,wallpapers}/raw` with symlink-chain, protected-folder and `(dev, ino)` TOCTOU checks.
+  - Unified Hub Launcher in `packages/zenith-shell/src/{app.js,apps.js,logic/sync.js,shell.css}`: `Alt+1..9` pinned dock (`Alt+0` goes Home, avoiding reserved `Ctrl+0..2`), Recent launches, runtime/section filters, `portedTo` badges on bridged Forge apps, Ask search integration (`crates/zenithd/src/search.rs`), and modal `<dialog>` unsaved-work navigation/reload/window-close guards.
+- **First 12 Forge apps ported to pure Rust + plain ES modules (18 native Rust apps total across all 8 sections):**
   1. `calendar` (`crates/zenith-hub/src/calendar.rs`, `packages/zenith-apps/src/calendar.js`): Month/Week/Day/Reminders views, daily mood + journal, secret masking, folded Hub app-open timeline, RFC 5545 `.ics` import/export, one-move undo.
-  2. `files` (`crates/zenith-hub/src/files.rs`, `packages/zenith-apps/src/files.js`): `localOnly`, symlink & protected-folder guards (`.ssh`, `.gnupg`, `.secrets`, `.git`, `signin`), Quick folders, Starred, Recent, text/image preview, inline-confirmed Zenith Trash staging (`$ZENITH_HOME/apps/files/trash/`, `gio trash` fallback, never `rm`), one-move undo.
+  2. `files` (`crates/zenith-hub/src/files.rs`, `packages/zenith-apps/src/files.js`): `localOnly`, symlink-chain & protected-folder guards (`.ssh`, `.gnupg`, `.secrets`, `.git`, `signin`), Quick folders, Starred, Recent, UTF-8-safe text/image preview, inline-confirmed Zenith Trash staging (`$ZENITH_HOME/apps/files/trash/`, bounded `gio trash` fallback, never `rm`), one-move undo.
   3. `mission` (`crates/zenith-hub/src/mission.rs`, `packages/zenith-apps/src/mission.js`): `localOnly`, bounded read-only scanner of newest 80 Relay task files (`~` path redaction), Zenith wishes & gated changes, reusable Workflows with shell-safe `relay` CLI copy and undo.
-  4. `clipboard` (`crates/zenith-hub/src/clipboard.rs`, `packages/zenith-apps/src/clipboard.js`): `localOnly`, `0600` state, deduplication, auto-tags (`link`, `path`, `code`, `colour`, `secret`), blurred secrets until hovered/toggled, bounded 500 ms on-demand `wl-paste`/`xclip` capture (stripped `DBUS_SESSION_BUS_ADDRESS`), one-move undo.
+  4. `clipboard` (`crates/zenith-hub/src/clipboard.rs`, `packages/zenith-apps/src/clipboard.js`): `localOnly`, `0600` state, deduplication, auto-tags (`link`, `path`, `code`, `colour`, `secret`), blurred secrets until hovered/toggled, bounded 500 ms concurrently-drained `wl-paste`/`xclip` capture (stripped `DBUS_SESSION_BUS_ADDRESS`), one-move undo.
   5. `prompts` (`crates/zenith-hub/src/prompts.rs`, `packages/zenith-apps/src/prompts.js`): Suno Style + Lyrics dual-box templates, Blender 3D & coding starters, auto-extracted `{{variables}}` form (`Enter` jumps to next blank), favourites, custom templates and persisted undo.
-  6. `logs` (`crates/zenith-hub/src/logs.rs`, `packages/zenith-apps/src/logs.js`): `localOnly`, read-only viewer over `zenithd` notices, `$HOME/.local/state/zenith` logs, `$FORGE_ROOT/logs`, and bounded `systemctl --user` status with `Copy last error`.
-  7. `wallpapers` (`crates/zenith-hub/src/wallpapers.rs`, `packages/zenith-apps/src/wallpapers.js`): `localOnly`, scans `~/Pictures/Wallpapers` + `packages/zenith-ui/showcase/walls`, parses PNG/JPEG/GIF/BMP/WEBP dimensions directly from header bytes in pure Rust, persists favourites & active Zenith wallpaper with undo, and tints Zenith's OKLCH glass look live without touching desktop compositors.
+  6. `logs` (`crates/zenith-hub/src/logs.rs`, `packages/zenith-apps/src/logs.js`): `localOnly`, read-only viewer over `zenithd` notices, `$HOME/.local/state/zenith` logs, `$FORGE_ROOT/logs`, and concurrently-drained `systemctl --user` status with `Copy last error`.
+  7. `wallpapers` (`crates/zenith-hub/src/wallpapers.rs`, `packages/zenith-apps/src/wallpapers.js`): `localOnly`, scans `~/Pictures/Wallpapers` + `packages/zenith-ui/showcase/walls` (refusing symlinked folders), parses PNG/JPEG/GIF/BMP/WEBP dimensions directly from header bytes in pure Rust, persists favourites & active Zenith wallpaper with undo, and tints Zenith's OKLCH glass look live without touching desktop compositors.
   8. `librarian` (`crates/zenith-hub/src/librarian.rs`, `packages/zenith-apps/src/librarian.js`): `localOnly`, heading-aware Markdown/text search (`"quoted phrases"`, `prefix*`, automatic partial-match fallback, `#q=` hash sync, `/` focus shortcut) across Zenith docs, Studio notes, read-only Forge guides and user folders under `~`, with strict source-ownership checks and `Copy path:line`.
+  9. `convert` (`crates/zenith-hub/src/convert.rs`, `packages/zenith-apps/src/convert.js`): `localOnly`, re-saves CSV, JSON, Markdown, HTML, pure-Rust PDF 1.4, images and audio into `~/Downloads/Converted` with collision-free naming (`name (2).ext`), optional `ffmpeg`/`magick`/`pdftotext` subprocesses (stripped `DBUS_SESSION_BUS_ADDRESS`), and undo into private trash.
+  10. `reps` (`crates/zenith-hub/src/reps.rs`, `packages/zenith-apps/src/reps.js`): strength sets (Epley 1RM & volume), cardio and daily habits with leap-year-accurate streaks, `atRisk` indicators, 14-day bar chart and one-move undo.
+  11. `power` (`crates/zenith-hub/src/power.rs`, `packages/zenith-apps/src/power.js`): `localOnly`, pure-stdlib `/sys` & `/proc` battery wear %, wattage draw, time-remaining estimate, CPU thermals/governor, busiest processes and `~/.config/autostart` entries (stripping `env`/`KEY=VALUE` secrets).
+  12. `arcade` (`crates/zenith-hub/src/arcade.rs`, `packages/zenith-apps/src/arcade.js`): zero-dependency OKLCH cabinet (`Vector Snake`, `Orbit Breaker`, `2048 Tiles`, `Pulse Sequence`) with seeded daily challenge, persisted high scores and scoped undo.
 - **What stays Python behind the bridge for now:** GPU/ML/stem pipelines (`ai-studio`, `pulseforge`, `cutroom`, `voice`, `forge-models`), live daemons (`claude`/Parley, `relay`, `petal`, `seed`), third-party web suites (`code`, `office`, `kiwix`, `searxng`) and Godot 3D games (`eightysix`, `cosmos`, `garage`).
-- **Verified:**
-  - `bin/zenith-dev check --tests` (see exact post-critic counts below) and `bin/zenith-dev release --audit-repo` (`ok repo and git history pass release audit`).
-  - `packages/zenith-ui/showcase/selftest.html` and `packages/zenith-ui/showcase/layoutcheck.html` headless DOM suites.
-  - 11 real headless Chrome screenshots inspected in `~/Forge/outputs/checks/2026-12-06-1850-zenith-forge-rust/` (never pushed to GitHub; waiting for Emerson's yes before pushing).
-- **Reasoned only:** `wl-paste`/`xclip` live desktop clipboard read when no Wayland/X11 session is attached (tested via error-handling fallback and clip API unit tests).
+- **Fresh-context critic rounds (21 confirmed findings across 2 rounds — all 21 fixed with regression tests):**
+  - Critic #1 (`ab846f41`, 11 findings): fixed UTF-8 byte-slice panic in `.ics` `DTSTART` + added `SlotGuard` panic-safe connection decrement (`H1`), hardened `app_raw_image` & `wallpapers` against protected folders, relative paths, intermediate symlinks & TOCTOU (`H2`), made `is_local_only()` fail-closed + blocked remote `POST /api/hub/*` (`H3`), fixed `.za-search` vertical flex basis & secondary `.z-btn` borders across all faces (`H4`), drained subprocess stdout concurrently >64 KiB + bounded `gio trash` (`M1`), replaced `globalThis.confirm` with accessible `<dialog>` + gated native `Reload` (`M2`), handled >64 KiB split UTF-8 previews + preserved `hidden`/`cwd` in Files (`M3`), preserved pins on `HubStore::toggle_pin` save error (`M4`), fixed `.ics` backslash unescape order (`M5`), and guarded `Alt+1..9` key repeat/`navTurn` + Librarian `/` modal collisions + post-`await` `ctx.live()` (`L1`, `L2`).
+  - Critic #2 (`555bb72d`, 10 findings): verified non-symlink `Pictures/Wallpapers` root in `app_raw_image` (`#1`), made `verify_no_symlink_chain` fail-closed + unified `"secrets"` guard (`#2`), scoped `ArcadeSnapshot` so undoing `Star` preserves high scores (`#3`), routed `.pdf -> .png` to `magick` + single-frame flags (`#4`), sharded `Shared.app_locks` per `app_id` (`#5`), scoped `packages/zenith-apps/src/arcade.js` `keydown` away from buttons/menus/rail (`#6`), cleared stale `hasUnsaved()` across view switches (`#7`), added cross-FS copy fallback on `convert` undo (`#8`), stripped `env`/`KEY=VALUE` prefixes in `crates/zenith-hub/src/power.rs` autostart (`#9`), and wired live scoreboard updates + `daily.seed` PRNG + `&query_today` in `crates/zenith-hub/src/reps.rs` (`#10`).
+- **Verified (single clean post-critic run):**
+  - `bin/zenith-dev check --tests`: `check: 0 problems (26 fine, 0 skipped)` (`zenith-core` 37, `zenith-host` 16, `zenith-hub` 17, `zenithd` 194, `zenith-apps` 24, `zenith-shell` 94, `zenith-ui` 107, `zenith-dev` 70 — **559 automated tests passed, 0 failed**).
+  - `bin/zenith-dev release --audit-repo`: `ok repo and git history pass release audit`.
+  - `packages/zenith-ui/showcase/selftest.html`: `selftest: 58 passed, 0 failed`; `packages/zenith-ui/showcase/layoutcheck.html`: `layoutcheck: 56 passed, 0 failed`.
+  - 15 real headless Chrome screenshots + 4×3 overview collage inspected in `~/Forge/outputs/checks/2026-12-06-1850-zenith-forge-rust/` (never pushed to GitHub; waiting for Emerson's yes before pushing).
+- **Reasoned only:** `wl-paste`/`xclip` live desktop clipboard read when no Wayland/X11 session is attached (tested via fallback & clip API unit tests); external `ffmpeg`/`magick` media conversion on machines without those binaries installed (pure-Rust CSV/JSON/MD/HTML/PDF 1.4 conversions tested end-to-end).
 
 ## Waiting on Emerson
 His yes before `git push` to `TANK-12/Zenith` or cutting a new release archive; his reading of
@@ -930,8 +939,8 @@ the seed direction in `docs/CREED.md` (candidate); the business and aesthetic pi
 
 ## Next steps
 1. **Wave 3 Forge-to-Rust app ports** into `crates/zenith-hub` + `packages/zenith-apps`:
-   `passwords` (encrypted local vault), `monitor` (richer per-process table), `shelf`/`rss`
-   (offline reader & feeds), `converter` (file/image conversions) and `habits` (deeper analytics).
+   `passwords` (encrypted local vault), `dossier` (sourced research portfolios), `backup`
+   (encrypted snapshots & restore) and `gambit` (offline chess with move explanations).
 2. Network-change / TLS hardening for `reach.lan` (`docs/DECISIONS/ADR-010-paired-device-reach.md`).
 3. Phase 2 ("The loop and the second machine" in `docs/ROADMAP.md`): `Change this` handing a
    wish to a builder that POSTs `/api/changes`; a tests-run gate; pruning kept versions; Silicon

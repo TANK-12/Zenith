@@ -185,8 +185,14 @@ fn allowed_roots(ctx: &AppContext<'_>) -> Vec<PathBuf> {
     {
         roots.push(studio);
     }
-    if let Ok(pics) = ctx.user_home.join("Pictures/Wallpapers").canonicalize() {
-        roots.push(pics);
+    let pics_parent = ctx.user_home.join("Pictures");
+    let pics_walls = pics_parent.join("Wallpapers");
+    if !fs::symlink_metadata(&pics_parent).is_ok_and(|m| m.file_type().is_symlink())
+        && !fs::symlink_metadata(&pics_walls).is_ok_and(|m| m.file_type().is_symlink())
+    {
+        if let Ok(pics) = pics_walls.canonicalize() {
+            roots.push(pics);
+        }
     }
     roots
 }
@@ -195,7 +201,10 @@ fn canonical_allowed_image(ctx: &AppContext<'_>, raw_path: &str) -> Result<PathB
     if raw_path.trim().is_empty() {
         return Err("missing image path".into());
     }
-    let candidate = PathBuf::from(raw_path);
+    let candidate = PathBuf::from(raw_path.trim());
+    if !candidate.is_absolute() {
+        return Err("wallpaper path must be absolute".into());
+    }
     if !is_raster_ext(&candidate) {
         return Err("unsupported image format".into());
     }
@@ -206,12 +215,19 @@ fn canonical_allowed_image(ctx: &AppContext<'_>, raw_path: &str) -> Result<PathB
     if !sym.is_file() {
         return Err("wallpaper path is not a regular file".into());
     }
+    let roots = allowed_roots(ctx);
+    let Some(root) = roots.iter().find(|r| candidate.starts_with(r.as_path())) else {
+        return Err("wallpaper must live in Pictures/Wallpapers or Zenith studio walls".into());
+    };
+    crate::util::verify_no_symlink_chain(root, &candidate)?;
     let full = candidate
         .canonicalize()
         .map_err(|_| "wallpaper file not found")?;
-    let roots = allowed_roots(ctx);
     if !roots.iter().any(|r| full.starts_with(r)) {
         return Err("wallpaper must live in Pictures/Wallpapers or Zenith studio walls".into());
+    }
+    if crate::util::has_protected_segment(root, &full) {
+        return Err("protected folder may not be used as wallpaper".into());
     }
     Ok(full)
 }
@@ -391,6 +407,12 @@ fn collect_from_dir(
     if out.len() >= MAX_WALLPAPERS {
         return;
     }
+    let Ok(dir_meta) = fs::symlink_metadata(dir) else {
+        return;
+    };
+    if dir_meta.file_type().is_symlink() || !dir_meta.is_dir() {
+        return;
+    }
     let Ok(rd) = fs::read_dir(dir) else {
         return;
     };
@@ -467,16 +489,19 @@ fn build_response(ctx: &AppContext<'_>, state: &WallState, what: Option<String>)
         &mut seen,
         &mut scanned,
     );
-    let user_walls = ctx.user_home.join("Pictures/Wallpapers");
-    collect_from_dir(
-        &user_walls,
-        "Wallpapers",
-        false,
-        2,
-        ctx,
-        &mut seen,
-        &mut scanned,
-    );
+    let pics_parent = ctx.user_home.join("Pictures");
+    if !fs::symlink_metadata(&pics_parent).is_ok_and(|m| m.file_type().is_symlink()) {
+        let user_walls = pics_parent.join("Wallpapers");
+        collect_from_dir(
+            &user_walls,
+            "Wallpapers",
+            false,
+            2,
+            ctx,
+            &mut seen,
+            &mut scanned,
+        );
+    }
 
     let fav_set: BTreeSet<&str> = state.favourites.iter().map(String::as_str).collect();
     let active_valid = state
@@ -566,6 +591,9 @@ pub fn handle(
     _query: &str,
     body: &str,
 ) -> (u16, String) {
+    if ctx.remote {
+        return json_err(403, "Wallpapers runs only on the main machine");
+    }
     let mut state = match WallState::load(ctx.home) {
         Ok(s) => s,
         Err(e) => return json_err(500, format!("could not read wallpapers state: {e}")),

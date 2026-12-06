@@ -125,13 +125,17 @@ export async function mount(page, ctx) {
     }
   };
 
-  // Keyboard shortcut: `/` focuses Librarian search box when not typing in an input.
+  // Keyboard shortcut: `/` focuses Librarian search box when not typing in an input or modal.
   const onKeyDown = (e) => {
-    const tag = document.activeElement?.tagName;
+    const active = document.activeElement;
+    const tag = active?.tagName;
     if (
       e.key === "/" &&
       tag !== "INPUT" &&
       tag !== "TEXTAREA" &&
+      tag !== "SELECT" &&
+      !active?.isContentEditable &&
+      !document.querySelector("dialog[open], [data-locked='true']") &&
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey
@@ -261,7 +265,7 @@ export async function mount(page, ctx) {
     rescanBtn.type = "button";
     rescanBtn.addEventListener("click", async () => {
       await runImmediateSearch();
-      ctx.say("Indexed guides and notes refreshed");
+      if (ctx.live?.()) ctx.say("Indexed guides and notes refreshed");
     });
     actionsSlot.append(rescanBtn);
 

@@ -162,24 +162,28 @@ export async function mount(page, ctx) {
   const applyWall = async (path) => {
     try {
       const next = await ctx.core.post("/api/app/wallpapers/apply", { path });
+      if (!ctx.live?.()) return;
       state.data = next;
       await syncShellLook(next.activeRawUrl || null);
+      if (!ctx.live?.()) return;
       if (next.what) ctx.say(next.what);
       draw();
     } catch (err) {
-      ctx.say(err.message, { error: true });
+      if (ctx.live?.()) ctx.say(err.message, { error: true });
     }
   };
 
   const stepUndo = async () => {
     try {
       const next = await ctx.core.post("/api/app/wallpapers/undo", {});
+      if (!ctx.live?.()) return;
       state.data = next;
       await syncShellLook(next.activeRawUrl || null);
+      if (!ctx.live?.()) return;
       if (next.what) ctx.say(next.what);
       draw();
     } catch (err) {
-      ctx.say(err.message, { error: true });
+      if (ctx.live?.()) ctx.say(err.message, { error: true });
     }
   };
 
@@ -226,10 +230,11 @@ export async function mount(page, ctx) {
     rescanBtn.addEventListener("click", async () => {
       try {
         await load();
+        if (!ctx.live?.()) return;
         ctx.say("Wallpaper folders rescanned");
         draw();
       } catch (err) {
-        ctx.say(err.message, { error: true });
+        if (ctx.live?.()) ctx.say(err.message, { error: true });
       }
     });
     actions.append(rescanBtn);

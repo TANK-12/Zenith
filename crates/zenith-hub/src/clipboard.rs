@@ -5,10 +5,9 @@
 use crate::json::{self, Value};
 use crate::util::{json_err, json_ok, next_id, now_ms, read_json_file, write_atomic};
 use crate::AppContext;
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 const MAX_STATE_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_CLIPS: usize = 300;
@@ -270,36 +269,12 @@ fn read_system_clipboard() -> Result<String, String> {
     ];
     for (prog, args) in candidates {
         let mut cmd = Command::new(prog);
-        cmd.args(*args)
-            .env_remove("DBUS_SESSION_BUS_ADDRESS")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        let Ok(mut child) = cmd.spawn() else {
-            continue;
-        };
-        let deadline = Instant::now() + Duration::from_millis(500);
-        let ok = loop {
-            match child.try_wait() {
-                Ok(Some(st)) => break st.success(),
-                Ok(None) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(15));
-                }
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break false;
-                }
-            }
-        };
-        if !ok {
-            continue;
-        }
-        if let Some(mut out) = child.stdout.take() {
-            let mut buf = Vec::new();
-            let _ = (&mut out)
-                .take(MAX_TEXT_CHARS as u64 * 4)
-                .read_to_end(&mut buf);
+        cmd.args(*args).env_remove("DBUS_SESSION_BUS_ADDRESS");
+        if let Ok(buf) = crate::util::run_command_bounded_stdout(
+            cmd,
+            Duration::from_millis(500),
+            MAX_TEXT_CHARS as u64 * 4,
+        ) {
             let s = String::from_utf8_lossy(&buf).into_owned();
             if !s.trim().is_empty() {
                 return Ok(s);

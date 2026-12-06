@@ -3517,6 +3517,45 @@ fn rust_hub_merges_native_and_forge_apps_and_gates_lock_and_tokens() {
     assert_eq!(search.status, 200);
     assert!(search.text().contains("hubApp"));
 
+    // H2: app_raw_image blocks protected folders (.secrets), relative paths, and outside-wallpapers paths.
+    let sec_dir = s.root.join(".secrets");
+    fs::create_dir_all(&sec_dir).unwrap();
+    let sec_img = sec_dir.join("qr.png");
+    fs::write(&sec_img, b"\x89PNG\r\n\x1a\n").unwrap();
+    assert_eq!(
+        c.get(&format!(
+            "/api/app/files/raw?path={}",
+            sec_img.to_str().unwrap()
+        ))
+        .status,
+        403
+    );
+    assert_eq!(c.get("/api/app/files/raw?path=relative.png").status, 400);
+    let doc_img = s.root.join("doc.png");
+    fs::write(&doc_img, b"\x89PNG\r\n\x1a\n").unwrap();
+    assert_eq!(
+        c.get(&format!(
+            "/api/app/wallpapers/raw?path={}",
+            doc_img.to_str().unwrap()
+        ))
+        .status,
+        403
+    );
+    // Critic #2 #1: symlinked Pictures/Wallpapers pointing to .secrets is refused.
+    #[cfg(unix)]
+    {
+        fs::create_dir_all(s.root.join("Pictures")).unwrap();
+        std::os::unix::fs::symlink(&sec_dir, s.root.join("Pictures/Wallpapers")).unwrap();
+        assert_eq!(
+            c.get(&format!(
+                "/api/app/wallpapers/raw?path={}",
+                sec_img.to_str().unwrap()
+            ))
+            .status,
+            403
+        );
+    }
+
     // Locking gates /api/hub and /api/app/* behind 423.
     assert_eq!(
         c.post("/api/signin/set", r#"{"passcode":"hub-lock-pass"}"#)

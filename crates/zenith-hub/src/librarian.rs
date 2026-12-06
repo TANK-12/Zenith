@@ -875,7 +875,10 @@ fn read_owned_doc(
     if raw_path.trim().is_empty() {
         return Err(json_err(400, "missing path parameter"));
     }
-    let candidate = PathBuf::from(raw_path);
+    let candidate = PathBuf::from(raw_path.trim());
+    if !candidate.is_absolute() {
+        return Err(json_err(400, "document path must be absolute"));
+    }
     let sym = fs::symlink_metadata(&candidate).map_err(|_| json_err(404, "document not found"))?;
     if sym.file_type().is_symlink() {
         return Err(json_err(403, "refusing symbolic link document"));
@@ -936,6 +939,9 @@ pub fn handle(
     query: &str,
     body: &str,
 ) -> (u16, String) {
+    if ctx.remote {
+        return json_err(403, "Librarian runs only on the main machine");
+    }
     let mut state = match LibState::load(ctx.home) {
         Ok(s) => s,
         Err(e) => return json_err(500, format!("could not read librarian state: {e}")),

@@ -8,8 +8,8 @@ use crate::AppContext;
 use std::fs::{self, File};
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::process::Command;
+use std::time::{Duration, UNIX_EPOCH};
 
 const MAX_TAIL_BYTES: u64 = 131_072;
 const MAX_LINES: usize = 600;
@@ -204,41 +204,21 @@ fn list_user_services() -> (String, Vec<Value>) {
     if !cfg!(target_os = "linux") || std::env::var_os("ZENITH_NO_SYSTEMCTL").is_some() {
         return ("unavailable".into(), Vec::new());
     }
-    let Ok(mut child) = Command::new("systemctl")
-        .args([
-            "--user",
-            "list-units",
-            "--type=service,timer",
-            "--all",
-            "--no-legend",
-            "--no-pager",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return ("unavailable".into(), Vec::new());
-    };
-    let deadline = Instant::now() + Duration::from_millis(800);
-    let ok = loop {
-        match child.try_wait() {
-            Ok(Some(s)) => break s.success(),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(15)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return ("timeout".into(), Vec::new());
-            }
-        }
-    };
-    if !ok {
-        return ("unavailable".into(), Vec::new());
-    }
-    let mut buf = Vec::new();
-    if let Some(mut out) = child.stdout.take() {
-        let _ = (&mut out).take(262_144).read_to_end(&mut buf);
-    }
+    let mut cmd = Command::new("systemctl");
+    cmd.args([
+        "--user",
+        "list-units",
+        "--type=service,timer",
+        "--all",
+        "--no-legend",
+        "--no-pager",
+    ]);
+    let buf =
+        match crate::util::run_command_bounded_stdout(cmd, Duration::from_millis(800), 262_144) {
+            Ok(b) => b,
+            Err("timeout") => return ("timeout".into(), Vec::new()),
+            Err(_) => return ("unavailable".into(), Vec::new()),
+        };
     let text = String::from_utf8_lossy(&buf);
     let mut items = Vec::new();
     for raw in text.lines() {

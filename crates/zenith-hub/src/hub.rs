@@ -315,17 +315,14 @@ impl HubStore {
         };
         let snap = HubSnapshot {
             why: action.clone(),
-            pinned: prev_pins,
+            pinned: prev_pins.clone(),
             recents: self.recents.clone(),
             initialized_pins: prev_init,
         };
         self.initialized_pins = true;
         self.pinned = next;
         if let Err(e) = self.commit_undo(snap) {
-            self.pinned = prev_init
-                .then_some(())
-                .map(|()| Vec::new())
-                .unwrap_or_default();
+            self.pinned = prev_pins;
             self.initialized_pins = prev_init;
             return Err(e);
         }

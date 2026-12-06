@@ -96,6 +96,13 @@ impl Value {
             .map(|n| n as i64)
     }
 
+    /// Returns an `f64` field from an object when finite.
+    pub fn f64_of(&self, key: &str) -> Option<f64> {
+        self.get(key)
+            .and_then(Value::as_f64)
+            .filter(|n| n.is_finite())
+    }
+
     /// Inserts or replaces `key` when this value is an object.
     pub fn set(&mut self, key: &str, value: Value) {
         if let Value::Obj(pairs) = self {

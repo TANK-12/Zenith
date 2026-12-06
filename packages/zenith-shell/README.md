@@ -15,15 +15,18 @@ every edit is a gated, watched change. Design brief: `DESIGN.md`.
 - Built-in places: `Home` (`src/places.js`), `Today` (`src/desk.js`), `Studio`
   (`src/studio.js`), `Toolbox & Machine Pulse` (`src/toolbox.js`), `Media`
   (`src/music.js`), and `Settings` (with live wallpaper glass tint).
-- Dialogs and trust: `Changes` (`src/changes.js`), `Mods & SEED` (`src/mods.js`),
-  `Scrimmage` (`src/scrimmage.js`), `History` (`src/history.js`), `Devices and
-  reach` (`src/devices.js`), `Sign-in` (`src/signin.js`, `src/lock.js`), and
-  `Behaviour` (`src/behaviour.js`, `src/behaviour-page.js`).
+- Dialogs and trust: `Changes` (`src/changes.js`), `Mods & SEED`
+  (`src/mods.js`), `Scrimmage` (`src/scrimmage.js`), `History`
+  (`src/history.js`), `Devices and
+  reach` (`src/devices.js`), `Sign-in`
+  (`src/signin.js`, `src/lock.js`), and `Behaviour` (`src/behaviour.js`,
+  `src/behaviour-page.js`).
 
 ## Public entry points
 
 - `src/app.js`: main shell module (`?place=`, `?app=`, `?ask=`, `?open=`).
-- `src/api.js`: `Core` HTTP client (session token, 423 lock event, 428 passcode).
+- `src/api.js`: `Core` HTTP client (session token, 423 lock event, 428
+  passcode).
 - `src/logic/`: pure state, search, sync, media, studio, desk, toolbox, QR and
   frame helpers tested under Node.
 
@@ -38,8 +41,10 @@ every edit is a gated, watched change. Design brief: `DESIGN.md`.
 ## Tests & checks
 
 - `node --test`: settings sync, hub search routing, NL chips, frame handshake,
-  QR Reed-Solomon, Studio, Media, Today, Toolbox and Changes (`tests/*.test.mjs`).
-- Headless Chrome: `packages/zenith-ui/build/shot.mjs` against a scratch `zenithd`.
+  QR Reed-Solomon, Studio, Media, Today, Toolbox and Changes
+  (`tests/*.test.mjs`).
+- Headless Chrome: `packages/zenith-ui/build/shot.mjs` against a scratch
+  `zenithd`.
 
 ## Boundaries
 

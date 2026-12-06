@@ -89,13 +89,19 @@ part of the hub.
    Zenith notices/`zenithd.log`, Forge app logs (`~/Forge/outputs/logs`), and
    `systemctl --user` service/timer health with severity filtering (`localOnly: true`).
 
-### Wave 2 (Next Up in Self-Continuing Run)
-7. **`wallpapers` (Wallpapers, `system`)** — browse `~/Pictures/Wallpapers` and
+### Wave 2 (Completed in Self-Continuing Run)
+7. **`wallpapers` (Wallpapers, `create`)** — browse `~/Pictures/Wallpapers` and
    Zenith walls, favourite, preview, and apply live to Zenith's wallpaper tint.
 8. **`librarian` (Librarian, `research`)** — pure-Rust heading-aware full-text
    search across Zenith docs, notes, ADRs and Forge's docs library (read-only).
-9. **`reps` / `mind` / `gambit` / `arcade`** — standalone workouts/streaks,
-   self-tests, offline chess with move explanations, and canvas arcade games.
+9. **`convert` (Convert, `system`)** — re-save CSV, JSON, Markdown, HTML, PDF 1.4,
+   images and audio into `~/Downloads/Converted` without overwriting files.
+10. **`reps` (Reps, `life`)** — strength sets (Epley 1RM & volume), cardio and
+    daily habits with leap-year-accurate streaks, at-risk flags and 14-day bars.
+11. **`power` (Power & Processes, `system`)** — pure-stdlib `/sys` & `/proc`
+    battery health, wattage draw, CPU thermals, busiest programs and autostart.
+12. **`arcade` (Arcade, `play`)** — zero-dependency OKLCH cabinet (`Vector Snake`,
+    `Orbit Breaker`, `2048 Tiles`, `Pulse Sequence`) with persisted high scores.
 
 ## 3. What Stays Python Behind the Bridge for Now
 - **Heavy ML, GPU, video & audio-stem engines:** `ai-studio`, `pulseforge`,

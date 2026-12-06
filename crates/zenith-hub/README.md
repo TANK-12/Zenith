@@ -8,12 +8,13 @@ and dispatches per-app Rust backends. Standard library only.
 
 - Hub state (`$ZENITH_HOME/hub/state.json`): pinned app ids (`Alt+1..9`),
   recent launches, open counts, activity log for Calendar, and one-move undo/redo.
-- Merged hub overview: combines `crates/zenithd/registry/hub-apps.json` (14
+- Merged hub overview: combines `crates/zenithd/registry/hub-apps.json` (18
   native Rust apps and built-in places) with `zenithd`'s Forge manifest listing,
   marking bridged Python apps that already have a native Rust port (`portedTo`).
-- Eight pure-Rust Forge app backends under `/api/app/<id>/*`: Calendar,
-  Clipboard, Files, Librarian, Logs & Services, Mission Control, Prompts and
-  Wallpapers, each with path-containment guards and atomic `0600` state files.
+- Twelve pure-Rust Forge app backends under `/api/app/<id>/*`: Arcade,
+  Calendar, Clipboard, Convert, Files, Librarian, Logs & Services, Mission
+  Control, Power & Processes, Prompts, Reps and Wallpapers, each with path
+  containment guards, fail-closed `localOnly` checks and atomic `0600` state.
 
 ## Public entry points
 
@@ -26,7 +27,8 @@ and dispatches per-app Rust backends. Standard library only.
 
 - `src/lib.rs`, `src/hub.rs`, `src/json.rs`, `src/util.rs`: hub core and helpers.
 - `src/calendar.rs`, `src/files.rs`, `src/mission.rs`, `src/clipboard.rs`: Wave 1a ports.
-- `src/prompts.rs`, `src/logs.rs`, `src/wallpapers.rs`, `src/librarian.rs`: Wave 1b & 2 ports.
+- `src/prompts.rs`, `src/logs.rs`, `src/wallpapers.rs`, `src/librarian.rs`: Wave 1b & 2a ports.
+- `src/convert.rs`, `src/reps.rs`, `src/power.rs`, `src/arcade.rs`: Wave 2b ports.
 
 ## Tests & checks
 

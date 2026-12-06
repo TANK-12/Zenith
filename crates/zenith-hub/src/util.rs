@@ -196,3 +196,101 @@ pub fn valid_iso_date(s: &str) -> bool {
     };
     d <= max_d
 }
+
+const PROTECTED_SEGMENTS: &[&str] = &[
+    ".ssh", ".gnupg", ".secrets", ".aws", ".kube", ".git", "signin", "secrets",
+];
+
+/// Returns `true` when `full` (or `root` itself) passes through a protected
+/// credential, git or sign-in directory.
+pub fn has_protected_segment(root: &Path, full: &Path) -> bool {
+    for p in [root, full] {
+        for comp in p.components() {
+            if let std::path::Component::Normal(os) = comp {
+                let low = os.to_string_lossy().to_ascii_lowercase();
+                if PROTECTED_SEGMENTS.iter().any(|s| low == *s) {
+                    return true;
+                }
+            }
+        }
+    }
+    let slash = full.to_string_lossy().replace('\\', "/");
+    slash.contains("/.config/rclone") || slash.contains("/relay/secrets")
+}
+
+/// Verifies that `candidate` is lexically inside `canon_root` and has no symbolic-link
+/// ancestor (or leaf) beneath `canon_root` (fails closed when `strip_prefix` fails).
+pub fn verify_no_symlink_chain(canon_root: &Path, candidate: &Path) -> Result<(), String> {
+    if fs::symlink_metadata(candidate).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err("refusing symbolic link".into());
+    }
+    let rel = candidate
+        .strip_prefix(canon_root)
+        .map_err(|_| "path is outside allowed root".to_string())?;
+    let mut cur = canon_root.to_path_buf();
+    for comp in rel.components() {
+        match comp {
+            std::path::Component::Normal(part) => {
+                cur.push(part);
+                let meta =
+                    fs::symlink_metadata(&cur).map_err(|_| "path does not exist".to_string())?;
+                if meta.file_type().is_symlink() {
+                    return Err("refusing symbolic link directory".into());
+                }
+            }
+            std::path::Component::CurDir => {}
+            _ => return Err("parent path traversal is not allowed".into()),
+        }
+    }
+    Ok(())
+}
+
+/// Runs `cmd` with piped `stdout` drained concurrently up to `max_bytes` so output exceeding
+/// the OS pipe buffer (64 KiB) never deadlocks `try_wait()`.
+pub fn run_command_bounded_stdout(
+    mut cmd: std::process::Command,
+    timeout: std::time::Duration,
+    max_bytes: u64,
+) -> Result<Vec<u8>, &'static str> {
+    use std::io::Read as _;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = cmd.spawn().map_err(|_| "unavailable")?;
+    let reader = child.stdout.take().map(|mut out| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = (&mut out).take(max_bytes).read_to_end(&mut buf);
+            // Drain any remaining bytes so the child never hits SIGPIPE/block before exit.
+            let _ = std::io::copy(&mut out, &mut std::io::sink());
+            buf
+        })
+    });
+
+    let deadline = Instant::now() + timeout;
+    let ok = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st.success(),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                if let Some(h) = reader {
+                    let _ = h.join();
+                }
+                return Err("timeout");
+            }
+        }
+    };
+    let buf = reader.and_then(|h| h.join().ok()).unwrap_or_default();
+    if ok {
+        Ok(buf)
+    } else {
+        Err("failed")
+    }
+}
