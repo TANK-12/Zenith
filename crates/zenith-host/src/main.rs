@@ -199,7 +199,13 @@ fn open_outside(url: &str) {
         }
         *last = Some(Instant::now());
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = Command::new("open");
+        c.arg(url);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
     let mut cmd = {
         let mut c = Command::new("xdg-open");
         c.arg(url);

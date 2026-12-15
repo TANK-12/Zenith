@@ -117,6 +117,11 @@ fn default_home() -> PathBuf {
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
+    #[cfg(target_os = "macos")]
+    {
+        return base.join("Library").join("Application Support").join("Zenith");
+    }
+    #[cfg(not(target_os = "macos"))]
     base.join(".local").join("share").join("zenith")
 }
 
@@ -144,15 +149,20 @@ fn is_repo_root(dir: &Path) -> bool {
 }
 
 /// Finds the Zenith folder beside `exe` or up to three folders above it,
-/// covering an unpacked release (`Zenith/zenithd.exe`, `Zenith/bin/zenithd`)
-/// and a Cargo build (`target/release/zenithd`) without baking a build path
-/// into the release binary.
+/// covering an unpacked release (`Zenith/zenithd.exe`, `Zenith/bin/zenithd`),
+/// a macOS `.app` bundle (`Zenith.app/Contents/MacOS/zenithd` with files in
+/// `Contents/Resources`), and a Cargo build (`target/release/zenithd`) without
+/// baking a build path into the release binary.
 pub fn repo_from_exe(exe: Option<PathBuf>) -> Option<PathBuf> {
     let start = exe?;
     let mut dir = start.parent()?;
     for _ in 0..4 {
         if is_repo_root(dir) {
             return Some(dir.to_path_buf());
+        }
+        let mac_resources = dir.join("Resources");
+        if is_repo_root(&mac_resources) {
+            return Some(mac_resources);
         }
         dir = dir.parent()?;
     }
