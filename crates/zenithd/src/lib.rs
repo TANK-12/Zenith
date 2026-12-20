@@ -38,6 +38,7 @@ pub mod settings;
 pub mod signin;
 pub mod studio;
 pub mod sysinfo;
+pub mod updates;
 pub mod util;
 pub mod wish;
 

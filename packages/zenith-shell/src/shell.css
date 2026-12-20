@@ -5011,3 +5011,430 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
 .zh-arch-grid {
   margin-top: var(--z-space-3);
 }
+
+/* Host Updates dialog (src/updates.js): pinned head/foot, scrollable body with
+   bottom scroll-fade cue, rem width scaling, crisp dark/light borders and button parity. */
+.z-dialog.zs-devices-dialog.zs-updates-dialog {
+  --upd-x: var(--z-space-5);
+  width: min(40rem, calc(100vw - 24px));
+  max-height: calc(100dvh - 40px);
+  overflow: hidden;
+  padding: 0;
+  border-color: var(--z-edge);
+  box-shadow: var(--z-shadow-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.z-dialog.zs-devices-dialog.zs-updates-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.zs-updates-dialog .zs-devices-head {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 0;
+  padding: var(--z-space-5) calc(var(--upd-x) - 6px) var(--z-space-3)
+    var(--upd-x);
+  align-items: flex-start;
+  border-bottom: 1px solid transparent;
+}
+
+.zs-updates-dialog[data-scrolled] .zs-devices-head {
+  border-bottom-color: var(--z-edge);
+}
+
+.zs-upd-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--z-space-1) var(--upd-x) var(--z-space-4);
+  scrollbar-width: thin;
+  scrollbar-color: var(--z-edge) transparent;
+}
+
+.zs-updates-dialog[data-scrolled]:not([data-more-below]) .zs-upd-scroll {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 18px,
+    #000 100%
+  );
+}
+
+.zs-updates-dialog[data-more-below]:not([data-scrolled]) .zs-upd-scroll {
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+}
+
+.zs-updates-dialog[data-scrolled][data-more-below] .zs-upd-scroll {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 18px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 18px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+}
+
+.zs-updates-dialog .zs-devices-help {
+  margin: 0 0 var(--z-space-3);
+  text-wrap: pretty;
+}
+
+.zs-updates-dialog .zs-devices-help[hidden] {
+  display: none;
+}
+
+.zs-upd-card,
+.zs-upd-offer,
+.zs-upd-rollback {
+  margin-top: var(--z-space-3);
+  padding: var(--z-space-4);
+  border: 1px solid var(--z-edge);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface);
+}
+
+.zs-upd-scroll > :first-child:not([hidden]),
+.zs-upd-scroll > [hidden] + :not([hidden]),
+.zs-upd-scroll > [hidden] + [hidden] + :not([hidden]) {
+  margin-top: 0;
+}
+
+.zs-upd-card {
+  background: var(--z-surface-2);
+}
+
+.zs-upd-card.is-compact {
+  padding: var(--z-space-3) var(--z-space-4);
+}
+
+.zs-upd-card.is-compact .zs-upd-msg {
+  font-size: var(--z-text-s);
+}
+
+.zs-updates-dialog .zs-chip {
+  font-size: var(--z-text-s);
+  border-color: var(--z-edge);
+}
+
+.zs-updates-dialog .zs-chip[data-tone="neutral"] {
+  background: var(--z-surface);
+}
+
+.zs-updates-dialog .zs-chip[data-tone="neutral"]::before {
+  background: var(--z-ink-2);
+}
+
+.zs-updates-dialog .z-btn {
+  height: auto;
+  min-height: var(--z-pill);
+  padding-block: 6px;
+  white-space: normal;
+  text-align: center;
+}
+
+.zs-upd-card .zs-quiet-btn,
+.zs-upd-confirm .zs-quiet-btn {
+  background: var(--z-surface);
+  border-color: var(--z-edge);
+}
+
+.zs-upd-err {
+  margin: var(--z-space-3) 0 0;
+  padding: var(--z-space-3) var(--z-space-4);
+  border: 1px solid color-mix(in oklab, var(--z-danger) 50%, var(--z-edge));
+  border-radius: var(--z-radius-m);
+  background: color-mix(in oklab, var(--z-danger) 8%, var(--z-surface));
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+}
+
+.zs-upd-err[hidden] {
+  display: none;
+}
+
+.zs-updates-dialog .zs-checks {
+  flex-direction: column;
+  gap: var(--z-space-1);
+}
+
+.zs-updates-dialog .zs-check {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.zs-updates-dialog .zs-check svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin-top: 0.22em;
+}
+
+.zs-upd-top {
+  display: flex;
+  align-items: first baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--z-space-2) var(--z-space-3);
+}
+
+.zs-upd-offer-title,
+.zs-upd-rollback-title {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-m);
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.zs-upd-offer-size,
+.zs-upd-checked,
+.zs-upd-next,
+.zs-upd-prog-line {
+  margin: var(--z-space-1) 0 0;
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.zs-upd-next {
+  margin-top: var(--z-space-3);
+  text-wrap: pretty;
+}
+
+.zs-upd-offer-size {
+  margin: 0;
+}
+
+.zs-upd-msg {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-help);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.zs-upd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2);
+  margin-top: var(--z-space-3);
+}
+
+.zs-upd-actions[hidden] {
+  display: none;
+}
+
+.zs-upd-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--z-space-2);
+  margin: var(--z-space-3) 0 0;
+  padding: var(--z-space-3) 0 0;
+  border-top: 1px solid var(--z-edge);
+}
+
+.zs-upd-meta-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 7.5rem) minmax(0, 1fr);
+  gap: var(--z-space-1) var(--z-space-3);
+  align-items: baseline;
+}
+
+.zs-upd-meta-k {
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+  font-weight: 500;
+}
+
+.zs-upd-meta-v {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.zs-upd-digest-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--z-space-2);
+}
+
+.zs-upd-mono,
+.zs-upd-cmd {
+  font-family: var(--z-font-mono);
+  font-size: var(--z-text-xs);
+  color: var(--z-ink);
+  background: var(--z-surface-2);
+  border: 1px solid var(--z-edge);
+  border-radius: var(--z-radius-s);
+  padding: 2px 8px;
+  overflow-wrap: anywhere;
+}
+
+.zs-upd-cmd-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-2);
+  margin-top: var(--z-space-3);
+  padding: var(--z-space-2) var(--z-space-3);
+  border: 1px solid var(--z-edge);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface-2);
+}
+
+.zs-upd-cmd-box .zs-upd-cmd {
+  flex: 1 1 14rem;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: var(--z-text-s);
+}
+
+.zs-upd-prog-wrap {
+  margin-top: var(--z-space-3);
+}
+
+.zs-upd-progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  appearance: none;
+  border: 1px solid var(--z-edge);
+  border-radius: var(--z-radius-pill);
+  background: var(--z-surface-2);
+  overflow: hidden;
+}
+
+.zs-upd-progress::-webkit-progress-bar {
+  background: var(--z-surface-2);
+}
+
+.zs-upd-progress::-webkit-progress-value {
+  background: var(--z-accent);
+  border-radius: var(--z-radius-pill);
+}
+
+.zs-upd-progress::-moz-progress-bar {
+  background: var(--z-accent);
+  border-radius: var(--z-radius-pill);
+}
+
+.zs-upd-confirm {
+  margin-top: var(--z-space-3);
+  padding: var(--z-space-3) var(--z-space-4);
+  border: 1px solid var(--z-border-strong);
+  border-radius: var(--z-radius-m);
+  background: var(--z-surface-2);
+}
+
+.zs-upd-confirm-text {
+  margin: 0;
+  color: var(--z-ink);
+  font-size: var(--z-text-help);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.zs-upd-event {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--z-space-3);
+  padding: var(--z-space-3) var(--z-space-4);
+  border: 1px solid color-mix(in oklab, var(--z-ok) 45%, var(--z-edge));
+  border-radius: var(--z-radius-m);
+  background: color-mix(in oklab, var(--z-ok) 8%, var(--z-surface));
+  color: var(--z-ink);
+  font-size: var(--z-text-s);
+  line-height: 1.45;
+}
+
+.zs-upd-event-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--z-space-2);
+}
+
+.zs-upd-event[hidden] {
+  display: none;
+}
+
+.zs-upd-event[data-result="auto-rolled-back"] {
+  border-color: color-mix(in oklab, var(--z-warn) 55%, var(--z-edge));
+  background: color-mix(in oklab, var(--z-warn) 10%, var(--z-surface));
+}
+
+.zs-upd-event svg {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  margin-top: 0.14em;
+  color: var(--z-ok);
+}
+
+.zs-upd-event[data-result="auto-rolled-back"] svg {
+  color: var(--z-warn);
+}
+
+.zs-upd-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--z-space-2);
+  margin: 0;
+  padding: var(--z-space-3) var(--upd-x);
+  border-top: 1px solid var(--z-edge);
+  color: var(--z-ink-2);
+  font-size: var(--z-text-s);
+}
+
+@media (max-width: 640px) {
+  .z-dialog.zs-devices-dialog.zs-updates-dialog {
+    --upd-x: var(--z-space-4);
+    margin: 12px auto calc(68px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px));
+  }
+
+  .zs-updates-dialog .z-btn {
+    min-height: max(36px, var(--z-pill));
+  }
+}
+
+@media (max-width: 520px) {
+  .zs-upd-meta-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

@@ -370,10 +370,17 @@ export async function home(page, ctx) {
     },
     ...(ctx.remote ? [] : [
       {
+        id: "updates",
+        label: "Updates",
+        icon: "download",
+        tip: "Desktop app updates, verification and one-move rollback",
+        action: () => ctx.openUpdates?.(),
+      },
+      {
         id: "changes",
         label: "Changes",
         icon: "history",
-        tip: "Versioned shell updates, checks and automatic rollback",
+        tip: "Versioned shell screen revisions, checks and automatic rollback",
         action: () => ctx.openChanges?.(),
       },
       {
@@ -754,10 +761,18 @@ export function settings(page, ctx) {
   scrimmage.type = "button";
   scrimmage.setAttribute("aria-haspopup", "dialog");
   scrimmage.addEventListener("click", () => ctx.openScrimmage?.());
+  const updates = tip(
+    el("button", "zs-link", "Updates"),
+    "Zenith app updates",
+    "Check for new desktop releases, verify packages and manage rollback",
+  );
+  updates.type = "button";
+  updates.setAttribute("aria-haspopup", "dialog");
+  updates.addEventListener("click", () => ctx.openUpdates?.());
   const changes = tip(
     el("button", "zs-link", "Changes"),
     "Changes",
-    "Versioned shell updates, gate checks and automatic rollback",
+    "Versioned shell screen revisions, gate checks and automatic rollback",
   );
   changes.type = "button";
   changes.setAttribute("aria-haspopup", "dialog");
@@ -771,7 +786,9 @@ export function settings(page, ctx) {
   mods.setAttribute("aria-haspopup", "dialog");
   mods.addEventListener("click", () => ctx.openMods?.());
   if (ctx.remote) links.append(devices, history, scrimmage);
-  else links.append(recovery, devices, history, changes, scrimmage, mods);
+  else {
+    links.append(recovery, devices, history, updates, changes, scrimmage, mods);
+  }
   bar.append(box, links);
   const none = el("p", "z-help zs-none");
   none.hidden = true;

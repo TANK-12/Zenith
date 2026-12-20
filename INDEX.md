@@ -82,6 +82,8 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Shell face: second scored design panel, round 2 (the last round allowed)](docs/reviews/2026-11-25-shell-panel-round-4.md)
 - [Shell face: third scored design panel, round 1 (after round 4's open items)](docs/reviews/2026-11-25-shell-panel-round-5.md)
 - [Shell face: third scored design panel, round 2 (passed at 8.61)](docs/reviews/2026-11-25-shell-panel-round-6.md)
+- [Host Updates dialog: scored design panel, round 1 (did not pass at 8.30)](docs/reviews/2026-12-20-updates-panel-round-1.md)
+- [Host Updates dialog: scored design panel, round 2 (passed at 8.70)](docs/reviews/2026-12-20-updates-panel-round-2.md)
 
 ### Plans
 
@@ -105,5 +107,5 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 | `bin/zenith-dev check` | Run docs, index, boundary, format, lint, type and (with --tests) test checks |
 | `bin/zenith-dev new` | Start a new unit from its area's template, then reindex |
 | `bin/zenith-dev status` | Show where status lives and the current phase from it |
-| `bin/zenith-dev release` | Audit the repo and pack relocatable release archives |
+| `bin/zenith-dev release` | Audit, pack and verify relocatable release archives |
 <!-- zenith-dev index: end -->

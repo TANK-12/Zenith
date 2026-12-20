@@ -323,6 +323,8 @@ export function carefulWhat(path = "", body = {}) {
     "/api/settings/restore": "Restoring earlier settings",
     "/api/settings/reset": "Resetting settings to their defaults",
     "/api/wishes/apply": "Applying this wish",
+    "/api/updates/apply": "Installing this Zenith update",
+    "/api/updates/rollback": "Switching Zenith back to the previous version",
   };
   return words[path] ?? "This";
 }

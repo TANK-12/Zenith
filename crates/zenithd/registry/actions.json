@@ -148,19 +148,35 @@
       "verb": "Open"
     },
     {
+      "id": "updates",
+      "title": "Updates",
+      "detail": "Desktop releases, verification and rollback",
+      "words": [
+        "updates",
+        "update",
+        "upgrade",
+        "release",
+        "new version",
+        "version",
+        "check for updates",
+        "install update",
+        "app update"
+      ],
+      "verb": "Open",
+      "local_only": true
+    },
+    {
       "id": "changes",
       "title": "Changes",
       "detail": "New versions of Zenith's screens, their checks and health",
       "words": [
         "changes",
         "change",
-        "updates",
-        "update",
+        "screen updates",
         "rollback",
         "roll back",
         "rolled back",
         "versions",
-        "version",
         "health",
         "what changed",
         "put back"

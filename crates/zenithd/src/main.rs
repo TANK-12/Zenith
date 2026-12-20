@@ -55,6 +55,26 @@ fn main() -> ExitCode {
         ["roll-forward", unit] => offline(config, |core| core.roll_forward(unit)),
         ["import", "--dry-run"] => import_dry_run(config),
         ["signin-reset"] => signin_reset(config),
+        ["finish-handoff", port_s, pid_s] => {
+            let Ok(port) = port_s.parse::<u16>() else {
+                eprintln!("zenithd finish-handoff: invalid port {port_s:?}");
+                return ExitCode::from(2);
+            };
+            let Ok(old_pid) = pid_s.parse::<u32>() else {
+                eprintln!("zenithd finish-handoff: invalid pid {pid_s:?}");
+                return ExitCode::from(2);
+            };
+            match zenithd::updates::run_finish_handoff(&config, port, old_pid) {
+                Ok(msg) => {
+                    println!("{msg}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("zenithd finish-handoff: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         ["import", ..] => {
             eprintln!(
                 "Only zenithd import --dry-run exists: bringing Forge's settings over waits until Emerson confirms ADR-008 (fresh copies, checked and redone)."

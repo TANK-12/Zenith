@@ -1,0 +1,95 @@
+{
+  "about": "Declarative host update sources, delivery channels and safety budgets (crates/zenithd/src/updates.rs). Adding a delivery channel is one entry under channels; private or source builds never fall through to the public feed.",
+  "product": "Zenith",
+  "repo": "TANK-12/Zenith",
+  "manifest_url": "https://github.com/TANK-12/Zenith/releases/latest/download/release-manifest.json",
+  "allowed_hosts": [
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com"
+  ],
+  "allowed_url_prefixes": [
+    "https://github.com/TANK-12/Zenith/releases/download/",
+    "https://objects.githubusercontent.com/",
+    "https://release-assets.githubusercontent.com/"
+  ],
+  "limits": {
+    "max_manifest_bytes": 262144,
+    "max_package_bytes": 134217728,
+    "min_free_bytes": 67108864,
+    "max_unpacked_bytes": 268435456,
+    "max_archive_entries": 5000,
+    "connect_timeout_secs": 10,
+    "download_timeout_secs": 300,
+    "max_redirects": 5
+  },
+  "channels": [
+    {
+      "id": "linux-x86_64",
+      "os": "linux",
+      "arch": "x86_64",
+      "format": "tar.gz",
+      "filename_pattern": "zenith-{version}-linux-x86_64.tar.gz",
+      "label": "Linux x86-64 · Archive (.tar.gz)",
+      "install_mode": "side-by-side",
+      "binary_format": "elf-x86_64",
+      "host_rel": "bin/zenith-host",
+      "daemon_rel": "bin/zenithd",
+      "launcher_rel": "bin/zenith",
+      "next_step": "Unpacks side-by-side, runs a first-start check, keeps the previous copy for one-move rollback and restarts Zenith cleanly."
+    },
+    {
+      "id": "windows-x86_64-setup",
+      "os": "windows",
+      "arch": "x86_64",
+      "format": "exe",
+      "filename_pattern": "Zenith-Setup-{version}.exe",
+      "label": "Windows x64 · Setup installer (.exe)",
+      "install_mode": "os-handoff",
+      "binary_format": "pe-x86_64",
+      "host_rel": "zenith.exe",
+      "daemon_rel": "zenithd.exe",
+      "next_step": "Opens the verified Windows Setup installer after rechecking its SHA-256 digest. Windows asks for normal confirmation and keeps your settings and saves in %LOCALAPPDATA%\\Zenith."
+    },
+    {
+      "id": "windows-x86_64",
+      "os": "windows",
+      "arch": "x86_64",
+      "format": "zip",
+      "filename_pattern": "zenith-{version}-windows-x86_64.zip",
+      "label": "Windows x64 · Portable archive (.zip)",
+      "install_mode": "side-by-side",
+      "binary_format": "pe-x86_64",
+      "host_rel": "zenith.exe",
+      "daemon_rel": "zenithd.exe",
+      "next_step": "Verifies and unpacks the portable folder beside this copy so your previous copy and Zenith data stay intact for rollback."
+    },
+    {
+      "id": "macos-universal",
+      "os": "macos",
+      "arch": "universal",
+      "format": "dmg",
+      "filename_pattern": "Zenith-{version}-macos-universal.dmg",
+      "label": "macOS Universal · Disk image (.dmg)",
+      "install_mode": "os-handoff",
+      "binary_format": "dmg",
+      "host_rel": "Contents/MacOS/zenith-host",
+      "daemon_rel": "Contents/MacOS/zenithd",
+      "next_step": "Opens the verified disk image after rechecking its SHA-256 digest so you can drag Zenith into Applications. Your settings stay in ~/Library/Application Support/Zenith."
+    },
+    {
+      "id": "macos-homebrew",
+      "os": "macos",
+      "arch": "universal",
+      "format": "dmg",
+      "filename_pattern": "Zenith-{version}-macos-universal.dmg",
+      "upstream_target": "macos-universal",
+      "label": "macOS · Managed by Homebrew",
+      "install_mode": "package-manager",
+      "manager": "Homebrew",
+      "command": "brew upgrade --cask zenith",
+      "cask": "TANK-12/homebrew-tap/zenith",
+      "next_step": "This copy is managed by Homebrew. Run the command below in Terminal so Homebrew keeps ownership and your Zenith data stays intact."
+    }
+  ]
+}

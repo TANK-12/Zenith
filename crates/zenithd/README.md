@@ -18,10 +18,13 @@ offers opt-in paired reach, and watches Phase 2 gated changes. Standard library 
   `mods/` (`src/wish.rs`, `src/seed.rs`, `src/mods.rs`), and Reach (`src/devices.rs`).
 - Phase 2 loop: versioned faces (`registry/faces.json`), static gates
   (`registry/gates.json`), ring 0 watch (`faces/health.js`) and auto-rollback.
+- Host updates (`src/updates.rs`, `registry/updates.json`): binary-bound provenance,
+  strict manifest and SHA-256 verification, safe archive checks, OS/Homebrew handoff,
+  supervised side-by-side restart (`finish-handoff`) and one-move rollback.
 
 ## Public entry points
 - `src/main.rs`: `zenithd [serve] [--safe-mode]`, `status`, `recover`,
-  `rollback UNIT`, `roll-forward UNIT`, `import --dry-run`, `signin-reset`.
+  `rollback UNIT`, `roll-forward UNIT`, `import --dry-run`, `signin-reset`, `finish-handoff`.
 - `src/lib.rs`: `Server::bind(Config)`, `run`, `core::Core`.
 - Environment: `ZENITH_HOME`, `ZENITH_REPO`, `ZENITH_PORT` (47860),
   `ZENITH_REACH_PORT` (47861), `FORGE_ROOT`, `FORGE_STORE_APPS`, `FORGE_SOCKET`.

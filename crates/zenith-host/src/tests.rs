@@ -14,7 +14,7 @@ const HEALTH: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConte
 
 /// The answer a zenithd gives with no process id (as older builds do).
 fn zenithd() -> Answer {
-    Answer::Zenithd(Health { pid: None })
+    Answer::Zenithd(Health::default())
 }
 
 /// A folder for one test, removed when it ends.
@@ -100,10 +100,17 @@ fn port_comes_from_zenith_port_or_the_default() {
 
 #[test]
 fn only_zenithd_health_counts_as_zenithd() {
-    assert_eq!(read_health(HEALTH), Some(Health { pid: None }));
+    assert_eq!(read_health(HEALTH), Some(Health::default()));
     let with_pid = "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n\r\n\
                     {\"name\":\"zenithd\",\"version\":\"0.0.0\",\"pid\":4242,\"store\":\"open\"}";
-    assert_eq!(read_health(with_pid), Some(Health { pid: Some(4242) }));
+    assert_eq!(
+        read_health(with_pid),
+        Some(Health {
+            pid: Some(4242),
+            version: Some("0.0.0".into()),
+            ..Health::default()
+        })
+    );
     let json = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n";
     let not = [
         "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\n\r\n{\"name\":\"zenithd\"}"
@@ -423,7 +430,7 @@ fn two_windows_at_once_share_one_zenithd() {
     );
     // Exactly one zenithd answers, and it is the one a window said it started (if any).
     match probe(port, Duration::from_millis(500)) {
-        Answer::Zenithd(Health { pid: Some(pid) }) => {
+        Answer::Zenithd(Health { pid: Some(pid), .. }) => {
             if let Some(s) = started.first() {
                 assert_eq!(*s, pid);
             }
@@ -595,4 +602,360 @@ fn enable_safe_mode_sends_session_token_to_running_zenithd() {
 
     assert!(enable_safe_mode(port, Duration::from_secs(2)).is_ok());
     assert!(handle.join().unwrap());
+}
+
+#[test]
+fn read_health_and_service_matching_detect_stale_and_other_homes() {
+    let raw = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n\
+               {\"name\":\"zenithd\",\"version\":\"0.1.0\",\"pid\":99,\"home\":\"aaaa1111bbbb2222\",\"exeId\":\"cccc3333dddd4444\"}";
+    let h = read_health(raw).unwrap();
+    assert_eq!(h.pid, Some(99));
+    assert_eq!(h.version.as_deref(), Some("0.1.0"));
+    assert_eq!(h.home.as_deref(), Some("aaaa1111bbbb2222"));
+    assert_eq!(h.exe_id.as_deref(), Some("cccc3333dddd4444"));
+
+    let expected = ExpectedService {
+        version: "0.1.0".into(),
+        home: PathBuf::from("/tmp/zenith-a"),
+        home_id: "aaaa1111bbbb2222".into(),
+        exe_id: Some("cccc3333dddd4444".into()),
+    };
+    assert_eq!(health_matches(&h, &expected), ServiceMatch::Matches);
+
+    let other_home = ExpectedService {
+        home_id: "ffff9999eeee8888".into(),
+        ..expected.clone()
+    };
+    assert_eq!(health_matches(&h, &other_home), ServiceMatch::DifferentHome);
+
+    let newer_host = ExpectedService {
+        version: "0.2.0".into(),
+        ..expected.clone()
+    };
+    assert!(matches!(
+        health_matches(&h, &newer_host),
+        ServiceMatch::StaleBuild { .. }
+    ));
+
+    let same_ver_new_bin = ExpectedService {
+        exe_id: Some("1111222233334444".into()),
+        ..expected
+    };
+    assert!(matches!(
+        health_matches(&h, &same_ver_new_bin),
+        ServiceMatch::StaleBuild { .. }
+    ));
+}
+
+#[test]
+fn ensure_matching_refuses_different_home_and_unverified_stale_daemon() {
+    let dir = TempDir::new("refuse-stale");
+    let hid = home_id(&dir.0);
+    // 1. Different home on port is refused without stopping anything.
+    let other_body =
+        r#"{"name":"zenithd","version":"0.1.0","pid":999999,"home":"deadbeef00001111"}"#;
+    let other_resp: &'static str = Box::leak(
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            other_body.len(),
+            other_body
+        )
+        .into_boxed_str(),
+    );
+    let port1 = serve(Some(other_resp));
+    let expected = ExpectedService {
+        version: "0.2.0".into(),
+        home: dir.0.clone(),
+        home_id: hid.clone(),
+        exe_id: Some("1111222233334444".into()),
+    };
+    let err1 = ensure_matching(
+        port1,
+        Path::new("/nonexistent/zenithd"),
+        None,
+        Duration::from_secs(1),
+        Some(&expected),
+    )
+    .unwrap_err();
+    assert!(err1.contains("different Zenith data folder"), "{err1}");
+
+    // 2. Spoofed stale health with our home hash but NO runtime/service.json and NO real
+    //    owned zenithd PID must be refused — never killed on health JSON alone.
+    let spoof_body = format!(r#"{{"name":"zenithd","version":"0.0.0","pid":1,"home":"{hid}"}}"#);
+    let spoof_resp: &'static str = Box::leak(
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            spoof_body.len(),
+            spoof_body
+        )
+        .into_boxed_str(),
+    );
+    let port2 = serve(Some(spoof_resp));
+    let err2 = ensure_matching(
+        port2,
+        Path::new("/nonexistent/zenithd"),
+        None,
+        Duration::from_secs(1),
+        Some(&expected),
+    )
+    .unwrap_err();
+    assert!(err2.contains("could not be verified"), "{err2}");
+}
+
+#[test]
+fn authenticated_shutdown_stops_stale_zenithd_with_matching_service_key() {
+    let dir = TempDir::new("auth-stop");
+    let hid = home_id(&dir.0);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    fs::create_dir_all(dir.0.join("runtime")).unwrap();
+    fs::write(
+        dir.0.join("runtime/service.json"),
+        format!(
+            r#"{{"pid":4242,"port":{port},"home":"{hid}","version":"0.1.0","controlKey":"{key}"}}"#
+        ),
+    )
+    .unwrap();
+
+    let h = thread::spawn(move || {
+        let mut saw_shutdown = false;
+        for _ in 0..2 {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let resp = if req.starts_with("GET /api/session") {
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 19\r\nConnection: close\r\n\r\n{\"token\":\"tok9999\"}"
+                    .to_string()
+            } else {
+                saw_shutdown = req.starts_with("POST /api/system/shutdown")
+                    && req.contains("X-Zenith-Token: tok9999")
+                    && req.contains(&format!("X-Zenith-Control: {key}"))
+                    && !req.contains("Origin:");
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 27\r\nConnection: close\r\n\r\n{\"ok\":true,\"stopping\":true}"
+                    .to_string()
+            };
+            let _ = s.write_all(resp.as_bytes());
+        }
+        // Listener drops here, releasing the port.
+        saw_shutdown
+    });
+
+    let expected = ExpectedService {
+        version: "0.2.0".into(),
+        home: dir.0.clone(),
+        home_id: home_id(&dir.0),
+        exe_id: Some("aaaa1111bbbb2222".into()),
+    };
+    let health = Health {
+        pid: Some(4242),
+        version: Some("0.1.0".into()),
+        home: Some(expected.home_id.clone()),
+        exe_id: None,
+    };
+    assert!(stop_verified_stale(port, &health, &expected, "running 0.1.0").is_ok());
+    assert!(h.join().unwrap());
+}
+
+#[test]
+fn verified_handoff_host_checks_pretty_json_escapes_product_and_sha256() {
+    let dir = TempDir::new("handoff-verify");
+    let bundle = dir.0.join("bundle");
+    fs::create_dir_all(bundle.join("bin")).unwrap();
+    fs::create_dir_all(dir.0.join("updates")).unwrap();
+    let host_bin = bundle.join("bin/zenith-host");
+    fs::write(&host_bin, b"REAL_HOST_BINARY").unwrap();
+    let digest = sha256_hex(b"REAL_HOST_BINARY");
+    // Pretty-printed JSON matching Python's json.dumps(..., indent=2) output.
+    fs::write(
+        bundle.join("zenith-release.json"),
+        format!(
+            "{{\n  \"schema\": 1,\n  \"product\": \"Zenith\",\n  \"version\": \"0.2.0\",\n  \"binaries\": {{\n    \"zenith-host\": \"{digest}\"\n  }}\n}}\n"
+        ),
+    )
+    .unwrap();
+    let esc = |p: &Path| p.to_string_lossy().replace('\\', "\\\\");
+    fs::write(
+        dir.0.join("updates/handoff.json"),
+        format!(
+            "{{\n  \"version\": \"0.2.0\",\n  \"port\": 47860,\n  \"bundlePath\": \"{}\",\n  \"hostPath\": \"{}\"\n}}\n",
+            esc(&bundle),
+            esc(&host_bin)
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(
+        verified_handoff_host(&dir.0, "0.2.0", 47860),
+        Some(fs::canonicalize(&host_bin).unwrap())
+    );
+
+    // Wrong product must be refused.
+    fs::write(
+        bundle.join("zenith-release.json"),
+        format!(
+            "{{\n  \"schema\": 1,\n  \"product\": \"OtherApp\",\n  \"version\": \"0.2.0\",\n  \"binaries\": {{\n    \"zenith-host\": \"{digest}\"\n  }}\n}}\n"
+        ),
+    )
+    .unwrap();
+    assert_eq!(verified_handoff_host(&dir.0, "0.2.0", 47860), None);
+
+    // Top-level zenith-host outside binaries must be refused.
+    fs::write(
+        bundle.join("zenith-release.json"),
+        format!(
+            "{{\n  \"schema\": 1,\n  \"product\": \"Zenith\",\n  \"version\": \"0.2.0\",\n  \"zenith-host\": \"{digest}\"\n}}\n"
+        ),
+    )
+    .unwrap();
+    assert_eq!(verified_handoff_host(&dir.0, "0.2.0", 47860), None);
+
+    // Restore valid provenance and tamper binary -> refused.
+    fs::write(
+        bundle.join("zenith-release.json"),
+        format!(
+            "{{\n  \"schema\": 1,\n  \"product\": \"Zenith\",\n  \"version\": \"0.2.0\",\n  \"binaries\": {{\n    \"zenith-host\": \"{digest}\"\n  }}\n}}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(&host_bin, b"TAMPERED_HOST").unwrap();
+    assert_eq!(verified_handoff_host(&dir.0, "0.2.0", 47860), None);
+}
+
+#[test]
+fn active_delegation_and_pending_handoff_ttl_work_safely() {
+    let dir = TempDir::new("active-delegate");
+    let old_bundle = dir.0.join("old-0.1.0");
+    let new_bundle = dir.0.join("new-0.2.0");
+    let src_bundle = dir.0.join("src-checkout");
+    fs::create_dir_all(old_bundle.join("bin")).unwrap();
+    fs::create_dir_all(new_bundle.join("bin")).unwrap();
+    fs::create_dir_all(src_bundle.join("bin")).unwrap();
+    fs::create_dir_all(src_bundle.join(".git")).unwrap();
+    fs::create_dir_all(dir.0.join("updates")).unwrap();
+
+    let old_host = old_bundle.join("bin/zenith-host");
+    let new_host = new_bundle.join("bin/zenith-host");
+    let src_host = src_bundle.join("bin/zenith-host");
+    fs::write(&old_host, b"HOST_010").unwrap();
+    fs::write(&new_host, b"HOST_020").unwrap();
+    fs::write(&src_host, b"HOST_SRC").unwrap();
+
+    let d1 = sha256_hex(b"HOST_010");
+    let d2 = sha256_hex(b"HOST_020");
+    fs::write(
+        old_bundle.join("zenith-release.json"),
+        format!(
+            "{{\n  \"schema\": 1,\n  \"product\": \"Zenith\",\n  \"version\": \"0.1.0\",\n  \"binaries\": {{\n    \"zenith-host\": \"{d1}\"\n  }}\n}}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        new_bundle.join("zenith-release.json"),
+        format!(
+            "{{\n  \"schema\": 1,\n  \"product\": \"Zenith\",\n  \"version\": \"0.2.0\",\n  \"binaries\": {{\n    \"zenith-host\": \"{d2}\"\n  }}\n}}\n"
+        ),
+    )
+    .unwrap();
+
+    let esc = |p: &Path| p.to_string_lossy().replace('\\', "\\\\");
+    fs::write(
+        dir.0.join("updates/state.json"),
+        format!(
+            "{{\n  \"active\": {{\n    \"version\": \"0.2.0\",\n    \"bundlePath\": \"{}\",\n    \"hostPath\": \"{}\"\n  }},\n  \"pending\": {{\n    \"action\": \"upgrade\",\n    \"startedAt\": 100000\n  }}\n}}\n",
+            esc(&new_bundle),
+            esc(&new_host)
+        ),
+    )
+    .unwrap();
+
+    // Packaged 0.1.0 delegates to verified active 0.2.0.
+    let canon_new = fs::canonicalize(&new_host).unwrap();
+    assert_eq!(
+        should_delegate_active(Some(&old_host), &dir.0, false, false),
+        Some(canon_new.clone())
+    );
+    // Already running 0.2.0 does not re-delegate.
+    assert_eq!(
+        should_delegate_active(Some(&new_host), &dir.0, false, false),
+        None
+    );
+    // Loop guard and explicit ZENITHD override prevent delegation.
+    assert_eq!(
+        should_delegate_active(Some(&old_host), &dir.0, true, false),
+        None
+    );
+    assert_eq!(
+        should_delegate_active(Some(&old_host), &dir.0, false, true),
+        None
+    );
+    // Source checkout never delegates to an installed package.
+    assert_eq!(
+        should_delegate_active(Some(&src_host), &dir.0, false, false),
+        None
+    );
+
+    // Manually installed newer 0.3.0 or private 0.1.0 build must NEVER downgrade back to 0.2.0.
+    let newer_bundle = dir.0.join("manual-0.3.0");
+    fs::create_dir_all(newer_bundle.join("bin")).unwrap();
+    let newer_host = newer_bundle.join("bin/zenith-host");
+    fs::write(&newer_host, b"HOST_030").unwrap();
+    let d3 = sha256_hex(b"HOST_030");
+    fs::write(
+        newer_bundle.join("zenith-release.json"),
+        format!(
+            "{{\n  \"schema\": 1,\n  \"product\": \"Zenith\",\n  \"version\": \"0.3.0\",\n  \"visibility\": \"public\",\n  \"binaries\": {{\n    \"zenith-host\": \"{d3}\"\n  }}\n}}\n"
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        should_delegate_active(Some(&newer_host), &dir.0, false, false),
+        None
+    );
+
+    let priv_bundle = dir.0.join("private-0.1.0");
+    fs::create_dir_all(priv_bundle.join("bin")).unwrap();
+    let priv_host = priv_bundle.join("bin/zenith-host");
+    fs::write(&priv_host, b"HOST_PRIV").unwrap();
+    let dp = sha256_hex(b"HOST_PRIV");
+    fs::write(
+        priv_bundle.join("zenith-release.json"),
+        format!(
+            "{{\n  \"schema\": 1,\n  \"product\": \"Zenith\",\n  \"version\": \"0.1.0\",\n  \"visibility\": \"private\",\n  \"binaries\": {{\n    \"zenith-host\": \"{dp}\"\n  }}\n}}\n"
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        should_delegate_active(Some(&priv_host), &dir.0, false, false),
+        None
+    );
+
+    // Rollback case: active is 0.1.0 and previous is 0.2.0 -> launching 0.2.0 delegates back to 0.1.0.
+    fs::write(
+        dir.0.join("updates/state.json"),
+        format!(
+            "{{\n  \"active\": {{\n    \"version\": \"0.1.0\",\n    \"bundlePath\": \"{}\",\n    \"hostPath\": \"{}\"\n  }},\n  \"previous\": {{\n    \"version\": \"0.2.0\",\n    \"bundlePath\": \"{}\",\n    \"hostPath\": \"{}\"\n  }},\n  \"pending\": {{\n    \"action\": \"upgrade\",\n    \"startedAt\": 100000\n  }}\n}}\n",
+            esc(&old_bundle),
+            esc(&old_host),
+            esc(&new_bundle),
+            esc(&new_host)
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        should_delegate_active(Some(&new_host), &dir.0, false, false),
+        Some(fs::canonicalize(&old_host).unwrap())
+    );
+
+    // Pending handoff expires cleanly after PENDING_HANDOFF_TTL_MS.
+    assert!(pending_handoff_active_at(&dir.0, 105_000));
+    assert!(pending_handoff_active_at(
+        &dir.0,
+        100_000 + PENDING_HANDOFF_TTL_MS
+    ));
+    assert!(!pending_handoff_active_at(
+        &dir.0,
+        100_000 + PENDING_HANDOFF_TTL_MS + 1
+    ));
 }

@@ -112,6 +112,10 @@ impl Scratch {
             "crates/zenithd/registry/desk.json",
             include_str!("../registry/desk.json"),
         );
+        w(
+            "crates/zenithd/registry/updates.json",
+            include_str!("../registry/updates.json"),
+        );
         w("packages/zenith-ui/src/settings.json", SETTINGS);
         w(
             "packages/zenith-shell/src/settings.json",
@@ -3565,4 +3569,530 @@ fn rust_hub_merges_native_and_forge_apps_and_gates_lock_and_tokens() {
     assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
     assert_eq!(c.get("/api/hub").status, 423);
     assert_eq!(c.get("/api/app/pulse").status, 423);
+}
+
+#[test]
+fn updates_routes_enforce_local_only_origin_token_lock_and_source_exclusion() {
+    let s = Scratch::new();
+    let mut cfg = s.config();
+    cfg.reach_port = 0;
+    let server = Server::bind(cfg).unwrap();
+    let port = server.port();
+    let token = server.token();
+    let _bg = std::thread::spawn(move || server.run());
+    let c = Client { port, token };
+
+    // 1. Source/test binary is ineligible and makes zero public requests.
+    let status = c.get("/api/updates");
+    assert_eq!(status.status, 200);
+    let body = status.json();
+    assert_eq!(
+        body.get("installed").and_then(|i| i.get("eligible")),
+        Some(&Value::Bool(false))
+    );
+    assert_eq!(body.str_of("phase"), Some("ineligible"));
+    assert_eq!(c.post("/api/updates/check", "{}").status, 403);
+
+    // 2. Ask search for "updates" returns Updates (not Changes).
+    let search = c.get("/api/search?q=updates");
+    assert_eq!(search.status, 200);
+    assert!(
+        search.text().contains("\"action\":\"updates\""),
+        "expected updates action in search: {}",
+        search.text()
+    );
+
+    // 3. Cross-origin GET and wrong-token/wrong-origin POST are refused.
+    let cross = c.raw(
+        format!(
+            "GET /api/updates HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nSec-Fetch-Site: cross-site\r\nConnection: close\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    assert_eq!(cross.status, 403);
+    let bad_tok = c.raw(
+        format!(
+            "POST /api/updates/check HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Zenith-Token: wrong\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        )
+        .as_bytes(),
+    );
+    assert_eq!(bad_tok.status, 403);
+
+    // 4. Locking gates GET and POST /api/updates* behind 423.
+    assert_eq!(
+        c.post("/api/signin/set", r#"{"passcode":"upd-lock-pass"}"#)
+            .status,
+        200
+    );
+    assert_eq!(c.post("/api/signin/lock", "{}").status, 200);
+    assert_eq!(c.get("/api/updates").status, 423);
+    assert_eq!(c.post("/api/updates/check", "{}").status, 423);
+
+    // 5. Authenticated local shutdown rejects web Origin and wrong control key,
+    //    then succeeds with the real runtime/service.json controlKey even while locked.
+    let key_doc =
+        json::parse(&fs::read_to_string(s.root.join("home/runtime/service.json")).unwrap())
+            .unwrap();
+    let control_key = key_doc.str_of("controlKey").unwrap().to_string();
+    let web_stop = c.raw(
+        format!(
+            "POST /api/system/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-Zenith-Token: {}\r\nX-Zenith-Control: {control_key}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+            c.token
+        )
+        .as_bytes(),
+    );
+    assert_eq!(web_stop.status, 403);
+    let bad_key = c.raw(
+        format!(
+            "POST /api/system/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Zenith-Token: {}\r\nX-Zenith-Control: wrong\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+            c.token
+        )
+        .as_bytes(),
+    );
+    assert_eq!(bad_key.status, 403);
+    let good_stop = c.raw(
+        format!(
+            "POST /api/system/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Zenith-Token: {}\r\nX-Zenith-Control: {control_key}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+            c.token
+        )
+        .as_bytes(),
+    );
+    assert_eq!(good_stop.status, 200);
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+}
+
+#[test]
+fn updates_routes_refuse_paired_remote_devices() {
+    let s = Scratch::new();
+    let mut cfg = s.config();
+    cfg.reach_port = 0;
+    let server = std::sync::Arc::new(Server::bind(cfg).unwrap());
+    let port = server.port();
+    let token = server.token();
+    let c = Client { port, token };
+    let running = std::sync::Arc::clone(&server);
+    let _bg = std::thread::spawn(move || running.run());
+
+    assert_eq!(
+        c.post("/api/settings", r#"{"changes":{"reach.lan":true}}"#)
+            .status,
+        200
+    );
+    let dev = c.post("/api/devices/code", "{}").json();
+    let code = dev
+        .get("pairing")
+        .and_then(|p| p.str_of("code"))
+        .unwrap()
+        .to_string();
+    let reach_port = server.reach_port().unwrap();
+    let rc = Client {
+        port: reach_port,
+        token: c.token.clone(),
+    };
+    let host = format!("192.168.1.50:{reach_port}");
+    let form = format!("code={code}&device_name=TestPhone");
+    let paired = rc.raw(
+        format!(
+            "POST /pair HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{form}",
+            form.len()
+        )
+        .as_bytes(),
+    );
+    assert_eq!(paired.status, 303);
+    let cookie = paired
+        .head
+        .lines()
+        .find_map(|l| {
+            l.strip_prefix("Set-Cookie: ")
+                .or_else(|| l.strip_prefix("set-cookie: "))
+                .map(|v| v.split(';').next().unwrap().to_string())
+        })
+        .unwrap();
+    let rem_get = rc.raw(
+        format!(
+            "GET /api/updates HTTP/1.1\r\nHost: {host}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    assert_eq!(rem_get.status, 403);
+    let rem_post = rc.raw(
+        format!(
+            "POST /api/updates/check HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nSec-Fetch-Site: same-origin\r\nCookie: {cookie}\r\nX-Zenith-Token: {}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+            c.token
+        )
+        .as_bytes(),
+    );
+    assert_eq!(rem_post.status, 403);
+}
+
+#[test]
+fn updates_loopback_covers_offline_corrupt_traversal_cancel_and_verified_stage() {
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    let s = Scratch::new();
+
+    // Build a valid minimal Linux tar.gz and a malicious traversal tar.gz using `tar` + `gzip`.
+    let make_elf = || {
+        let mut out = vec![0u8; 160];
+        out[0..4].copy_from_slice(b"\x7fELF");
+        out[4] = 2;
+        out[5] = 1;
+        out[6] = 1;
+        out[16..18].copy_from_slice(&2u16.to_le_bytes());
+        out[18..20].copy_from_slice(&0x3Eu16.to_le_bytes());
+        out[32..40].copy_from_slice(&64u64.to_le_bytes());
+        out[52..54].copy_from_slice(&64u16.to_le_bytes());
+        out[54..56].copy_from_slice(&56u16.to_le_bytes());
+        out[56..58].copy_from_slice(&1u16.to_le_bytes());
+        out[64..68].copy_from_slice(&1u32.to_le_bytes());
+        out[68..72].copy_from_slice(&5u32.to_le_bytes());
+        out[96..104].copy_from_slice(&160u64.to_le_bytes());
+        out[104..112].copy_from_slice(&160u64.to_le_bytes());
+        out
+    };
+    let elf = make_elf();
+    let elf_sha = crate::crypto::hex(&crate::crypto::sha256(&elf));
+
+    let pkg_root = s.root.join("pkg-src/zenith-0.2.0-linux-x86_64");
+    fs::create_dir_all(pkg_root.join("bin")).unwrap();
+    fs::create_dir_all(pkg_root.join("crates/zenithd/registry")).unwrap();
+    fs::write(pkg_root.join("bin/zenithd"), &elf).unwrap();
+    fs::write(pkg_root.join("bin/zenith-host"), &elf).unwrap();
+    fs::write(
+        pkg_root.join("crates/zenithd/registry/updates.json"),
+        include_str!("../registry/updates.json"),
+    )
+    .unwrap();
+    let prov_json = format!(
+        r#"{{"schema":1,"product":"Zenith","version":"0.2.0","channel":"stable","target":"linux-x86_64","os":"linux","arch":"x86_64","visibility":"public","repo":"TANK-12/Zenith","binaries":{{"zenithd":"{elf_sha}","zenith-host":"{elf_sha}"}},"build_id":"fedcba9876543210"}}"#
+    );
+    fs::write(pkg_root.join("zenith-release.json"), &prov_json).unwrap();
+    let good_tar = s.root.join("good.tar.gz");
+    let st = std::process::Command::new("tar")
+        .args(["-czf"])
+        .arg(&good_tar)
+        .arg("-C")
+        .arg(s.root.join("pkg-src"))
+        .arg("zenith-0.2.0-linux-x86_64")
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let good_bytes = fs::read(&good_tar).unwrap();
+    let good_sha = crate::crypto::hex(&crate::crypto::sha256(&good_bytes));
+
+    // Malicious tar with `../escape.txt`
+    let mut bad_tar_raw = Vec::new();
+    let mut hdr = [0u8; 512];
+    let bad_name = b"zenith-0.2.0-linux-x86_64/../escape.txt";
+    hdr[..bad_name.len()].copy_from_slice(bad_name);
+    hdr[100..108].copy_from_slice(b"0000644\0");
+    hdr[124..136].copy_from_slice(b"00000000004\0");
+    hdr[156] = b'0';
+    hdr[148..156].copy_from_slice(b"        ");
+    let csum: u64 = hdr.iter().map(|&b| u64::from(b)).sum();
+    let csum_s = format!("{csum:06o}\0 ");
+    hdr[148..156].copy_from_slice(csum_s.as_bytes());
+    bad_tar_raw.extend_from_slice(&hdr);
+    let mut data_blk = [0u8; 512];
+    data_blk[..4].copy_from_slice(b"evil");
+    bad_tar_raw.extend_from_slice(&data_blk);
+    bad_tar_raw.extend_from_slice(&[0u8; 1024]);
+    let mut gz_child = std::process::Command::new("gzip")
+        .arg("-c")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    gz_child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(&bad_tar_raw)
+        .unwrap();
+    let bad_tar_bytes = gz_child.wait_with_output().unwrap().stdout;
+    let bad_tar_sha = crate::crypto::hex(&crate::crypto::sha256(&bad_tar_bytes));
+
+    // Controllable mock loopback release server.
+    #[derive(Clone)]
+    struct MockFeed {
+        manifest: String,
+        asset: Vec<u8>,
+        slow_ms: u64,
+    }
+    let feed_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let feed_port = feed_listener.local_addr().unwrap().port();
+    let manifest_url = format!("http://127.0.0.1:{feed_port}/release-manifest.json");
+    let asset_url = format!("http://127.0.0.1:{feed_port}/zenith-0.2.0-linux-x86_64.tar.gz");
+    let feed = Arc::new(Mutex::new(MockFeed {
+        manifest: "{}".into(),
+        asset: Vec::new(),
+        slow_ms: 0,
+    }));
+    let feed_bg = Arc::clone(&feed);
+    std::thread::spawn(move || {
+        for conn in feed_listener.incoming().flatten() {
+            let mut s = conn;
+            let mut buf = [0u8; 2048];
+            let n = s.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let cfg = feed_bg.lock().unwrap().clone();
+            if req.starts_with("GET /release-manifest.json") {
+                let body = cfg.manifest.as_bytes();
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = s.write_all(head.as_bytes());
+                let _ = s.write_all(body);
+            } else if req.starts_with("GET /zenith-0.2.0-linux-x86_64.tar.gz") {
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    cfg.asset.len()
+                );
+                let _ = s.write_all(head.as_bytes());
+                if cfg.slow_ms > 0 {
+                    for chunk in cfg.asset.chunks(64) {
+                        if s.write_all(chunk).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(cfg.slow_ms));
+                    }
+                } else {
+                    let _ = s.write_all(&cfg.asset);
+                }
+            } else {
+                let _ = s.write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+            }
+        }
+    });
+
+    let wait_idle = |c: &Client| -> Value {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5) {
+            let v = c.get("/api/updates").json();
+            if v.get("busy") == Some(&Value::Bool(false)) {
+                return v;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        c.get("/api/updates").json()
+    };
+
+    // Start offline test first against an unreachable port.
+    let dead_port = {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let make_prov = |url: String| crate::updates::Provenance {
+        version: "0.1.0".into(),
+        kind: "public".into(),
+        eligible: true,
+        reason: "Verified test bundle".into(),
+        visibility: "public".into(),
+        channel_id: "linux-x86_64".into(),
+        channel_label: "Linux x86-64 · Archive (.tar.gz)".into(),
+        manifest_target: "linux-x86_64".into(),
+        install_mode: "side-by-side".into(),
+        os: "linux".into(),
+        arch: "x86_64".into(),
+        managed_by: None,
+        manager_command: None,
+        next_step: "Side-by-side upgrade.".into(),
+        build_id: "0123456789abcdef".into(),
+        manifest_url: Some(url),
+        is_loopback_feed: true,
+        bundle_root: Some(s.root.join("repo")),
+        daemon_path: None,
+        host_path: None,
+    };
+
+    // Offline check -> phase == "offline".
+    let off_srv = Server::bind_with_provenance(
+        s.config(),
+        Some(make_prov(format!(
+            "http://127.0.0.1:{dead_port}/release-manifest.json"
+        ))),
+    )
+    .unwrap();
+    let off_c = Client {
+        port: off_srv.port(),
+        token: off_srv.token(),
+    };
+    std::thread::spawn(move || off_srv.run());
+    assert_eq!(off_c.post("/api/updates/check", "{}").status, 200);
+    assert_eq!(wait_idle(&off_c).str_of("phase"), Some("offline"));
+
+    // Main server pointed at live mock loopback feed.
+    let srv = Server::bind_with_provenance(s.config(), Some(make_prov(manifest_url))).unwrap();
+    let c = Client {
+        port: srv.port(),
+        token: srv.token(),
+    };
+    std::thread::spawn(move || srv.run());
+
+    // 1. Corrupt/wrong product manifest -> "cannot_verify".
+    feed.lock().unwrap().manifest = r#"{"project":"Other","version":"0.2.0","files":[]}"#.into();
+    assert_eq!(c.post("/api/updates/check", "{}").status, 200);
+    assert_eq!(wait_idle(&c).str_of("phase"), Some("cannot_verify"));
+
+    // 2. Corrupt download bytes (digest mismatch) -> "cannot_verify".
+    let mk_manifest = |size: usize, sha: &str| {
+        format!(
+            r#"{{"project":"Zenith","version":"0.2.0","tag":"v0.2.0","visibility":"public","files":[{{"target":"linux-x86_64","os":"linux","arch":"x86_64","name":"zenith-0.2.0-linux-x86_64.tar.gz","size_bytes":{size},"sha256":"{sha}","asset_url":"{asset_url}"}}]}}"#
+        )
+    };
+    {
+        let mut f = feed.lock().unwrap();
+        f.manifest = mk_manifest(good_bytes.len(), &good_sha);
+        let mut corrupt = good_bytes.clone();
+        corrupt[0] ^= 0xFF;
+        f.asset = corrupt;
+        f.slow_ms = 0;
+    }
+    assert_eq!(c.post("/api/updates/check", "{}").status, 200);
+    assert_eq!(wait_idle(&c).str_of("phase"), Some("available"));
+    assert_eq!(
+        c.post(
+            "/api/updates/download",
+            &format!(r#"{{"version":"0.2.0","sha256":"{good_sha}"}}"#)
+        )
+        .status,
+        200
+    );
+    let after_corrupt = wait_idle(&c);
+    assert_eq!(after_corrupt.str_of("phase"), Some("cannot_verify"));
+    assert!(after_corrupt.str_of("message").unwrap().contains("SHA-256"));
+
+    // 3. Path-traversal tar with matching SHA-256 -> rejected by archive validator!
+    {
+        let mut f = feed.lock().unwrap();
+        f.manifest = mk_manifest(bad_tar_bytes.len(), &bad_tar_sha);
+        f.asset = bad_tar_bytes.clone();
+    }
+    assert_eq!(c.post("/api/updates/check", "{}").status, 200);
+    assert_eq!(wait_idle(&c).str_of("phase"), Some("available"));
+    assert_eq!(
+        c.post(
+            "/api/updates/download",
+            &format!(r#"{{"version":"0.2.0","sha256":"{bad_tar_sha}"}}"#)
+        )
+        .status,
+        200
+    );
+    let after_trav = wait_idle(&c);
+    assert_eq!(after_trav.str_of("phase"), Some("cannot_verify"));
+    assert!(after_trav
+        .str_of("message")
+        .unwrap()
+        .contains("Archive safety"));
+
+    // 4. Slow download cancelled mid-transfer -> "cancelled".
+    {
+        let mut f = feed.lock().unwrap();
+        f.manifest = mk_manifest(good_bytes.len(), &good_sha);
+        f.asset = good_bytes.clone();
+        f.slow_ms = 25;
+    }
+    assert_eq!(c.post("/api/updates/check", "{}").status, 200);
+    assert_eq!(wait_idle(&c).str_of("phase"), Some("available"));
+    assert_eq!(
+        c.post(
+            "/api/updates/download",
+            &format!(r#"{{"version":"0.2.0","sha256":"{good_sha}"}}"#)
+        )
+        .status,
+        200
+    );
+    std::thread::sleep(Duration::from_millis(60));
+    assert_eq!(c.post("/api/updates/cancel", "{}").status, 200);
+    assert_eq!(wait_idle(&c).str_of("phase"), Some("cancelled"));
+
+    // 5. Valid retry stages cleanly; unconfirmed apply gets 400; tampered staged file gets 409!
+    feed.lock().unwrap().slow_ms = 0;
+    assert_eq!(
+        c.post(
+            "/api/updates/download",
+            &format!(r#"{{"version":"0.2.0","sha256":"{good_sha}"}}"#)
+        )
+        .status,
+        200
+    );
+    let staged = wait_idle(&c);
+    assert_eq!(staged.str_of("phase"), Some("staged"));
+    assert_eq!(
+        c.post(
+            "/api/updates/apply",
+            &format!(r#"{{"version":"0.2.0","sha256":"{good_sha}","confirmed":false}}"#)
+        )
+        .status,
+        400
+    );
+    let staged_path = staged
+        .get("staged")
+        .and_then(|st| st.str_of("stagedPath"))
+        .unwrap();
+    fs::write(staged_path, b"tampered-on-disk").unwrap();
+    assert_eq!(
+        c.post(
+            "/api/updates/apply",
+            &format!(r#"{{"version":"0.2.0","sha256":"{good_sha}","confirmed":true}}"#)
+        )
+        .status,
+        409
+    );
+}
+
+#[test]
+fn updates_homebrew_channel_refuses_direct_download_and_apply() {
+    let s = Scratch::new();
+    let prov = crate::updates::Provenance {
+        version: "0.1.0".into(),
+        kind: "public".into(),
+        eligible: true,
+        reason: "Verified Homebrew-managed release.".into(),
+        visibility: "public".into(),
+        channel_id: "macos-homebrew".into(),
+        channel_label: "macOS · Managed by Homebrew".into(),
+        manifest_target: "macos-universal".into(),
+        install_mode: "package-manager".into(),
+        os: "macos".into(),
+        arch: "aarch64".into(),
+        managed_by: Some("Homebrew".into()),
+        manager_command: Some("brew upgrade --cask zenith".into()),
+        next_step: "Run brew upgrade --cask zenith.".into(),
+        build_id: "0123456789abcdef".into(),
+        manifest_url: Some(
+            "https://github.com/TANK-12/Zenith/releases/latest/download/release-manifest.json"
+                .into(),
+        ),
+        is_loopback_feed: false,
+        bundle_root: Some(s.root.join("repo")),
+        daemon_path: None,
+        host_path: None,
+    };
+    let srv = Server::bind_with_provenance(s.config(), Some(prov)).unwrap();
+    let c = Client {
+        port: srv.port(),
+        token: srv.token(),
+    };
+    std::thread::spawn(move || srv.run());
+    let dl = c.post(
+        "/api/updates/download",
+        &format!(r#"{{"version":"0.2.0","sha256":"{}"}}"#, "a".repeat(64)),
+    );
+    assert_eq!(dl.status, 409);
+    assert!(dl.text().contains("brew upgrade --cask zenith"));
+    let ap = c.post(
+        "/api/updates/apply",
+        &format!(
+            r#"{{"version":"0.2.0","sha256":"{}","confirmed":true}}"#,
+            "a".repeat(64)
+        ),
+    );
+    assert_eq!(ap.status, 409);
+    assert!(ap.text().contains("brew upgrade --cask zenith"));
 }

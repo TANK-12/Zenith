@@ -13,7 +13,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -28,8 +28,10 @@ use wry::{NewWindowResponse, PageLoadEvent, WebViewBuilder};
 #[cfg(target_os = "linux")]
 use zenith_host::APP_ID;
 use zenith_host::{
-    enable_safe_mode, ensure, home_url, log_path, may_open_outside, parse_args, port_from, probe,
-    trouble_page, zenithd_path, Answer, CliAction, CloseGuard, Ready, Supervisor, CLOSE_WAIT,
+    enable_safe_mode, ensure_matching, health_matches, home_url, log_path, may_open_outside,
+    parse_args, pending_handoff_active, port_from, probe, resolve_zenith_home,
+    should_delegate_active, trouble_page, verified_handoff_host, zenithd_path, Answer, CliAction,
+    CloseGuard, ExpectedService, Ready, ServiceMatch, Supervisor, CLOSE_WAIT,
 };
 #[cfg(windows)]
 use zenith_host::{system32_exe, webview_data_dir};
@@ -59,6 +61,8 @@ enum UserEvent {
     CloseTimeout(u64),
     /// zenithd answers again on this port after it stopped.
     Restarted(u16),
+    /// A verified update or rollback activated a new host binary to hand off to.
+    Relaunch(PathBuf),
     /// zenithd stopped and could not be started again: why.
     Trouble(String),
 }
@@ -125,6 +129,7 @@ fn watch(
     port: u16,
     zenithd: &Path,
     log: Option<&Path>,
+    expected: &ExpectedService,
     closing: &AtomicBool,
     proxy: &EventLoopProxy<UserEvent>,
 ) {
@@ -134,16 +139,41 @@ fn watch(
         if closing.load(Ordering::SeqCst) {
             return;
         }
-        if probe(port, Duration::from_secs(2)) != Answer::Nothing || closing.load(Ordering::SeqCst)
-        {
-            continue;
+        match probe(port, Duration::from_secs(2)) {
+            Answer::Zenithd(h) => {
+                if matches!(
+                    health_matches(&h, expected),
+                    ServiceMatch::StaleBuild { .. }
+                ) {
+                    if let Some(ver) = h.version.as_deref() {
+                        if let Some(next_host) = verified_handoff_host(&expected.home, ver, port) {
+                            say(&format!(
+                                "zenith-host: handing off to verified Zenith {ver}"
+                            ));
+                            let _ = proxy.send_event(UserEvent::Relaunch(next_host));
+                            return;
+                        }
+                    }
+                }
+                continue;
+            }
+            Answer::Other => continue,
+            Answer::Nothing => {
+                if closing.load(Ordering::SeqCst) {
+                    return;
+                }
+                // Pause while an approved update or rollback handoff swaps zenithd.
+                if pending_handoff_active(&expected.home) {
+                    continue;
+                }
+            }
         }
         if let Err(reason) = supervisor.record_attempt(Instant::now()) {
             eprintln!("zenith-host: zenithd stopped too many times: {reason}");
             let _ = proxy.send_event(UserEvent::Trouble(reason));
             return;
         }
-        match ensure(port, zenithd, log, Duration::from_secs(10)) {
+        match ensure_matching(port, zenithd, log, Duration::from_secs(10), Some(expected)) {
             Ok(Ready::Started(pid)) => {
                 say(&format!("zenithd: restarted, process {pid}, port {port}"));
                 let _ = proxy.send_event(UserEvent::Restarted(port));
@@ -274,17 +304,64 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
+    // If an older packaged shortcut was launched after an in-app upgrade or rollback,
+    // delegate directly to the verified active bundle recorded in ZENITH_HOME/updates/state.json.
+    if let Some(active_host) = should_delegate_active(
+        std::env::current_exe().ok().as_deref(),
+        &resolve_zenith_home(),
+        std::env::var_os("ZENITH_ACTIVE_DELEGATED").is_some(),
+        std::env::var_os("ZENITHD").is_some_and(|v| !v.is_empty()),
+    ) {
+        let mut cmd = Command::new(&active_host);
+        cmd.args(std::env::args_os().skip(1))
+            .env("ZENITH_ACTIVE_DELEGATED", "1")
+            .env_remove("ZENITHD")
+            .env_remove("ZENITH_REPO")
+            .env_remove("ZENITH_EXEC");
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            let err = cmd.exec();
+            eprintln!(
+                "zenith-host: could not delegate to active {}: {err}",
+                active_host.display()
+            );
+        }
+        #[cfg(not(unix))]
+        {
+            match cmd
+                .stdin(Stdio::null())
+                .stdout(Stdio::inherit())
+                .stderr(Stdio::inherit())
+                .spawn()
+            {
+                Ok(_) => return ExitCode::SUCCESS,
+                Err(err) => eprintln!(
+                    "zenith-host: could not delegate to active {}: {err}",
+                    active_host.display()
+                ),
+            }
+        }
+    }
     let port = port_from(std::env::var("ZENITH_PORT").ok());
     let exit_after = std::env::var("ZENITH_HOST_EXIT_AFTER_MS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok());
     let zenithd = zenithd_path(std::env::var("ZENITHD").ok(), std::env::current_exe().ok());
+    let expected = ExpectedService::for_current(&zenithd);
     let log = log_path(
         std::env::var("XDG_STATE_HOME").ok(),
         std::env::var("HOME").ok(),
     );
     let ready = port.clone().and_then(|port| {
-        let r = ensure(port, &zenithd, log.as_deref(), Duration::from_secs(10))?;
+        let r = ensure_matching(
+            port,
+            &zenithd,
+            log.as_deref(),
+            Duration::from_secs(10),
+            Some(&expected),
+        )?;
         if safe_mode_requested && matches!(r, Ready::Running) {
             enable_safe_mode(port, Duration::from_secs(3))?;
         }
@@ -391,7 +468,17 @@ fn main() -> ExitCode {
     if let Ok((port, _)) = &ready {
         let (port, closing, proxy) = (*port, Arc::clone(&closing), event_loop.create_proxy());
         let log = log.clone();
-        std::thread::spawn(move || watch(port, &zenithd, log.as_deref(), &closing, &proxy));
+        let watch_expected = expected.clone();
+        std::thread::spawn(move || {
+            watch(
+                port,
+                &zenithd,
+                log.as_deref(),
+                &watch_expected,
+                &closing,
+                &proxy,
+            )
+        });
     }
 
     let mut close_guard = CloseGuard::default();
@@ -407,6 +494,18 @@ fn main() -> ExitCode {
                     "window.dispatchEvent(new CustomEvent('zenith:core-restarted', \
                      {{ detail: {{ port: {port} }} }}));"
                 ));
+            }
+            Event::UserEvent(UserEvent::Relaunch(next_host)) => {
+                let mut cmd = Command::new(&next_host);
+                cmd.env("ZENITH_ACTIVE_DELEGATED", "1")
+                    .env_remove("ZENITHD")
+                    .env_remove("ZENITH_REPO")
+                    .env_remove("ZENITH_EXEC")
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::inherit())
+                    .stderr(Stdio::inherit());
+                let _ = cmd.spawn();
+                finish_host(&closing, 0, control_flow);
             }
             Event::UserEvent(UserEvent::PageLoadStarted) => {
                 close_guard.reset();

@@ -119,7 +119,10 @@ fn default_home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."));
     #[cfg(target_os = "macos")]
     {
-        return base.join("Library").join("Application Support").join("Zenith");
+        return base
+            .join("Library")
+            .join("Application Support")
+            .join("Zenith");
     }
     #[cfg(not(target_os = "macos"))]
     base.join(".local").join("share").join("zenith")
@@ -167,6 +170,34 @@ pub fn repo_from_exe(exe: Option<PathBuf>) -> Option<PathBuf> {
         dir = dir.parent()?;
     }
     None
+}
+
+/// Fast deterministic identifier of an executable file (canonical path,
+/// byte length and modified time hashed to 16 lower-case hex digits).
+/// Used in loopback `/api/health` so `zenith-host` tells its own matching
+/// `zenithd` apart from an older or different build on the same port.
+pub fn exe_id(path: &Path) -> Option<String> {
+    let canon = std::fs::canonicalize(path).ok()?;
+    let meta = std::fs::metadata(&canon).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| (d.as_secs(), d.subsec_nanos()))
+        .unwrap_or((0, 0));
+    let seed = format!(
+        "{}|{}|{}|{}",
+        canon.to_string_lossy(),
+        meta.len(),
+        mtime.0,
+        mtime.1
+    );
+    let mut out = crate::crypto::hex(&crate::crypto::sha256(seed.as_bytes()));
+    out.truncate(16);
+    Some(out)
 }
 
 /// The Zenith folder this binary serves faces and registries from.

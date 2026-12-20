@@ -108,6 +108,11 @@ const UNSAVED_VERBS = {
   leave: { title: "Leave", discard: "Discard and leave" },
   reload: { title: "Reload", discard: "Discard and reload" },
   close: { title: "Close", discard: "Discard and close" },
+  update: { title: "Update and leave", discard: "Discard and update" },
+  "roll back": {
+    title: "Roll back and leave",
+    discard: "Discard and roll back",
+  },
 };
 
 /**

@@ -1,11 +1,18 @@
 {
-  "about": "What a Zenith release archive carries and what may never appear inside one. Driven by bin/zenith-dev release.",
+  "about": "What a Zenith release archive carries, every delivery channel it validates, and what may never appear inside one. Driven by bin/zenith-dev release.",
+  "project": "Zenith",
+  "repo": "TANK-12/Zenith",
   "version_manifest": "Cargo.toml",
   "sync_manifests": [
     "packages/zenith-ui/package.json",
     "packages/zenith-apps/package.json",
     "packages/zenith-shell/package.json",
     "tools/zenith-dev/pyproject.toml"
+  ],
+  "required_updater_files": [
+    "crates/zenithd/registry/updates.json",
+    "packages/zenith-shell/src/updates.js",
+    "packages/zenith-shell/src/logic/updates.js"
   ],
   "ship": [
     "LICENSE",
@@ -36,9 +43,16 @@
       "os": "linux",
       "arch": "x86_64",
       "format": "tar.gz",
+      "binary_format": "elf-x86_64",
+      "label": "Linux (x86_64) · relocatable archive (.tar.gz)",
+      "primary": true,
       "top": "zenith-{version}-linux-x86_64",
       "launcher": "bin/zenith",
       "binaries": {
+        "zenith-host": "bin/zenith-host",
+        "zenithd": "bin/zenithd"
+      },
+      "provenance_binaries": {
         "zenith-host": "bin/zenith-host",
         "zenithd": "bin/zenithd"
       }
@@ -47,12 +61,47 @@
       "os": "windows",
       "arch": "x86_64",
       "format": "zip",
+      "binary_format": "pe-x86_64",
+      "label": "Windows (x64) · portable archive (.zip)",
+      "primary": false,
       "top": "Zenith",
       "binaries": {
         "zenith-host.exe": "zenith.exe",
         "zenithd.exe": "zenithd.exe",
         "WebView2Loader.dll": "WebView2Loader.dll"
+      },
+      "provenance_binaries": {
+        "zenith-host": "zenith.exe",
+        "zenithd": "zenithd.exe"
       }
+    }
+  },
+  "external_targets": {
+    "windows-x86_64-setup": {
+      "os": "windows",
+      "arch": "x86_64",
+      "format": "exe",
+      "binary_format": "pe-x86_64",
+      "label": "Windows 10 / 11 (x64) · one-click installer (.exe)",
+      "primary": true,
+      "filename": "Zenith-Setup-{version}.exe"
+    },
+    "macos-universal": {
+      "os": "macos",
+      "arch": "universal",
+      "format": "dmg",
+      "binary_format": "dmg",
+      "label": "macOS (Apple Silicon & Intel) · drag-to-Applications (.dmg)",
+      "primary": true,
+      "filename": "Zenith-{version}-macos-universal.dmg"
+    }
+  },
+  "managed_channels": {
+    "macos-homebrew": {
+      "os": "macos",
+      "arch": "universal",
+      "upstream_target": "macos-universal",
+      "command": "brew upgrade --cask zenith"
     }
   },
   "forbid": [

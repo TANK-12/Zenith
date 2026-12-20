@@ -15,10 +15,9 @@ every edit is a gated, watched change. Design brief: `DESIGN.md`.
 - Built-in places: `Home` (`src/places.js`), `Today` (`src/desk.js`), `Studio`
   (`src/studio.js`), `Toolbox & Machine Pulse` (`src/toolbox.js`), `Media`
   (`src/music.js`), and `Settings` (with live wallpaper glass tint).
-- Dialogs and trust: `Changes` (`src/changes.js`), `Mods & SEED`
-  (`src/mods.js`), `Scrimmage` (`src/scrimmage.js`), `History`
-  (`src/history.js`), `Devices and
-  reach` (`src/devices.js`), `Sign-in`
+- Dialogs and trust: `Updates` (`src/updates.js`), `Changes` (`src/changes.js`),
+  `Mods & SEED` (`src/mods.js`), `Scrimmage` (`src/scrimmage.js`), `History`
+  (`src/history.js`), `Devices and reach` (`src/devices.js`), `Sign-in`
   (`src/signin.js`, `src/lock.js`), and `Behaviour` (`src/behaviour.js`,
   `src/behaviour-page.js`).
 

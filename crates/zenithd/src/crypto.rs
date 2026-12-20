@@ -84,6 +84,90 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     finish(H0, 0, data)
 }
 
+/// Streaming SHA-256 hasher (constant memory for multi-megabyte files).
+#[derive(Clone, Debug)]
+pub struct Sha256 {
+    h: [u32; 8],
+    buf: [u8; 64],
+    buf_len: usize,
+    total: u64,
+}
+
+impl Default for Sha256 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Sha256 {
+    /// Starts a fresh SHA-256 calculation.
+    pub fn new() -> Sha256 {
+        Sha256 {
+            h: H0,
+            buf: [0u8; 64],
+            buf_len: 0,
+            total: 0,
+        }
+    }
+
+    /// Feeds more bytes into the digest.
+    pub fn update(&mut self, mut data: &[u8]) {
+        self.total = self.total.wrapping_add(data.len() as u64);
+        if self.buf_len > 0 {
+            let take = (64 - self.buf_len).min(data.len());
+            self.buf[self.buf_len..self.buf_len + take].copy_from_slice(&data[..take]);
+            self.buf_len += take;
+            data = &data[take..];
+            if self.buf_len == 64 {
+                compress(&mut self.h, &self.buf);
+                self.buf_len = 0;
+            }
+        }
+        let (blocks, rest) = data.as_chunks::<64>();
+        for block in blocks {
+            compress(&mut self.h, block);
+        }
+        if !rest.is_empty() {
+            self.buf[..rest.len()].copy_from_slice(rest);
+            self.buf_len = rest.len();
+        }
+    }
+
+    /// Finishes the hash and returns the 32-byte digest.
+    pub fn finalize(mut self) -> [u8; 32] {
+        let mut tail = [0u8; 128];
+        tail[..self.buf_len].copy_from_slice(&self.buf[..self.buf_len]);
+        tail[self.buf_len] = 0x80;
+        let n = if self.buf_len < 56 { 64 } else { 128 };
+        let bits = self.total.wrapping_mul(8);
+        tail[n - 8..n].copy_from_slice(&bits.to_be_bytes());
+        for block in tail[..n].as_chunks::<64>().0 {
+            compress(&mut self.h, block);
+        }
+        let mut out = [0u8; 32];
+        for (bytes, x) in out.as_chunks_mut::<4>().0.iter_mut().zip(self.h) {
+            *bytes = x.to_be_bytes();
+        }
+        out
+    }
+}
+
+/// Computes lower-case hex SHA-256 of a file using a fixed 64 KiB buffer.
+pub fn sha256_file(path: &std::path::Path) -> std::io::Result<String> {
+    use std::io::Read;
+    let mut fh = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65536];
+    loop {
+        let n = fh.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
 /// An HMAC-SHA256 key, absorbed once.
 pub struct Hmac {
     inner: [u32; 8],

@@ -120,6 +120,8 @@ pub struct Core {
     pub studio_at: Option<Instant>,
     /// `registry/mods.json`: isolated mods and SEED bridge rules.
     pub mods_rules: mods::Rules,
+    /// `registry/updates.json`: declarative host update channels and safety limits.
+    pub updates_rules: Value,
     /// Isolated Zenith mods loader and one-move undo store.
     pub mods: mods::ModStore,
     /// Natural-language explorer, direct action executor, undo stack and follow-up context.
@@ -193,6 +195,7 @@ impl Core {
             scrimmage_registry: Value::Null,
             studio_rules: studio::Rules::from(&Value::Null),
             mods_rules: mods::Rules::from(&Value::Null),
+            updates_rules: Value::Null,
             nl: nl::NlState::default(),
         };
         if let Some(note) = media_note {
@@ -230,6 +233,7 @@ impl Core {
         core.desk_rules = desk::Rules::from(&core.desk_registry);
         core.studio_rules = studio::Rules::from(&core.own_registry("studio.json"));
         core.mods_rules = mods::Rules::from(&core.own_registry("mods.json"));
+        core.updates_rules = core.own_registry("updates.json");
         core.health.rules = health::Rules::from(&core.own_registry("health.json"));
         let gates = core.own_registry("gates.json");
         let rings = core.own_registry("rings.json");

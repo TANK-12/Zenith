@@ -68,7 +68,7 @@ def parser() -> argparse.ArgumentParser:
     )
     s.add_argument("--json", action="store_true")
     r = sub.add_parser(
-        "release", help="Audit the repo and pack relocatable release archives"
+        "release", help="Audit, pack and verify relocatable release archives"
     )
     r.add_argument(
         "--audit-repo", action="store_true", help="scan git files and history"
@@ -77,6 +77,31 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--bin-dir", type=Path, help="folder holding built release binaries")
     r.add_argument(
         "--out", type=Path, help="output folder (default outputs/release/<ver>)"
+    )
+    r.add_argument(
+        "--channel",
+        default="stable",
+        help="release channel stored in zenith-release.json (stable or private)",
+    )
+    r.add_argument(
+        "--visibility",
+        default="public",
+        help="release visibility stored in manifest/provenance (public or private)",
+    )
+    r.add_argument(
+        "--verify-dir",
+        type=Path,
+        help="verify release-manifest.json, SHA256SUMS and archives in DIR",
+    )
+    r.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="with --verify-dir, allow subset of listed archives (still requires >= 1)",
+    )
+    r.add_argument(
+        "--verify-manifest",
+        type=Path,
+        help="verify a standalone release-manifest.json file",
     )
     return p
 
@@ -296,8 +321,16 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_release(repo: Repo, args: argparse.Namespace) -> int:
-    if not args.audit_repo and not args.target:
-        print("give --audit-repo and/or --target TARGET --bin-dir DIR", file=sys.stderr)
+    if (
+        not args.audit_repo
+        and not args.target
+        and args.verify_dir is None
+        and args.verify_manifest is None
+    ):
+        print(
+            "give --audit-repo, --target TARGET --bin-dir DIR, --verify-dir DIR or --verify-manifest FILE",
+            file=sys.stderr,
+        )
         return 2
     if args.audit_repo:
         problems = release.audit_repo(repo)
@@ -311,11 +344,37 @@ def run_release(repo: Repo, args: argparse.Namespace) -> int:
             print("--target requires --bin-dir", file=sys.stderr)
             return 2
         archive, problems = release.pack_target(
-            repo, args.target, args.bin_dir, args.out
+            repo,
+            args.target,
+            args.bin_dir,
+            args.out,
+            channel=args.channel,
+            visibility=args.visibility,
         )
         if problems or archive is None:
             for p in problems:
                 print(f"problem: {p}", file=sys.stderr)
             return 1
         print(f"packed {archive}")
+    if args.verify_dir is not None:
+        problems = release.verify_manifest(
+            repo,
+            args.verify_dir / "release-manifest.json",
+            check_files=True,
+            allow_partial=args.allow_partial,
+        )
+        if problems:
+            for p in problems:
+                print(f"problem: {p}", file=sys.stderr)
+            return 1
+        print(f"ok release folder verified: {args.verify_dir}")
+    if args.verify_manifest is not None:
+        problems = release.verify_manifest(
+            repo, args.verify_manifest, check_files=False
+        )
+        if problems:
+            for p in problems:
+                print(f"problem: {p}", file=sys.stderr)
+            return 1
+        print(f"ok release manifest verified: {args.verify_manifest}")
     return 0

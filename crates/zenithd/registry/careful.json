@@ -9,6 +9,8 @@
     "/api/changes",
     "/api/changes/allow",
     "/api/changes/forward",
+    "/api/updates/apply",
+    "/api/updates/rollback",
     "/api/app/files/trash",
     "/api/app/files/rename",
     "/api/app/convert/run"

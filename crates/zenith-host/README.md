@@ -5,8 +5,9 @@ zenithd's address and starts zenithd if nothing answers. It holds no state of it
 
 ## What it owns
 - Finding zenithd: GET /api/health on 127.0.0.1 at ZENITH_PORT (default 47860), one
-  deadline for the whole answer, must be JSON opening with the name zenithd; anything else
-  on that port is refused.
+  deadline for the whole answer, verifying name, version, `home` and `exeId`. Another
+  home's service is refused; a stale build for this home is stopped only after
+  authenticated (ZENITH_HOME/runtime/service.json) or kernel ownership proof.
 - Starting zenithd when nothing answers: `zenithd serve` detached (its own process group on
   Linux, no console window on Windows), so it outlives the window. Output goes to
   $XDG_STATE_HOME/zenith/zenithd.log (~/.local/state on Linux, %LOCALAPPDATA%\Zenith\logs
@@ -18,14 +19,15 @@ zenithd's address and starts zenithd if nothing answers. It holds no state of it
 - Unsaved-work close guard (`CloseGuard`): on `CloseRequested`, asks the shell via IPC
   whether a framed app holds unsaved work (`CLOSE_WAIT` 400 ms fallback; paused while the
   Stay/Discard dialog is open).
-- Supervisor & flags: restarts a stopped zenithd (up to 5 in 30 s) and notifies the shell;
-  `--install-desktop` (Linux), `--version` and `--help` exit without opening a window.
+- Supervisor & handoff: restarts a stopped zenithd (up to 5 in 30 s), pauses during
+  verified update handoffs, relaunches a verified replacement host on upgrade/rollback,
+  and supports `--install-desktop` (Linux), `--safe-mode`, `--version` and `--help`.
 
 ## Public entry points
 - `src/main.rs`: `zenith-host` (`bin/zenith` on Linux, `zenith.exe` in Windows releases).
-- `src/lib.rs`: `ensure`, `probe`, `read_health`, `parse_args`, `port_from`, `zenithd_path`,
-  `log_path`, `webview_data_dir`, `may_open_outside`, `trouble_page`, `Supervisor`,
-  `CloseGuard`, `install_desktop`.
+- `src/lib.rs`: `ensure`, `ensure_matching`, `probe`, `read_health`, `health_matches`,
+  `parse_args`, `port_from`, `zenithd_path`, `log_path`, `webview_data_dir`,
+  `may_open_outside`, `trouble_page`, `Supervisor`, `CloseGuard`, `install_desktop`.
 - Environment: ZENITH_PORT, ZENITHD, ZENITH_HOME, ZENITH_HOST_EXIT_AFTER_MS.
 
 ## Key files

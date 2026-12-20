@@ -40,6 +40,7 @@ use crate::seed;
 use crate::signin::{self, Gate, SignIn};
 use crate::studio;
 use crate::sysinfo;
+use crate::updates;
 use crate::util::{now_ms, random_token, same_secret};
 use crate::wish;
 use std::fs::{self, File};
@@ -89,6 +90,15 @@ struct Shared {
     /// The key `zenithd signin-reset` must show (written to this home's
     /// signin/reset-key.json at start); none when it could not be written.
     reset_secret: Option<String>,
+    /// The key `zenith-host` must show to request a clean local shutdown when
+    /// replacing a stale `zenithd` for this home (`runtime/service.json`).
+    control_secret: Option<String>,
+    /// Fast fingerprint of this running `zenithd` binary for `/api/health`.
+    exe_id: Option<String>,
+    /// Cleared to stop the main accept loop cleanly on handoff or shutdown.
+    running: Arc<AtomicBool>,
+    /// Host in-app updater, kept outside `Core`'s mutex.
+    updater: Arc<updates::Updater>,
     /// Which home this zenithd runs for, as `signin::home_id` names it.
     home_id: String,
     /// The reach port asked for (0: any free port).
@@ -121,6 +131,14 @@ pub struct Server {
 impl Server {
     /// Binds 127.0.0.1 on the configured port and opens the core.
     pub fn bind(config: Config) -> io::Result<Server> {
+        Self::bind_with_provenance(config, None)
+    }
+
+    /// Binds 127.0.0.1 with an optional explicit update provenance (used by tests).
+    pub fn bind_with_provenance(
+        config: Config,
+        provenance: Option<updates::Provenance>,
+    ) -> io::Result<Server> {
         let listener = TcpListener::bind(("127.0.0.1", config.port))?;
         let port = listener.local_addr()?.port();
         let mut config = config;
@@ -133,6 +151,10 @@ impl Server {
             core.notice(note);
         }
         let home = core.config.home.clone();
+        let home_id = signin::home_id(&home);
+        let exe_id = std::env::current_exe()
+            .ok()
+            .and_then(|p| crate::config::exe_id(&p));
         let (signin, note) = SignIn::load(&core.config.home);
         if let Some(note) = note {
             core.notice(note);
@@ -151,6 +173,21 @@ impl Server {
                 None
             }
         };
+        let control_secret = updates::write_service_key(
+            &core.config.home,
+            port,
+            &home_id,
+            env!("CARGO_PKG_VERSION"),
+            exe_id.as_deref(),
+        )
+        .ok();
+        let updater = match provenance {
+            Some(prov) => {
+                let rules = updates::Rules::from(&core.updates_rules);
+                updates::Updater::new_with(home.clone(), port, rules, prov)
+            }
+            None => updates::Updater::open(&core.config, &core.updates_rules),
+        };
         let shared = Arc::new_cyclic(|me| Shared {
             me: me.clone(),
             core: Mutex::new(core),
@@ -165,7 +202,11 @@ impl Server {
             signin: gate,
             behaviour,
             reset_secret,
-            home_id: signin::home_id(&home),
+            control_secret,
+            exe_id,
+            running: Arc::new(AtomicBool::new(true)),
+            updater,
+            home_id,
             reach_cfg,
             reach: Mutex::new(None),
             reach_ips: Mutex::new(Vec::new()),
@@ -203,9 +244,16 @@ impl Server {
             .collect()
     }
 
-    /// Serves until the process ends: one thread per connection.
+    /// Serves until the process ends or a graceful shutdown is requested.
     pub fn run(&self) {
-        accept(&self.shared, &self.listener, false, None);
+        accept(
+            &self.shared,
+            &self.listener,
+            false,
+            Some(&self.shared.running),
+        );
+        let home = lock(&self.shared.core).config.home.clone();
+        updates::clear_service_key_if_ours(&home);
     }
 }
 
@@ -525,10 +573,15 @@ fn remote_gate(shared: &Shared, req: &Request, m: &str, p: &str) -> Option<Respo
     if m == "POST"
         && (matches!(
             p,
-            "/api/devices/code" | "/api/devices/revoke" | "/api/forge/start"
+            "/api/devices/code"
+                | "/api/devices/revoke"
+                | "/api/forge/start"
+                | "/api/system/shutdown"
         ) || p.starts_with("/api/seed/")
             || p == "/api/changes"
             || p.starts_with("/api/changes/")
+            || p == "/api/updates"
+            || p.starts_with("/api/updates/")
             || p.starts_with("/api/mods/")
             || p.starts_with("/api/studio/pdf/"))
     {
@@ -578,6 +631,7 @@ fn locked_gate(shared: &Shared, m: &str, p: &str) -> Option<Response> {
                 | "/api/health/report"
                 | "/api/signin/lock"
                 | "/api/signin/reset"
+                | "/api/system/shutdown"
                 | "/recovery/unlock"
                 | "/pair"
         ),
@@ -651,6 +705,12 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
     }
     if remote && (p == "/api/behaviour" || p.starts_with("/api/behaviour/")) {
         return Response::error(403, "Behaviour sign-in is only on the main machine");
+    }
+    if remote && (p == "/api/updates" || p.starts_with("/api/updates/")) {
+        return Response::error(403, "Updates are managed on the main machine");
+    }
+    if remote && p == "/api/system/shutdown" {
+        return Response::error(403, "Service control is only on the main machine");
     }
     if let Some(r) = locked_gate(shared, m, p) {
         return r;
@@ -752,6 +812,15 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
                 ("pid", Value::from(u64::from(std::process::id()))),
                 // The terminal reset asks which home this is (a hash, not the path).
                 ("home", Value::from(shared.home_id.as_str())),
+                // The window host compares this against its sibling zenithd binary.
+                (
+                    "exeId",
+                    shared
+                        .exe_id
+                        .as_deref()
+                        .map(Value::from)
+                        .unwrap_or(Value::Null),
+                ),
                 (
                     "store",
                     Value::from(if core.store_error.is_none() {
@@ -957,6 +1026,9 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             v.set("saved", saved_versions(&core));
             Response::json(200, &v).with("Cache-Control", "no-store")
         }
+        ("GET", "/api/updates") if !remote => {
+            Response::json(200, &shared.updater.snapshot()).with("Cache-Control", "no-store")
+        }
         ("GET", "/api/seed/status") => {
             let url = lock(&shared.core).seed_url();
             Response::json(200, &seed::status(&url)).with("Cache-Control", "no-store")
@@ -989,6 +1061,7 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
             | "/api/studio/pdfs"
             | "/api/mods"
             | "/api/changes"
+            | "/api/updates"
             | "/api/seed/status"
             | "/api/signin"
             | "/api/behaviour",
@@ -1216,11 +1289,20 @@ fn api_post(shared: &Shared, req: &Request, remote: bool, origins: &[String]) ->
     if p == "/api/health/report" {
         return health_report(shared, &body);
     }
+    if p == "/api/system/shutdown" {
+        return system_shutdown_post(shared, req, remote);
+    }
     // The careful gate is for this machine's keyboard and pointer: a paired
     // device is let in by its own pairing, and what is careful here is
     // local-only for it anyway (it learns nothing of behaviour sign-in).
     if !remote && shared.behaviour.careful() && is_careful(&lock(&shared.core), p, &body) {
         return careful_refused(shared);
+    }
+    if p.starts_with("/api/updates/") {
+        if remote {
+            return Response::error(403, "Updates are managed on the main machine");
+        }
+        return updates_post(shared, p, &body);
     }
     if p == "/api/forge/start" {
         return forge_start(shared, &body);
@@ -3563,5 +3645,110 @@ pub fn file_response(
             ],
             body: Body::File { file, start, len },
         },
+    }
+}
+
+/// Stops the reach listener (if active) and wakes the main accept loop so
+/// `Server::run` exits cleanly after the current response has flushed.
+fn schedule_shutdown(shared: &Shared, delay_ms: u64) {
+    let Some(me) = shared.me.upgrade() else {
+        return;
+    };
+    let _ = std::thread::Builder::new()
+        .name("zenithd-stop".into())
+        .spawn(move || {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            {
+                let mut reach = lock(&me.reach);
+                if let Some(h) = reach.as_mut() {
+                    h.active.store(false, Ordering::SeqCst);
+                    let wake = SocketAddr::from(([127, 0, 0, 1], h.reach_port));
+                    let _ = TcpStream::connect_timeout(&wake, Duration::from_millis(300));
+                    if let Some(t) = h.thread.take() {
+                        let _ = t.join();
+                    }
+                }
+                *reach = None;
+            }
+            me.running.store(false, Ordering::SeqCst);
+            let wake = SocketAddr::from(([127, 0, 0, 1], me.port));
+            let _ = TcpStream::connect_timeout(&wake, Duration::from_millis(300));
+        });
+}
+
+/// Authenticated local-only service shutdown used by `zenith-host` when
+/// replacing a stale `zenithd` running for the same `ZENITH_HOME`. Web pages
+/// can never call it (any Origin or Sec-Fetch header is refused).
+fn system_shutdown_post(shared: &Shared, req: &Request, remote: bool) -> Response {
+    if remote {
+        return Response::error(403, "Service control is only on the main machine");
+    }
+    if req.header("origin").is_some() || req.header("sec-fetch-site").is_some() {
+        return Response::error(403, "Service shutdown cannot be requested from a web page");
+    }
+    let Some(want) = shared.control_secret.as_deref() else {
+        return Response::error(503, "Service control key is unavailable");
+    };
+    let ok = req
+        .header("x-zenith-control")
+        .is_some_and(|got| same_secret(got, want));
+    if !ok {
+        return Response::error(403, "Invalid service control key");
+    }
+    schedule_shutdown(shared, 80);
+    Response::json(
+        200,
+        &json::obj([("ok", Value::Bool(true)), ("stopping", Value::Bool(true))]),
+    )
+    .with("Cache-Control", "no-store")
+}
+
+/// Host updater POST endpoints: check, download, cancel, discard, apply, rollback.
+fn updates_post(shared: &Shared, path: &str, body: &Value) -> Response {
+    let answer = match path {
+        "/api/updates/check" => shared.updater.start_check().map(|v| (v, false)),
+        "/api/updates/download" => {
+            let ver = body.str_of("version").unwrap_or("");
+            let sha = body.str_of("sha256").unwrap_or("");
+            if ver.is_empty() || sha.is_empty() {
+                Err((400, "Send the offered version and SHA-256 digest.".into()))
+            } else {
+                shared.updater.start_download(ver, sha).map(|v| (v, false))
+            }
+        }
+        "/api/updates/cancel" => Ok((shared.updater.cancel(), false)),
+        "/api/updates/discard" => shared.updater.discard_staged().map(|v| (v, false)),
+        "/api/updates/apply" => {
+            let ver = body.str_of("version").unwrap_or("");
+            let sha = body.str_of("sha256").unwrap_or("");
+            let confirmed = matches!(body.get("confirmed"), Some(Value::Bool(true)));
+            if ver.is_empty() || sha.is_empty() {
+                Err((
+                    400,
+                    "Send the verified version, SHA-256 and confirmation.".into(),
+                ))
+            } else {
+                shared.updater.apply(ver, sha, confirmed)
+            }
+        }
+        "/api/updates/rollback" => {
+            let ver = body.str_of("version").unwrap_or("");
+            let confirmed = matches!(body.get("confirmed"), Some(Value::Bool(true)));
+            if ver.is_empty() {
+                Err((400, "Send the previous version to restore.".into()))
+            } else {
+                shared.updater.rollback(ver, confirmed)
+            }
+        }
+        _ => return Response::text(404, "not found"),
+    };
+    match answer {
+        Ok((val, shutdown)) => {
+            if shutdown {
+                schedule_shutdown(shared, 200);
+            }
+            Response::json(200, &val).with("Cache-Control", "no-store")
+        }
+        Err((code, msg)) => Response::error(code, &msg),
     }
 }
