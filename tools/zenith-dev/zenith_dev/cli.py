@@ -68,25 +68,60 @@ def parser() -> argparse.ArgumentParser:
     )
     s.add_argument("--json", action="store_true")
     r = sub.add_parser(
-        "release", help="Audit, pack and verify relocatable release archives"
+        "release",
+        help="Audit, stage, pack and verify Zenith release bundles and external installers",
     )
     r.add_argument(
         "--audit-repo", action="store_true", help="scan git files and history"
     )
-    r.add_argument("--target", help="target from registry/release.json")
+    r.add_argument(
+        "--target", help="target or external_target from registry/release.json"
+    )
+    r.add_argument(
+        "--stage-target",
+        help="stage a target or external_target (e.g. windows-x86_64-setup, macos-universal) with provenance",
+    )
     r.add_argument("--bin-dir", type=Path, help="folder holding built release binaries")
+    r.add_argument(
+        "--stage-dir",
+        type=Path,
+        help="empty or new folder for --stage-target output (e.g. stage/Zenith or stage/Zenith.app)",
+    )
+    r.add_argument(
+        "--verify-stage",
+        type=Path,
+        help="verify a staged bundle directory (pre- or post-signing) against --target",
+    )
+    r.add_argument(
+        "--verify-asset",
+        type=Path,
+        help="verify a built archive, Windows Setup .exe or macOS .dmg against --target",
+    )
+    r.add_argument(
+        "--register-asset",
+        type=Path,
+        help="verify and register an external Windows Setup .exe or macOS .dmg into --out",
+    )
     r.add_argument(
         "--out", type=Path, help="output folder (default outputs/release/<ver>)"
     )
     r.add_argument(
         "--channel",
-        default="stable",
+        default=None,
         help="release channel stored in zenith-release.json (stable or private)",
     )
     r.add_argument(
         "--visibility",
-        default="public",
+        default=None,
         help="release visibility stored in manifest/provenance (public or private)",
+    )
+    r.add_argument(
+        "--manifest-url",
+        help="explicit https:// update manifest URL (private builds only)",
+    )
+    r.add_argument(
+        "--version",
+        help="override expected release version when verifying historical assets",
     )
     r.add_argument(
         "--verify-dir",
@@ -321,14 +356,25 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_release(repo: Repo, args: argparse.Namespace) -> int:
-    if (
-        not args.audit_repo
-        and not args.target
-        and args.verify_dir is None
-        and args.verify_manifest is None
+    has_pack = bool(args.target) and not any(
+        [args.verify_stage, args.verify_asset, args.register_asset]
+    )
+    if not any(
+        [
+            args.audit_repo,
+            has_pack,
+            args.stage_target,
+            args.verify_stage is not None,
+            args.verify_asset is not None,
+            args.register_asset is not None,
+            args.verify_dir is not None,
+            args.verify_manifest is not None,
+        ]
     ):
         print(
-            "give --audit-repo, --target TARGET --bin-dir DIR, --verify-dir DIR or --verify-manifest FILE",
+            "give --audit-repo, --target TARGET --bin-dir DIR, --stage-target TARGET --bin-dir DIR --stage-dir DIR, "
+            "--verify-stage DIR --target TARGET, --verify-asset FILE --target TARGET, "
+            "--register-asset FILE --target TARGET, --verify-dir DIR or --verify-manifest FILE",
             file=sys.stderr,
         )
         return 2
@@ -339,7 +385,28 @@ def run_release(repo: Repo, args: argparse.Namespace) -> int:
                 print(f"problem: {p}", file=sys.stderr)
             return 1
         print("ok repo and git history pass release audit")
-    if args.target:
+    if args.stage_target:
+        if args.bin_dir is None or args.stage_dir is None:
+            print(
+                "--stage-target requires --bin-dir DIR and --stage-dir DIR",
+                file=sys.stderr,
+            )
+            return 2
+        problems = release.stage_target(
+            repo,
+            args.stage_target,
+            args.bin_dir,
+            args.stage_dir,
+            channel=args.channel or "stable",
+            visibility=args.visibility or "public",
+            manifest_url=args.manifest_url,
+        )
+        if problems:
+            for p in problems:
+                print(f"problem: {p}", file=sys.stderr)
+            return 1
+        print(f"staged {args.stage_target} -> {args.stage_dir}")
+    if has_pack:
         if args.bin_dir is None:
             print("--target requires --bin-dir", file=sys.stderr)
             return 2
@@ -348,20 +415,73 @@ def run_release(repo: Repo, args: argparse.Namespace) -> int:
             args.target,
             args.bin_dir,
             args.out,
-            channel=args.channel,
-            visibility=args.visibility,
+            channel=args.channel or "stable",
+            visibility=args.visibility or "public",
+            manifest_url=args.manifest_url,
         )
         if problems or archive is None:
             for p in problems:
                 print(f"problem: {p}", file=sys.stderr)
             return 1
         print(f"packed {archive}")
+    if args.verify_stage is not None:
+        if not args.target:
+            print("--verify-stage requires --target TARGET", file=sys.stderr)
+            return 2
+        problems = release.verify_stage(
+            repo,
+            args.verify_stage,
+            args.target,
+            expected_version=args.version,
+            expected_visibility=args.visibility,
+            expected_channel=args.channel,
+        )
+        if problems:
+            for p in problems:
+                print(f"problem: {p}", file=sys.stderr)
+            return 1
+        print(f"ok staged bundle verified ({args.target}): {args.verify_stage}")
+    if args.verify_asset is not None:
+        if not args.target:
+            print("--verify-asset requires --target TARGET", file=sys.stderr)
+            return 2
+        problems = release.verify_asset(
+            repo,
+            args.verify_asset,
+            args.target,
+            expected_version=args.version,
+            expected_visibility=args.visibility,
+        )
+        if problems:
+            for p in problems:
+                print(f"problem: {p}", file=sys.stderr)
+            return 1
+        print(f"ok release asset verified ({args.target}): {args.verify_asset}")
+    if args.register_asset is not None:
+        if not args.target:
+            print("--register-asset requires --target TARGET", file=sys.stderr)
+            return 2
+        dest, problems = release.register_asset(
+            repo,
+            args.register_asset,
+            args.target,
+            args.out,
+            channel=args.channel or "stable",
+            visibility=args.visibility or "public",
+            expected_version=args.version,
+        )
+        if problems or dest is None:
+            for p in problems:
+                print(f"problem: {p}", file=sys.stderr)
+            return 1
+        print(f"registered {dest}")
     if args.verify_dir is not None:
         problems = release.verify_manifest(
             repo,
             args.verify_dir / "release-manifest.json",
             check_files=True,
             allow_partial=args.allow_partial,
+            expected_version=args.version,
         )
         if problems:
             for p in problems:
@@ -370,7 +490,10 @@ def run_release(repo: Repo, args: argparse.Namespace) -> int:
         print(f"ok release folder verified: {args.verify_dir}")
     if args.verify_manifest is not None:
         problems = release.verify_manifest(
-            repo, args.verify_manifest, check_files=False
+            repo,
+            args.verify_manifest,
+            check_files=False,
+            expected_version=args.version,
         )
         if problems:
             for p in problems:

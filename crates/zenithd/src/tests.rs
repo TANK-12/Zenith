@@ -4096,3 +4096,278 @@ fn updates_homebrew_channel_refuses_direct_download_and_apply() {
     assert_eq!(ap.status, 409);
     assert!(ap.text().contains("brew upgrade --cask zenith"));
 }
+
+#[test]
+fn updates_stop_local_service_stops_live_daemon_and_refuses_foreign_home() {
+    let s = Scratch::new();
+    let cfg = s.config();
+    // Safe no-op when no daemon is running.
+    let idle = crate::updates::stop_local_service(&cfg.home, cfg.port, false).unwrap();
+    assert!(idle.contains("not running"), "{idle}");
+
+    // Start live zenithd; it writes ZENITH_HOME/runtime/service.json.
+    let srv = Server::bind(cfg.clone()).unwrap();
+    let port = srv.port();
+    let handle = std::thread::spawn(move || srv.run());
+
+    // Foreign home must NOT stop our live daemon.
+    let foreign = Scratch::new();
+    let f_cfg = foreign.config();
+    let foreign_res = crate::updates::stop_local_service(&f_cfg.home, port, false).unwrap();
+    assert!(foreign_res.contains("not running"), "{foreign_res}");
+
+    // Matching home stops the running zenithd cleanly via authenticated /api/system/shutdown
+    // and with pause_watcher=true writes the osHandoff pause marker for external Setup.
+    let stopped = crate::updates::stop_local_service(&cfg.home, port, true).unwrap();
+    assert!(stopped.contains("Stopped zenithd"), "{stopped}");
+    handle.join().unwrap();
+
+    let persisted = crate::updates::PersistedState::load(&cfg.home);
+    let pause = persisted
+        .os_handoff
+        .expect("--for-update must save an osHandoff pause marker");
+    assert_eq!(pause.kind, "windows-setup");
+    assert_eq!(pause.target_version, "external");
+
+    // Calling stop again after shutdown is a clean no-op.
+    let after = crate::updates::stop_local_service(&cfg.home, port, false).unwrap();
+    assert!(after.contains("not running"), "{after}");
+}
+
+#[test]
+fn updates_windows_setup_loopback_validates_inno_x64_and_writes_os_handoff() {
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    let s = Scratch::new();
+
+    let build_inno = |app_name: &str, ver: &str, arch_a: &str, arch_64: &str| -> Vec<u8> {
+        let pack_blk = |raw: &[u8]| -> Vec<u8> {
+            let mut chunks = Vec::new();
+            for part in raw.chunks(4096) {
+                chunks.extend_from_slice(&crate::pkg_verify::crc32(part).to_le_bytes());
+                chunks.extend_from_slice(part);
+            }
+            let mut hb = Vec::with_capacity(9);
+            hb.extend_from_slice(&(chunks.len() as u64).to_le_bytes());
+            hb.push(0);
+            let mut out = Vec::new();
+            out.extend_from_slice(&crate::pkg_verify::crc32(&hb).to_le_bytes());
+            out.extend_from_slice(&hb);
+            out.extend_from_slice(&chunks);
+            out
+        };
+        let mut strs = vec![""; 32];
+        strs[0] = app_name;
+        strs[9] = ver;
+        strs[30] = arch_a;
+        strs[31] = arch_64;
+        let mut b0 = Vec::new();
+        for item in strs
+            .iter()
+            .copied()
+            .chain([r"{app}\zenith.exe", r"{app}\zenithd.exe"])
+        {
+            let units: Vec<u16> = item.encode_utf16().collect();
+            b0.extend_from_slice(&((units.len() * 2) as u32).to_le_bytes());
+            for u in units {
+                b0.extend_from_slice(&u.to_le_bytes());
+            }
+        }
+        let enc_body = [0u8; 49];
+        let mut setup0 = Vec::new();
+        let mut banner = [0u8; 64];
+        let vb = b"Inno Setup Setup Data (6.7.0)";
+        banner[..vb.len()].copy_from_slice(vb);
+        setup0.extend_from_slice(&banner);
+        setup0.extend_from_slice(&crate::pkg_verify::crc32(&enc_body).to_le_bytes());
+        setup0.extend_from_slice(&enc_body);
+        setup0.extend_from_slice(&pack_blk(&b0));
+        setup0.extend_from_slice(&pack_blk(b"entries"));
+        let mut setup1 = b"zlb\x1a".to_vec();
+        setup1.extend_from_slice(&[0u8; 32]);
+        let setup_exe = pack_blk(b"MZ_SETUP_E32");
+        let raw_ptr = 0x80 + 24 + 0xE0 + 40;
+        let pe_end = raw_ptr + 128;
+        let off1 = pe_end;
+        let off0 = off1 + setup1.len();
+        let off_exe = off0 + setup0.len();
+        let total_sz = off_exe + setup_exe.len();
+        let mut out = vec![0u8; pe_end];
+        out[0..2].copy_from_slice(b"MZ");
+        out[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        out[0x80..0x84].copy_from_slice(b"PE\0\0");
+        out[0x84..0x86].copy_from_slice(&0x014Cu16.to_le_bytes());
+        out[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+        out[0x94..0x96].copy_from_slice(&0xE0u16.to_le_bytes());
+        out[0x96..0x98].copy_from_slice(&0x0102u16.to_le_bytes());
+        out[0x98..0x9A].copy_from_slice(&0x010Bu16.to_le_bytes());
+        let sec = 0x80 + 24 + 0xE0;
+        out[sec..sec + 5].copy_from_slice(b".rsrc");
+        out[sec + 16..sec + 20].copy_from_slice(&128u32.to_le_bytes());
+        out[sec + 20..sec + 24].copy_from_slice(&(raw_ptr as u32).to_le_bytes());
+        let mut tbl = Vec::new();
+        tbl.extend_from_slice(b"rDlPtS\xcd\xe6\xd7{\x0b*");
+        tbl.extend_from_slice(&2u32.to_le_bytes());
+        tbl.extend_from_slice(&(total_sz as u64).to_le_bytes());
+        tbl.extend_from_slice(&(off_exe as u64).to_le_bytes());
+        tbl.extend_from_slice(&12u32.to_le_bytes());
+        tbl.extend_from_slice(&0x1122_3344u32.to_le_bytes());
+        tbl.extend_from_slice(&(off0 as u64).to_le_bytes());
+        tbl.extend_from_slice(&(off1 as u64).to_le_bytes());
+        tbl.extend_from_slice(&0u32.to_le_bytes());
+        tbl.extend_from_slice(&crate::pkg_verify::crc32(&tbl).to_le_bytes());
+        out[raw_ptr + 16..raw_ptr + 16 + 64].copy_from_slice(&tbl);
+        out.extend_from_slice(&setup1);
+        out.extend_from_slice(&setup0);
+        out.extend_from_slice(&setup_exe);
+        out
+    };
+
+    let good_exe = build_inno("Zenith", "0.2.0", "x64compatible", "x64compatible");
+    let good_sha = crate::crypto::hex(&crate::crypto::sha256(&good_exe));
+    let bad_arch_exe = build_inno("Zenith", "0.2.0", "x86", "x86");
+    let bad_arch_sha = crate::crypto::hex(&crate::crypto::sha256(&bad_arch_exe));
+    let bad_ver_exe = build_inno("Zenith", "0.9.9", "x64compatible", "x64compatible");
+    let bad_ver_sha = crate::crypto::hex(&crate::crypto::sha256(&bad_ver_exe));
+
+    let feed_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let feed_port = feed_listener.local_addr().unwrap().port();
+    let manifest_url = format!("http://127.0.0.1:{feed_port}/release-manifest.json");
+    let asset_url = format!("http://127.0.0.1:{feed_port}/Zenith-Setup-0.2.0.exe");
+    let state = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
+    let st_bg = Arc::clone(&state);
+    std::thread::spawn(move || {
+        for conn in feed_listener.incoming().flatten() {
+            let mut sock = conn;
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let (man, asset) = st_bg.lock().unwrap().clone();
+            if req.starts_with("GET /release-manifest.json") {
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    man.len()
+                );
+                let _ = sock.write_all(head.as_bytes());
+                let _ = sock.write_all(man.as_bytes());
+            } else if req.starts_with("GET /Zenith-Setup-0.2.0.exe") {
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    asset.len()
+                );
+                let _ = sock.write_all(head.as_bytes());
+                let _ = sock.write_all(&asset);
+            }
+        }
+    });
+
+    let prov = crate::updates::Provenance {
+        version: "0.1.0".into(),
+        kind: "public".into(),
+        eligible: true,
+        reason: "Verified Windows Setup bundle".into(),
+        visibility: "public".into(),
+        channel_id: "windows-x86_64-setup".into(),
+        channel_label: "Windows x64 · Setup installer (.exe)".into(),
+        manifest_target: "windows-x86_64-setup".into(),
+        install_mode: "os-handoff".into(),
+        os: "windows".into(),
+        arch: "x86_64".into(),
+        managed_by: None,
+        manager_command: None,
+        next_step: "Opens verified Windows Setup.".into(),
+        build_id: "0123456789abcdef".into(),
+        manifest_url: Some(manifest_url),
+        is_loopback_feed: true,
+        bundle_root: Some(s.root.join("repo")),
+        daemon_path: None,
+        host_path: None,
+    };
+    let cfg = s.config();
+    let srv = Server::bind_with_provenance(cfg.clone(), Some(prov)).unwrap();
+    let c = Client {
+        port: srv.port(),
+        token: srv.token(),
+    };
+    std::thread::spawn(move || srv.run());
+
+    let wait_idle = |c: &Client| -> Value {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5) {
+            let v = c.get("/api/updates").json();
+            if v.get("busy") == Some(&Value::Bool(false)) {
+                return v;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        c.get("/api/updates").json()
+    };
+    let mk_man = |sz: usize, sha: &str| {
+        format!(
+            r#"{{"project":"Zenith","version":"0.2.0","tag":"v0.2.0","visibility":"public","files":[{{"target":"windows-x86_64-setup","os":"windows","arch":"x86_64","name":"Zenith-Setup-0.2.0.exe","size_bytes":{sz},"sha256":"{sha}","asset_url":"{asset_url}"}}]}}"#
+        )
+    };
+
+    // 1. Wrong-arch Inno x86 rejected even with matching SHA-256!
+    *state.lock().unwrap() = (mk_man(bad_arch_exe.len(), &bad_arch_sha), bad_arch_exe);
+    assert_eq!(c.post("/api/updates/check", "{}").status, 200);
+    assert_eq!(wait_idle(&c).str_of("phase"), Some("available"));
+    assert_eq!(
+        c.post(
+            "/api/updates/download",
+            &format!(r#"{{"version":"0.2.0","sha256":"{bad_arch_sha}"}}"#)
+        )
+        .status,
+        200
+    );
+    let r1 = wait_idle(&c);
+    assert_eq!(r1.str_of("phase"), Some("cannot_verify"));
+    assert!(r1
+        .str_of("message")
+        .unwrap()
+        .contains("ArchitecturesAllowed"));
+
+    // 2. Wrong AppVersion inside Setup0 rejected!
+    *state.lock().unwrap() = (mk_man(bad_ver_exe.len(), &bad_ver_sha), bad_ver_exe);
+    assert_eq!(c.post("/api/updates/check", "{}").status, 200);
+    assert_eq!(wait_idle(&c).str_of("phase"), Some("available"));
+    assert_eq!(
+        c.post(
+            "/api/updates/download",
+            &format!(r#"{{"version":"0.2.0","sha256":"{bad_ver_sha}"}}"#)
+        )
+        .status,
+        200
+    );
+    let r2 = wait_idle(&c);
+    assert_eq!(r2.str_of("phase"), Some("cannot_verify"));
+    assert!(r2.str_of("message").unwrap().contains("AppVersion"));
+
+    // 3. Valid Inno x64 stages cleanly and apply writes osHandoff pause marker to state.json!
+    *state.lock().unwrap() = (mk_man(good_exe.len(), &good_sha), good_exe);
+    assert_eq!(c.post("/api/updates/check", "{}").status, 200);
+    assert_eq!(wait_idle(&c).str_of("phase"), Some("available"));
+    assert_eq!(
+        c.post(
+            "/api/updates/download",
+            &format!(r#"{{"version":"0.2.0","sha256":"{good_sha}"}}"#)
+        )
+        .status,
+        200
+    );
+    let r3 = wait_idle(&c);
+    assert_eq!(r3.str_of("phase"), Some("staged"), "{r3:?}");
+    let ap = c.post(
+        "/api/updates/apply",
+        &format!(r#"{{"version":"0.2.0","sha256":"{good_sha}","confirmed":true}}"#),
+    );
+    assert_eq!(ap.status, 200, "{}", ap.text());
+    assert_eq!(ap.json().str_of("phase"), Some("handoff_ready"));
+    let persisted = crate::updates::PersistedState::load(&cfg.home);
+    let oh = persisted
+        .os_handoff
+        .expect("osHandoff marker must be saved");
+    assert_eq!(oh.kind, "windows-setup");
+    assert_eq!(oh.target_version, "0.2.0");
+}

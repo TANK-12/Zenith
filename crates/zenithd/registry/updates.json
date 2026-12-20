@@ -46,10 +46,14 @@
       "filename_pattern": "Zenith-Setup-{version}.exe",
       "label": "Windows x64 · Setup installer (.exe)",
       "install_mode": "os-handoff",
-      "binary_format": "pe-x86_64",
+      "binary_format": "inno-setup-x64",
       "host_rel": "zenith.exe",
       "daemon_rel": "zenithd.exe",
-      "next_step": "Opens the verified Windows Setup installer after rechecking its SHA-256 digest. Windows asks for normal confirmation and keeps your settings and saves in %LOCALAPPDATA%\\Zenith."
+      "expected_installer_files": [
+        "{app}\\zenith.exe",
+        "{app}\\zenithd.exe"
+      ],
+      "next_step": "Opens the verified Windows Setup installer after rechecking its SHA-256 digest and stops Zenith's background service so Setup can update cleanly. Windows asks for normal confirmation and keeps your settings and saves in %LOCALAPPDATA%\\Zenith."
     },
     {
       "id": "windows-x86_64",
@@ -73,7 +77,7 @@
       "label": "macOS Universal · Disk image (.dmg)",
       "install_mode": "os-handoff",
       "binary_format": "dmg",
-      "host_rel": "Contents/MacOS/zenith-host",
+      "host_rel": "Contents/MacOS/zenith",
       "daemon_rel": "Contents/MacOS/zenithd",
       "next_step": "Opens the verified disk image after rechecking its SHA-256 digest so you can drag Zenith into Applications. Your settings stay in ~/Library/Application Support/Zenith."
     },
@@ -86,6 +90,8 @@
       "upstream_target": "macos-universal",
       "label": "macOS · Managed by Homebrew",
       "install_mode": "package-manager",
+      "host_rel": "Contents/MacOS/zenith",
+      "daemon_rel": "Contents/MacOS/zenithd",
       "manager": "Homebrew",
       "command": "brew upgrade --cask zenith",
       "cask": "TANK-12/homebrew-tap/zenith",

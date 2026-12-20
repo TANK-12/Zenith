@@ -44,9 +44,12 @@
       "arch": "x86_64",
       "format": "tar.gz",
       "binary_format": "elf-x86_64",
+      "payload_binary_format": "elf-x86_64",
+      "binary_digest_mode": "sha256",
       "label": "Linux (x86_64) · relocatable archive (.tar.gz)",
       "primary": true,
       "top": "zenith-{version}-linux-x86_64",
+      "provenance_rel": "zenith-release.json",
       "launcher": "bin/zenith",
       "binaries": {
         "zenith-host": "bin/zenith-host",
@@ -62,13 +65,21 @@
       "arch": "x86_64",
       "format": "zip",
       "binary_format": "pe-x86_64",
+      "payload_binary_format": "pe-x86_64",
+      "binary_digest_mode": "sha256",
       "label": "Windows (x64) · portable archive (.zip)",
       "primary": false,
       "top": "Zenith",
+      "provenance_rel": "zenith-release.json",
       "binaries": {
         "zenith-host.exe": "zenith.exe",
         "zenithd.exe": "zenithd.exe",
         "WebView2Loader.dll": "WebView2Loader.dll"
+      },
+      "bin_aliases": {
+        "zenith-host.exe": [
+          "zenith.exe"
+        ]
       },
       "provenance_binaries": {
         "zenith-host": "zenith.exe",
@@ -81,19 +92,68 @@
       "os": "windows",
       "arch": "x86_64",
       "format": "exe",
-      "binary_format": "pe-x86_64",
+      "binary_format": "inno-setup-x64",
+      "payload_binary_format": "pe-x86_64",
+      "binary_digest_mode": "sha256",
       "label": "Windows 10 / 11 (x64) · one-click installer (.exe)",
       "primary": true,
-      "filename": "Zenith-Setup-{version}.exe"
+      "filename": "Zenith-Setup-{version}.exe",
+      "top": "Zenith",
+      "provenance_rel": "zenith-release.json",
+      "binaries": {
+        "zenith-host.exe": "zenith.exe",
+        "zenithd.exe": "zenithd.exe",
+        "WebView2Loader.dll": "WebView2Loader.dll"
+      },
+      "bin_aliases": {
+        "zenith-host.exe": [
+          "zenith.exe"
+        ]
+      },
+      "provenance_binaries": {
+        "zenith-host": "zenith.exe",
+        "zenithd": "zenithd.exe"
+      },
+      "expected_installer_files": [
+        "{app}\\zenith.exe",
+        "{app}\\zenithd.exe"
+      ]
     },
     "macos-universal": {
       "os": "macos",
       "arch": "universal",
       "format": "dmg",
       "binary_format": "dmg",
+      "payload_binary_format": "macho-universal",
+      "binary_digest_mode": "macho-code-sha256",
       "label": "macOS (Apple Silicon & Intel) · drag-to-Applications (.dmg)",
       "primary": true,
-      "filename": "Zenith-{version}-macos-universal.dmg"
+      "filename": "Zenith-{version}-macos-universal.dmg",
+      "top": "Zenith.app",
+      "resources_rel": "Contents/Resources",
+      "provenance_rel": "Contents/Resources/zenith-release.json",
+      "binaries": {
+        "zenith-host": "Contents/MacOS/zenith",
+        "zenithd": "Contents/MacOS/zenithd"
+      },
+      "bin_aliases": {
+        "zenith-host": [
+          "zenith"
+        ]
+      },
+      "provenance_binaries": {
+        "zenith-host": "Contents/MacOS/zenith",
+        "zenithd": "Contents/MacOS/zenithd"
+      },
+      "bundle": {
+        "identifier": "app.openzenith.Zenith",
+        "name": "Zenith",
+        "display_name": "Zenith",
+        "executable": "zenith",
+        "icon_file": "AppIcon.icns",
+        "category": "public.app-category.utilities",
+        "min_system_version": "12.0"
+      }
     }
   },
   "managed_channels": {

@@ -958,4 +958,20 @@ fn active_delegation_and_pending_handoff_ttl_work_safely() {
         &dir.0,
         100_000 + PENDING_HANDOFF_TTL_MS + 1
     ));
+
+    // OS installer handoff (Windows Setup) pauses watch() for OS_HANDOFF_TTL_MS and expires cleanly.
+    fs::write(
+        dir.0.join("updates/state.json"),
+        r#"{"osHandoff":{"kind":"windows-setup","targetVersion":"0.2.0","installerPath":"C:\\staged\\Zenith-Setup-0.2.0.exe","startedAt":500000}}"#,
+    )
+    .unwrap();
+    assert!(pending_handoff_active_at(&dir.0, 510_000));
+    assert!(pending_handoff_active_at(
+        &dir.0,
+        500_000 + OS_HANDOFF_TTL_MS
+    ));
+    assert!(!pending_handoff_active_at(
+        &dir.0,
+        500_000 + OS_HANDOFF_TTL_MS + 1
+    ));
 }

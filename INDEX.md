@@ -64,6 +64,7 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 - [Zenith](README.md)
 - [Zenith creed](docs/CREED.md)
 - [Add a unit](docs/GUIDES/add-a-unit.md)
+- [Release packaging and external installers](docs/GUIDES/release-packaging.md)
 - [Zenith handoff](docs/HANDOFF.md)
 - [Zenith map](docs/MAP.md)
 - [Zenith release notes](docs/RELEASE-NOTES.md)
@@ -107,5 +108,5 @@ How the parts fit: `docs/MAP.md`. Where it is going: `docs/ROADMAP.md`.
 | `bin/zenith-dev check` | Run docs, index, boundary, format, lint, type and (with --tests) test checks |
 | `bin/zenith-dev new` | Start a new unit from its area's template, then reindex |
 | `bin/zenith-dev status` | Show where status lives and the current phase from it |
-| `bin/zenith-dev release` | Audit, pack and verify relocatable release archives |
+| `bin/zenith-dev release` | Audit, stage, pack and verify Zenith release bundles and external installers |
 <!-- zenith-dev index: end -->

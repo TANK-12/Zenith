@@ -23,7 +23,7 @@ offers opt-in paired reach, and watches Phase 2 gated changes. Standard library 
   supervised side-by-side restart (`finish-handoff`) and one-move rollback.
 
 ## Public entry points
-- `src/main.rs`: `zenithd [serve] [--safe-mode]`, `status`, `recover`,
+- `src/main.rs`: `zenithd [serve] [--safe-mode]`, `status`, `stop [--for-update]`, `recover`,
   `rollback UNIT`, `roll-forward UNIT`, `import --dry-run`, `signin-reset`, `finish-handoff`.
 - `src/lib.rs`: `Server::bind(Config)`, `run`, `core::Core`.
 - Environment: `ZENITH_HOME`, `ZENITH_REPO`, `ZENITH_PORT` (47860),

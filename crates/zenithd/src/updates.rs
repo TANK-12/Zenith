@@ -12,6 +12,7 @@ use crate::config::{self, Config};
 use crate::crypto::{self, Sha256};
 use crate::devices::{random_bytes, write_private};
 use crate::json::{self, Value};
+use crate::pkg_verify;
 use crate::signin;
 use crate::util::{now_ms, write_atomic};
 use std::collections::{HashMap, HashSet};
@@ -168,6 +169,8 @@ pub struct ChannelRule {
     pub host_rel: Option<String>,
     /// Relative path to `zenithd` inside a bundle.
     pub daemon_rel: Option<String>,
+    /// Expected installer payload file entries (e.g. Inno Setup `{app}\zenith.exe`).
+    pub expected_installer_files: Vec<String>,
     /// Package manager name when managed externally (`Homebrew`).
     pub manager: Option<String>,
     /// Copyable upgrade command for a package-manager channel.
@@ -312,6 +315,16 @@ impl Rules {
                 binary_format: c.str_of("binary_format").map(str::to_string),
                 host_rel: c.str_of("host_rel").map(str::to_string),
                 daemon_rel: c.str_of("daemon_rel").map(str::to_string),
+                expected_installer_files: c
+                    .get("expected_installer_files")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                 manager: c.str_of("manager").map(str::to_string),
                 command: c.str_of("command").map(str::to_string),
                 next_step: c.str_of("next_step").unwrap_or("").to_string(),
@@ -721,7 +734,47 @@ pub fn detect_provenance(
         );
     };
 
-    // Bind actual running daemon + companion host binaries to the recorded SHA-256 digests.
+    if base_channel.os != rec_os || base_channel.arch != rec_arch {
+        return ineligible_provenance(
+            installed_version,
+            "conflicting",
+            "conflicting",
+            "conflicting",
+            "Build record conflict",
+            os,
+            arch,
+            format!(
+                "Build record target {rec_target:?} expects {}/{}, not {rec_os}/{rec_arch}.",
+                base_channel.os, base_channel.arch
+            ),
+            Some(bundle_root),
+            Some(canon_exe),
+        );
+    }
+
+    // Bind actual running daemon + companion host binaries to the recorded digests.
+    let digest_mode = doc.str_of("binary_digest_mode").unwrap_or("sha256");
+    let digest_mode_ok = digest_mode == "sha256"
+        || (digest_mode == "macho-code-sha256"
+            && rec_os == "macos"
+            && rec_target == "macos-universal");
+    if !digest_mode_ok {
+        return ineligible_provenance(
+            installed_version,
+            "conflicting",
+            "conflicting",
+            "conflicting",
+            "Build record conflict",
+            os,
+            arch,
+            format!(
+                "Build record binary_digest_mode {digest_mode:?} is not valid for {rec_target}."
+            ),
+            Some(bundle_root),
+            Some(canon_exe),
+        );
+    }
+
     let bins = doc.get("binaries").and_then(Value::as_object);
     let expected_daemon = doc
         .get("binaries")
@@ -747,7 +800,16 @@ pub fn detect_provenance(
         );
     }
 
-    let got_daemon = match crypto::sha256_file(&canon_exe) {
+    let compute_digest = |label: &str, path: &Path| -> Result<String, String> {
+        if digest_mode == "macho-code-sha256" {
+            let bytes = fs::read(path).map_err(|e| e.to_string())?;
+            pkg_verify::macho_code_sha256(label, &bytes)
+        } else {
+            crypto::sha256_file(path).map_err(|e| e.to_string())
+        }
+    };
+
+    let got_daemon = match compute_digest("zenithd", &canon_exe) {
         Ok(h) => h,
         Err(e) => {
             return ineligible_provenance(
@@ -796,7 +858,7 @@ pub fn detect_provenance(
             Some(canon_exe),
         );
     };
-    let got_host = match crypto::sha256_file(&host_file) {
+    let got_host = match compute_digest("zenith-host", &host_file) {
         Ok(h) => h,
         Err(e) => {
             return ineligible_provenance(
@@ -970,6 +1032,10 @@ fn has_homebrew_caskroom(canon_exe: &Path, cask_roots: &[PathBuf]) -> bool {
     })
 }
 
+fn is_regular_non_symlink(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.is_file())
+}
+
 fn resolve_companion_host(
     bundle_root: &Path,
     daemon_exe: &Path,
@@ -977,24 +1043,34 @@ fn resolve_companion_host(
 ) -> Option<PathBuf> {
     if let Some(rel) = &channel.host_rel {
         let direct = bundle_root.join(rel);
-        if direct.is_file() {
+        if is_regular_non_symlink(&direct) {
             return Some(direct);
         }
         // macOS .app bundle: Resources is bundle_root while Contents/MacOS/... starts at Zenith.app.
-        if let Some(app_root) = bundle_root.parent().and_then(Path::parent) {
-            let mac = app_root.join(rel);
-            if mac.is_file() {
-                return Some(mac);
+        if channel.os == "macos"
+            && bundle_root.file_name().is_some_and(|n| n == "Resources")
+            && bundle_root
+                .parent()
+                .and_then(Path::file_name)
+                .is_some_and(|n| n == "Contents")
+        {
+            if let Some(app_root) = bundle_root.parent().and_then(Path::parent) {
+                let mac = app_root.join(rel);
+                if is_regular_non_symlink(&mac) {
+                    return Some(mac);
+                }
             }
         }
     }
     let beside_name = if channel.os == "windows" {
         "zenith.exe"
+    } else if channel.os == "macos" {
+        "zenith"
     } else {
         "zenith-host"
     };
     let beside = daemon_exe.parent()?.join(beside_name);
-    beside.is_file().then_some(beside)
+    is_regular_non_symlink(&beside).then_some(beside)
 }
 
 /// Verified candidate parsed from `release-manifest.json`.
@@ -1335,138 +1411,9 @@ fn validate_asset_url(
     Ok(())
 }
 
-/// Validates executable/installer container headers and non-truncation.
+/// Validates executable/installer container headers, architecture and non-truncation.
 pub fn validate_binary_bytes(label: &str, data: &[u8], binary_format: &str) -> Result<(), String> {
-    match binary_format {
-        "elf-x86_64" => {
-            if data.len() < 64 {
-                return Err(format!(
-                    "{label}: truncated ELF binary ({} bytes)",
-                    data.len()
-                ));
-            }
-            if &data[0..4] != b"\x7fELF" {
-                return Err(format!("{label}: not a Linux ELF binary"));
-            }
-            if data[4] != 2 || data[5] != 1 {
-                return Err(format!("{label}: expected 64-bit little-endian ELF"));
-            }
-            let e_type = u16::from_le_bytes([data[16], data[17]]);
-            if !matches!(e_type, 2 | 3) {
-                return Err(format!(
-                    "{label}: ELF type 0x{e_type:x} is not an executable (expected ET_EXEC or ET_DYN)"
-                ));
-            }
-            let machine = u16::from_le_bytes([data[18], data[19]]);
-            if machine != 0x3E {
-                return Err(format!(
-                    "{label}: ELF architecture 0x{machine:x} does not match x86-64"
-                ));
-            }
-            let e_phoff = u64::from_le_bytes(data[32..40].try_into().unwrap()) as usize;
-            let e_shoff = u64::from_le_bytes(data[40..48].try_into().unwrap()) as usize;
-            let e_phentsize = u16::from_le_bytes([data[54], data[55]]) as usize;
-            let e_phnum = u16::from_le_bytes([data[56], data[57]]) as usize;
-            let e_shentsize = u16::from_le_bytes([data[58], data[59]]) as usize;
-            let e_shnum = u16::from_le_bytes([data[60], data[61]]) as usize;
-            if e_phnum == 0 && e_shnum == 0 {
-                return Err(format!("{label}: ELF has no program or section headers"));
-            }
-            if e_phnum > 0 {
-                let end = e_phoff.saturating_add(e_phentsize.saturating_mul(e_phnum));
-                if e_phentsize < 56 || end > data.len() {
-                    return Err(format!("{label}: truncated ELF program header table"));
-                }
-                for i in 0..e_phnum {
-                    let off = e_phoff + i * e_phentsize;
-                    let p_type = u32::from_le_bytes(data[off..off + 4].try_into().unwrap());
-                    let p_offset = u64::from_le_bytes(data[off + 8..off + 16].try_into().unwrap());
-                    let p_filesz = u64::from_le_bytes(data[off + 32..off + 40].try_into().unwrap());
-                    if p_type == 1
-                        && p_offset
-                            .checked_add(p_filesz)
-                            .is_none_or(|e| e > data.len() as u64)
-                    {
-                        return Err(format!("{label}: truncated ELF PT_LOAD segment"));
-                    }
-                }
-            }
-            if e_shnum > 0 {
-                let end = e_shoff.saturating_add(e_shentsize.saturating_mul(e_shnum));
-                if e_shentsize < 64 || end > data.len() {
-                    return Err(format!("{label}: truncated ELF section header table"));
-                }
-            }
-            Ok(())
-        }
-        "pe-x86_64" => {
-            if data.len() < 0x40 || &data[0..2] != b"MZ" {
-                return Err(format!("{label}: not a valid Windows PE executable"));
-            }
-            let pe_off = u32::from_le_bytes(data[0x3C..0x40].try_into().unwrap()) as usize;
-            if pe_off < 0x40 || pe_off.saturating_add(24) > data.len() {
-                return Err(format!("{label}: truncated Windows PE header"));
-            }
-            if &data[pe_off..pe_off + 4] != b"PE\0\0" {
-                return Err(format!("{label}: missing PE signature"));
-            }
-            let machine = u16::from_le_bytes([data[pe_off + 4], data[pe_off + 5]]);
-            if machine != 0x8664 {
-                return Err(format!(
-                    "{label}: Windows PE machine 0x{machine:x} does not match x64"
-                ));
-            }
-            let num_sections = u16::from_le_bytes([data[pe_off + 6], data[pe_off + 7]]) as usize;
-            let opt_size = u16::from_le_bytes([data[pe_off + 20], data[pe_off + 21]]) as usize;
-            let characteristics = u16::from_le_bytes([data[pe_off + 22], data[pe_off + 23]]);
-            if num_sections == 0 {
-                return Err(format!("{label}: Windows PE executable has no sections"));
-            }
-            if (characteristics & 0x0002) == 0 || (characteristics & 0x2000) != 0 {
-                return Err(format!(
-                    "{label}: Windows PE is not a standalone executable (characteristics 0x{characteristics:x})"
-                ));
-            }
-            if opt_size < 2 || pe_off.saturating_add(26) > data.len() {
-                return Err(format!("{label}: truncated Windows PE optional header"));
-            }
-            let opt_magic = u16::from_le_bytes([data[pe_off + 24], data[pe_off + 25]]);
-            if opt_magic != 0x020B {
-                return Err(format!(
-                    "{label}: Windows PE optional magic 0x{opt_magic:x} is not PE32+ (0x020b)"
-                ));
-            }
-            let sec_start = pe_off.saturating_add(24).saturating_add(opt_size);
-            if sec_start.saturating_add(num_sections.saturating_mul(40)) > data.len() {
-                return Err(format!("{label}: truncated Windows PE section table"));
-            }
-            for i in 0..num_sections {
-                let off = sec_start + i * 40;
-                let raw_size = u32::from_le_bytes(data[off + 16..off + 20].try_into().unwrap());
-                let raw_ptr = u32::from_le_bytes(data[off + 20..off + 24].try_into().unwrap());
-                if raw_ptr > 0
-                    && (raw_ptr as u64)
-                        .checked_add(raw_size as u64)
-                        .is_none_or(|e| e > data.len() as u64)
-                {
-                    return Err(format!("{label}: truncated Windows PE section {i}"));
-                }
-            }
-            Ok(())
-        }
-        "dmg" => {
-            if data.len() < 512 {
-                return Err(format!("{label}: truncated macOS disk image"));
-            }
-            if &data[data.len() - 512..data.len() - 508] != b"koly" {
-                return Err(format!(
-                    "{label}: missing macOS UDIF koly trailer (truncated or invalid disk image)"
-                ));
-            }
-            Ok(())
-        }
-        other => Err(format!("{label}: unsupported binary format {other:?}")),
-    }
+    pkg_verify::validate_binary_bytes(label, data, binary_format)
 }
 
 /// Validates a relative archive member path against traversal, absolute paths,
@@ -1951,6 +1898,12 @@ pub fn verify_extracted_bundle(
                 .to_string(),
         );
     }
+    let digest_mode = doc.str_of("binary_digest_mode").unwrap_or("sha256");
+    if digest_mode != "sha256" {
+        return Err(format!(
+            "packaged zenith-release.json uses unsupported binary_digest_mode {digest_mode:?} for archive bundle"
+        ));
+    }
     let bin_fmt = channel.binary_format.as_deref().unwrap_or("elf-x86_64");
     for (role, rel_opt) in [
         ("zenithd", channel.daemon_rel.as_deref()),
@@ -2113,6 +2066,45 @@ impl PendingHandoff {
     }
 }
 
+/// OS installer handoff pause marker written to `ZENITH_HOME/updates/state.json`
+/// so `zenith-host`'s watcher does not respawn `zenithd` while Windows Setup
+/// overwrites files in the installation directory.
+#[derive(Clone, Debug)]
+pub struct OsHandoff {
+    /// Handoff kind (e.g. `windows-setup`).
+    pub kind: String,
+    /// Target version being installed.
+    pub target_version: String,
+    /// Verified staged installer path.
+    pub installer_path: String,
+    /// Timestamp started (ms since UNIX_EPOCH).
+    pub started_at: u64,
+}
+
+impl OsHandoff {
+    fn to_json(&self) -> Value {
+        json::obj([
+            ("kind", Value::from(self.kind.as_str())),
+            ("targetVersion", Value::from(self.target_version.as_str())),
+            ("installerPath", Value::from(self.installer_path.as_str())),
+            ("startedAt", Value::from(self.started_at)),
+        ])
+    }
+
+    fn from_json(v: &Value) -> Option<OsHandoff> {
+        Some(OsHandoff {
+            kind: v.str_of("kind")?.to_string(),
+            target_version: v.str_of("targetVersion")?.to_string(),
+            installer_path: v.str_of("installerPath")?.to_string(),
+            started_at: v
+                .get("startedAt")
+                .and_then(Value::as_f64)
+                .map(|n| n as u64)
+                .unwrap_or(0),
+        })
+    }
+}
+
 /// Durable update history stored in `ZENITH_HOME/updates/state.json`.
 #[derive(Clone, Debug, Default)]
 pub struct PersistedState {
@@ -2122,6 +2114,8 @@ pub struct PersistedState {
     pub previous: Option<BundleSlot>,
     /// Pending supervised handoff while `finish-handoff` is running.
     pub pending: Option<PendingHandoff>,
+    /// Active OS installer handoff marker pausing `zenith-host`'s daemon respawn.
+    pub os_handoff: Option<OsHandoff>,
     /// Last completed handoff result (`upgraded`, `rolled-back`, `auto-rolled-back`).
     pub last_result: Option<String>,
     /// Plain-English message describing `last_result`.
@@ -2162,6 +2156,7 @@ impl PersistedState {
             active: v.get("active").and_then(BundleSlot::from_json),
             previous: v.get("previous").and_then(BundleSlot::from_json),
             pending: v.get("pending").and_then(PendingHandoff::from_json),
+            os_handoff: v.get("osHandoff").and_then(OsHandoff::from_json),
             last_result: v.str_of("lastResult").map(str::to_string),
             last_message: v.str_of("lastMessage").map(str::to_string),
             last_at: v
@@ -2196,6 +2191,13 @@ impl PersistedState {
                 self.pending
                     .as_ref()
                     .map(PendingHandoff::to_json)
+                    .unwrap_or(Value::Null),
+            ),
+            (
+                "osHandoff",
+                self.os_handoff
+                    .as_ref()
+                    .map(OsHandoff::to_json)
                     .unwrap_or(Value::Null),
             ),
             (
@@ -2278,6 +2280,10 @@ pub struct Updater {
 impl Updater {
     /// Creates an updater from the running process's config, rules and binary.
     pub fn open(config: &Config, rules_json: &Value) -> Arc<Updater> {
+        let mut persisted = PersistedState::load(&config.home);
+        if persisted.os_handoff.take().is_some() {
+            let _ = persisted.save(&config.home);
+        }
         let rules = Rules::from(rules_json);
         let env_manifest = std::env::var("ZENITH_UPDATE_MANIFEST_URL").ok();
         let env_method = std::env::var("ZENITH_INSTALL_METHOD").ok();
@@ -2822,16 +2828,48 @@ impl Updater {
                 let bytes = fs::read(path).map_err(|e| {
                     UpdateError::verify(format!("Could not read staged installer ({e})."))
                 })?;
-                let fmt = channel.binary_format.as_deref().unwrap_or("pe-x86_64");
-                validate_binary_bytes(&cand.name, &bytes, fmt).map_err(|e| {
-                    UpdateError::verify(format!(
-                        "Installer format check failed: {e}. Nothing was installed."
-                    ))
-                })?;
-                checks.push((
-                    "Installer container header verified".to_string(),
-                    "passed".to_string(),
-                ));
+                let fmt = channel.binary_format.as_deref().unwrap_or("inno-setup-x64");
+                if fmt == "inno-setup-x64" {
+                    let meta =
+                        pkg_verify::inspect_inno_setup_x64(&cand.name, &bytes).map_err(|e| {
+                            UpdateError::verify(format!(
+                                "Installer format check failed: {e}. Nothing was installed."
+                            ))
+                        })?;
+                    if meta.app_name != self.rules.product {
+                        return Err(UpdateError::verify(format!(
+                            "Installer AppName {:?} does not match {}. Nothing was installed.",
+                            meta.app_name, self.rules.product
+                        )));
+                    }
+                    if meta.app_version != cand.version {
+                        return Err(UpdateError::verify(format!(
+                            "Installer AppVersion {:?} does not match {}. Nothing was installed.",
+                            meta.app_version, cand.version
+                        )));
+                    }
+                    for req_entry in &channel.expected_installer_files {
+                        if !pkg_verify::inno_block0_has_utf16_str(&meta.block0, req_entry) {
+                            return Err(UpdateError::verify(format!(
+                                "Installer payload is missing expected entry {req_entry:?}. Nothing was installed."
+                            )));
+                        }
+                    }
+                    checks.push((
+                        format!("Inno Setup {} x64 wrapper verified", meta.inno_version),
+                        "passed".to_string(),
+                    ));
+                } else {
+                    validate_binary_bytes(&cand.name, &bytes, fmt).map_err(|e| {
+                        UpdateError::verify(format!(
+                            "Installer format check failed: {e}. Nothing was installed."
+                        ))
+                    })?;
+                    checks.push((
+                        "Installer container header verified".to_string(),
+                        "passed".to_string(),
+                    ));
+                }
             }
             other => {
                 return Err(UpdateError::verify(format!(
@@ -3170,7 +3208,7 @@ impl Updater {
     ) -> Result<(Value, bool), (u16, String)> {
         let note = if kind == "exe" {
             format!(
-                "Verified Windows Setup installer ({}) is ready. Complete the normal Windows confirmation prompt; your settings and saves stay in %LOCALAPPDATA%\\Zenith.",
+                "Verified Windows Setup installer ({}) is ready. Zenith's background service is pausing so Setup can update cleanly; complete the normal Windows confirmation prompt (if you cancel Setup, reopen Zenith). Your settings and saves stay in %LOCALAPPDATA%\\Zenith.",
                 staged.candidate.name
             )
         } else {
@@ -3182,6 +3220,26 @@ impl Updater {
         let dry = std::env::var("ZENITH_UPDATE_NO_OS_OPEN")
             .ok()
             .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+
+        // On Windows Setup handoff, record a bounded osHandoff pause marker in
+        // ZENITH_HOME/updates/state.json BEFORE launching Setup or stopping zenithd
+        // so zenith-host's watcher never respawns zenithd.exe while Setup overwrites files.
+        if kind == "exe" {
+            let mut persisted = PersistedState::load(&self.home);
+            persisted.os_handoff = Some(OsHandoff {
+                kind: "windows-setup".to_string(),
+                target_version: staged.candidate.version.clone(),
+                installer_path: staged.file_path.to_string_lossy().into_owned(),
+                started_at: now_ms(),
+            });
+            if let Err(e) = persisted.save(&self.home) {
+                return self.fail_apply(
+                    500,
+                    format!("Could not save Windows Setup handoff state ({e})."),
+                );
+            }
+        }
+
         if !dry {
             #[cfg(target_os = "macos")]
             if kind == "dmg" {
@@ -3220,6 +3278,9 @@ impl Updater {
                         });
                     }
                     Err(e) => {
+                        let mut persisted = PersistedState::load(&self.home);
+                        persisted.os_handoff = None;
+                        let _ = persisted.save(&self.home);
                         return self.fail_apply(
                             500,
                             format!(
@@ -3231,6 +3292,8 @@ impl Updater {
                 }
             }
         }
+
+        let stop_daemon = windows_setup_should_shutdown(kind, dry);
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         st.busy = false;
         st.phase = "handoff_ready".to_string();
@@ -3239,7 +3302,11 @@ impl Updater {
         st.handoff_note = Some(note);
         st.handoff_path = Some(staged.file_path.to_string_lossy().into_owned());
         drop(st);
-        Ok((self.snapshot(), false))
+        let mut resp = self.snapshot();
+        if stop_daemon {
+            resp.set("daemonStopping", Value::Bool(true));
+        }
+        Ok((resp, stop_daemon))
     }
 
     fn apply_windows_portable_handoff(
@@ -4006,6 +4073,177 @@ pub fn write_service_key(
     Ok(secret)
 }
 
+/// Returns true when `zenithd` should shut itself down right after launching an
+/// OS installer handoff so Windows NTFS unlocks `zenithd.exe` before Setup writes.
+pub fn windows_setup_should_shutdown(kind: &str, dry: bool) -> bool {
+    kind == "exe" && !dry && cfg!(windows)
+}
+
+/// Gracefully stops the running local `zenithd` belonging to `home` using its
+/// authenticated `ZENITH_HOME/runtime/service.json` control key. Used by
+/// external Windows Setup installers (`zenithd.exe stop --for-update` in
+/// `PrepareToInstall`) before overwriting files. When `pause_watcher` is true,
+/// also records a bounded `osHandoff` pause marker in `updates/state.json` so
+/// `zenith-host` does not respawn `zenithd` while Setup writes. Safe no-op when
+/// no `zenithd` for `home` is running; refuses to stop another home's service.
+pub fn stop_local_service(
+    home: &Path,
+    fallback_port: u16,
+    pause_watcher: bool,
+) -> Result<String, String> {
+    let want_home = signin::home_id(home);
+    let runtime_dir = home.join("runtime");
+    if fs::symlink_metadata(&runtime_dir)
+        .ok()
+        .is_some_and(|m| m.file_type().is_symlink())
+    {
+        return Err("runtime directory is a symlink; refusing to stop service".to_string());
+    }
+    let record_pause = || -> Result<(), String> {
+        if !pause_watcher {
+            return Ok(());
+        }
+        let mut persisted = PersistedState::load(home);
+        persisted.os_handoff = Some(OsHandoff {
+            kind: "windows-setup".to_string(),
+            target_version: "external".to_string(),
+            installer_path: String::new(),
+            started_at: now_ms(),
+        });
+        persisted
+            .save(home)
+            .map_err(|e| format!("could not save update pause state ({e})"))
+    };
+    let key_path = runtime_dir.join("service.json");
+    let rec = match fs::symlink_metadata(&key_path) {
+        Ok(m) if !m.file_type().is_symlink() && m.is_file() => {
+            let raw = fs::read_to_string(&key_path)
+                .map_err(|e| format!("could not read runtime/service.json ({e})"))?;
+            let doc = json::parse(&raw)
+                .map_err(|e| format!("runtime/service.json is malformed ({e})"))?;
+            let rec_port = doc
+                .get("port")
+                .and_then(Value::as_f64)
+                .map(|n| n as u16)
+                .filter(|&p| p > 0)
+                .ok_or_else(|| "runtime/service.json missing valid port".to_string())?;
+            let rec_home = doc.str_of("home").unwrap_or("").to_string();
+            let control_key = doc
+                .str_of("controlKey")
+                .filter(|k| k.len() >= 32)
+                .ok_or_else(|| "runtime/service.json missing control key".to_string())?
+                .to_string();
+            if rec_home != want_home {
+                return Err(
+                    "runtime/service.json belongs to a different Zenith home; refusing to stop"
+                        .to_string(),
+                );
+            }
+            Some((rec_port, control_key))
+        }
+        Ok(_) => {
+            return Err("runtime/service.json is not a regular file".to_string());
+        }
+        Err(_) => None,
+    };
+
+    let Some((port, control_key)) = rec else {
+        match local_get(fallback_port, "/api/health") {
+            Ok((200, body)) => {
+                if let Ok(v) = json::parse(&body) {
+                    if v.str_of("name") == Some("zenithd")
+                        && v.str_of("home") == Some(want_home.as_str())
+                    {
+                        return Err(format!(
+                            "zenithd for this home is running on port {fallback_port} without runtime/service.json"
+                        ));
+                    }
+                }
+                if home.is_dir() {
+                    record_pause()?;
+                }
+                return Ok("zenithd for this home is not running.".to_string());
+            }
+            _ => {
+                if home.is_dir() {
+                    record_pause()?;
+                }
+                return Ok("zenithd is not running.".to_string());
+            }
+        }
+    };
+
+    match local_get(port, "/api/health") {
+        Ok((200, body)) => {
+            let Ok(v) = json::parse(&body) else {
+                return Err(format!("unexpected service answering on port {port}"));
+            };
+            if v.str_of("name") != Some("zenithd") {
+                return Err(format!("another program is answering on port {port}"));
+            }
+            if v.str_of("home") != Some(want_home.as_str()) {
+                return Err(format!(
+                    "zenithd on port {port} belongs to a different Zenith home; refusing to stop"
+                ));
+            }
+        }
+        _ => {
+            let _ = fs::remove_file(&key_path);
+            if home.is_dir() {
+                record_pause()?;
+            }
+            return Ok("zenithd is not running.".to_string());
+        }
+    }
+
+    let (scode, sbody) = local_get(port, "/api/session")
+        .map_err(|e| format!("could not read session token ({e})"))?;
+    if scode != 200 {
+        return Err(format!("zenithd refused /api/session (HTTP {scode})"));
+    }
+    let token = json::parse(&sbody)
+        .ok()
+        .and_then(|v| v.str_of("token").map(str::to_string))
+        .ok_or_else(|| "zenithd returned no session token".to_string())?;
+
+    record_pause()?;
+
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
+        .map_err(|e| format!("could not connect to zenithd ({e})"))?;
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let req = format!(
+        "POST /api/system/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
+         X-Zenith-Token: {token}\r\nX-Zenith-Control: {control_key}\r\n\
+         Content-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+    );
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| format!("could not send shutdown request ({e})"))?;
+    let mut raw = String::new();
+    let _ = stream.read_to_string(&mut raw);
+    let status = raw
+        .split_once("\r\n\r\n")
+        .and_then(|(head, _)| head.get(9..12))
+        .and_then(|c| c.parse::<u16>().ok())
+        .unwrap_or(0);
+    if status != 200 {
+        return Err(format!("zenithd refused shutdown request (HTTP {status})"));
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < deadline {
+        if local_get(port, "/api/health").is_err() {
+            return Ok(format!("Stopped zenithd on port {port} cleanly."));
+        }
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    Err(format!(
+        "zenithd accepted shutdown on port {port} but did not exit within 4 s"
+    ))
+}
+
 /// Removes `ZENITH_HOME/runtime/service.json` on clean exit if it still names our PID.
 pub fn clear_service_key_if_ours(home: &Path) {
     let path = home.join("runtime").join("service.json");
@@ -4715,6 +4953,262 @@ mod tests {
         out
     }
 
+    fn fake_pe32(extra: &[u8]) -> Vec<u8> {
+        let mut out = vec![0u8; 0x200];
+        out[0..2].copy_from_slice(b"MZ");
+        out[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        out[0x80..0x84].copy_from_slice(b"PE\0\0");
+        out[0x84..0x86].copy_from_slice(&0x014Cu16.to_le_bytes());
+        out[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+        out[0x94..0x96].copy_from_slice(&0xE0u16.to_le_bytes());
+        out[0x96..0x98].copy_from_slice(&0x0102u16.to_le_bytes());
+        out[0x98..0x9A].copy_from_slice(&0x010Bu16.to_le_bytes());
+        let sec_off = 0x80 + 24 + 0xE0;
+        out[sec_off..sec_off + 5].copy_from_slice(b".rsrc");
+        out[sec_off + 16..sec_off + 20].copy_from_slice(&0x60u32.to_le_bytes());
+        out[sec_off + 20..sec_off + 24].copy_from_slice(&0x1A0u32.to_le_bytes());
+        let n = extra.len().min(0x60);
+        out[0x1A0..0x1A0 + n].copy_from_slice(&extra[..n]);
+        out
+    }
+
+    fn pack_inno_raw_block(raw: &[u8]) -> Vec<u8> {
+        let mut chunks = Vec::new();
+        for part in raw.chunks(4096) {
+            chunks.extend_from_slice(&pkg_verify::crc32(part).to_le_bytes());
+            chunks.extend_from_slice(part);
+        }
+        let mut hdr_body = Vec::with_capacity(9);
+        hdr_body.extend_from_slice(&(chunks.len() as u64).to_le_bytes());
+        hdr_body.push(0); // uncompressed
+        let mut out = Vec::new();
+        out.extend_from_slice(&pkg_verify::crc32(&hdr_body).to_le_bytes());
+        out.extend_from_slice(&hdr_body);
+        out.extend_from_slice(&chunks);
+        out
+    }
+
+    fn fake_inno_setup_x64(
+        app_name: &str,
+        app_version: &str,
+        arch_allowed: &str,
+        arch_64: &str,
+        extra_entries: &[&str],
+        authenticode: &[u8],
+    ) -> Vec<u8> {
+        let mut hdr_strs = vec![""; 32];
+        hdr_strs[0] = app_name;
+        hdr_strs[9] = app_version;
+        hdr_strs[30] = arch_allowed;
+        hdr_strs[31] = arch_64;
+        let mut b0 = Vec::new();
+        for s in hdr_strs
+            .iter()
+            .copied()
+            .chain(extra_entries.iter().copied())
+        {
+            let units: Vec<u16> = s.encode_utf16().collect();
+            b0.extend_from_slice(&((units.len() * 2) as u32).to_le_bytes());
+            for u in units {
+                b0.extend_from_slice(&u.to_le_bytes());
+            }
+        }
+        let enc_body = [0u8; 49];
+        let mut setup0 = Vec::new();
+        let mut banner = [0u8; 64];
+        let ver_b = b"Inno Setup Setup Data (6.7.0)";
+        banner[..ver_b.len()].copy_from_slice(ver_b);
+        setup0.extend_from_slice(&banner);
+        setup0.extend_from_slice(&pkg_verify::crc32(&enc_body).to_le_bytes());
+        setup0.extend_from_slice(&enc_body);
+        setup0.extend_from_slice(&pack_inno_raw_block(&b0));
+        setup0.extend_from_slice(&pack_inno_raw_block(b"entries"));
+        let mut setup1 = b"zlb\x1a".to_vec();
+        setup1.extend_from_slice(&[0u8; 32]);
+        let setup_exe = pack_inno_raw_block(b"MZ_SETUP_E32_STUB");
+
+        let raw_ptr = 0x80 + 24 + 0xE0 + 40;
+        let rsrc_len = 128usize;
+        let pe_end = raw_ptr + rsrc_len;
+        let off1 = pe_end;
+        let off0 = off1 + setup1.len();
+        let off_exe = off0 + setup0.len();
+        let total_sz = off_exe + setup_exe.len();
+
+        let mut dos_pe = vec![0u8; pe_end];
+        dos_pe[0..2].copy_from_slice(b"MZ");
+        dos_pe[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        dos_pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+        dos_pe[0x84..0x86].copy_from_slice(&0x014Cu16.to_le_bytes());
+        dos_pe[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+        dos_pe[0x94..0x96].copy_from_slice(&0xE0u16.to_le_bytes());
+        dos_pe[0x96..0x98].copy_from_slice(&0x0102u16.to_le_bytes());
+        dos_pe[0x98..0x9A].copy_from_slice(&0x010Bu16.to_le_bytes());
+        // NumberOfRvaAndSizes = 16
+        dos_pe[0x98 + 92..0x98 + 96].copy_from_slice(&16u32.to_le_bytes());
+        let mut cert_pad = Vec::new();
+        if !authenticode.is_empty() {
+            let pad = (8 - (total_sz % 8)) % 8;
+            cert_pad.resize(pad, 0);
+            let cert_off = total_sz + pad;
+            dos_pe[0x98 + 128..0x98 + 132].copy_from_slice(&(cert_off as u32).to_le_bytes());
+            dos_pe[0x98 + 132..0x98 + 136]
+                .copy_from_slice(&(authenticode.len() as u32).to_le_bytes());
+        }
+        let sec = 0x80 + 24 + 0xE0;
+        dos_pe[sec..sec + 5].copy_from_slice(b".rsrc");
+        dos_pe[sec + 16..sec + 20].copy_from_slice(&(rsrc_len as u32).to_le_bytes());
+        dos_pe[sec + 20..sec + 24].copy_from_slice(&(raw_ptr as u32).to_le_bytes());
+
+        let mut tbl = Vec::with_capacity(64);
+        tbl.extend_from_slice(b"rDlPtS\xcd\xe6\xd7{\x0b*");
+        tbl.extend_from_slice(&2u32.to_le_bytes());
+        tbl.extend_from_slice(&(total_sz as u64).to_le_bytes());
+        tbl.extend_from_slice(&(off_exe as u64).to_le_bytes());
+        tbl.extend_from_slice(&17u32.to_le_bytes());
+        tbl.extend_from_slice(&0x1234_5678u32.to_le_bytes());
+        tbl.extend_from_slice(&(off0 as u64).to_le_bytes());
+        tbl.extend_from_slice(&(off1 as u64).to_le_bytes());
+        tbl.extend_from_slice(&0u32.to_le_bytes());
+        let crc = pkg_verify::crc32(&tbl);
+        tbl.extend_from_slice(&crc.to_le_bytes());
+        dos_pe[raw_ptr + 16..raw_ptr + 16 + 64].copy_from_slice(&tbl);
+
+        let mut out = dos_pe;
+        out.extend_from_slice(&setup1);
+        out.extend_from_slice(&setup0);
+        out.extend_from_slice(&setup_exe);
+        out.extend_from_slice(&cert_pad);
+        out.extend_from_slice(authenticode);
+        out
+    }
+
+    fn fake_macho_slice(cputype: u32, code_byte: u8, sig_bytes: Option<&[u8]>) -> Vec<u8> {
+        let first_sect_off = 0x1000usize;
+        let text_code = vec![code_byte; 64];
+        let text_filesize = first_sect_off + text_code.len();
+        let sym_data = b"sym\0sym\0sym\0sym\0";
+        let le_off = text_filesize;
+        let ncmds: u32 = if sig_bytes.is_some() { 4 } else { 3 };
+        let mut cmds = Vec::new();
+        // __TEXT LC_SEGMENT_64 (72) + __text section (80) = 152
+        cmds.extend_from_slice(&0x19u32.to_le_bytes());
+        cmds.extend_from_slice(&152u32.to_le_bytes());
+        let mut name = [0u8; 16];
+        name[..6].copy_from_slice(b"__TEXT");
+        cmds.extend_from_slice(&name);
+        cmds.extend_from_slice(&0x1_0000_0000u64.to_le_bytes());
+        cmds.extend_from_slice(&0x2000u64.to_le_bytes());
+        cmds.extend_from_slice(&0u64.to_le_bytes());
+        cmds.extend_from_slice(&(text_filesize as u64).to_le_bytes());
+        cmds.extend_from_slice(&5u32.to_le_bytes());
+        cmds.extend_from_slice(&5u32.to_le_bytes());
+        cmds.extend_from_slice(&1u32.to_le_bytes());
+        cmds.extend_from_slice(&0u32.to_le_bytes());
+        let mut sname = [0u8; 16];
+        sname[..6].copy_from_slice(b"__text");
+        cmds.extend_from_slice(&sname);
+        cmds.extend_from_slice(&name);
+        cmds.extend_from_slice(&(0x1_0000_0000u64 + first_sect_off as u64).to_le_bytes());
+        cmds.extend_from_slice(&(text_code.len() as u64).to_le_bytes());
+        cmds.extend_from_slice(&(first_sect_off as u32).to_le_bytes());
+        cmds.extend_from_slice(&4u32.to_le_bytes());
+        cmds.extend_from_slice(&0u32.to_le_bytes());
+        cmds.extend_from_slice(&0u32.to_le_bytes());
+        cmds.extend_from_slice(&0x8000_0400u32.to_le_bytes());
+        cmds.extend_from_slice(&[0u8; 12]);
+        // __LINKEDIT LC_SEGMENT_64 (72)
+        let mut cs_off = le_off + sym_data.len();
+        let pad = if sig_bytes.is_some() {
+            (16 - (cs_off % 16)) % 16
+        } else {
+            0
+        };
+        cs_off += pad;
+        let le_filesize = sym_data.len() + pad + sig_bytes.map_or(0, |s| s.len());
+        cmds.extend_from_slice(&0x19u32.to_le_bytes());
+        cmds.extend_from_slice(&72u32.to_le_bytes());
+        let mut le_name = [0u8; 16];
+        le_name[..10].copy_from_slice(b"__LINKEDIT");
+        cmds.extend_from_slice(&le_name);
+        cmds.extend_from_slice(&0x1_0000_4000u64.to_le_bytes());
+        cmds.extend_from_slice(&((0x4000 + le_filesize) as u64).to_le_bytes());
+        cmds.extend_from_slice(&(le_off as u64).to_le_bytes());
+        cmds.extend_from_slice(&(le_filesize as u64).to_le_bytes());
+        cmds.extend_from_slice(&1u32.to_le_bytes());
+        cmds.extend_from_slice(&1u32.to_le_bytes());
+        cmds.extend_from_slice(&0u32.to_le_bytes());
+        cmds.extend_from_slice(&0u32.to_le_bytes());
+        // LC_SYMTAB (24)
+        cmds.extend_from_slice(&0x02u32.to_le_bytes());
+        cmds.extend_from_slice(&24u32.to_le_bytes());
+        cmds.extend_from_slice(&0u32.to_le_bytes());
+        cmds.extend_from_slice(&0u32.to_le_bytes());
+        cmds.extend_from_slice(&(le_off as u32).to_le_bytes());
+        cmds.extend_from_slice(&(sym_data.len() as u32).to_le_bytes());
+        if let Some(sig) = sig_bytes {
+            cmds.extend_from_slice(&0x1Du32.to_le_bytes());
+            cmds.extend_from_slice(&16u32.to_le_bytes());
+            cmds.extend_from_slice(&(cs_off as u32).to_le_bytes());
+            cmds.extend_from_slice(&(sig.len() as u32).to_le_bytes());
+        }
+
+        let mut sl = vec![0u8; le_off + le_filesize];
+        sl[0..4].copy_from_slice(&0xFEED_FACFu32.to_le_bytes());
+        sl[4..8].copy_from_slice(&cputype.to_le_bytes());
+        let sub: u32 = if cputype == 0x0100_0007 { 3 } else { 0 };
+        sl[8..12].copy_from_slice(&sub.to_le_bytes());
+        sl[12..16].copy_from_slice(&2u32.to_le_bytes());
+        sl[16..20].copy_from_slice(&ncmds.to_le_bytes());
+        sl[20..24].copy_from_slice(&(cmds.len() as u32).to_le_bytes());
+        sl[24..28].copy_from_slice(&0x0020_0085u32.to_le_bytes());
+        sl[32..32 + cmds.len()].copy_from_slice(&cmds);
+        sl[first_sect_off..first_sect_off + text_code.len()].copy_from_slice(&text_code);
+        sl[le_off..le_off + sym_data.len()].copy_from_slice(sym_data);
+        if let Some(sig) = sig_bytes {
+            sl[cs_off..cs_off + sig.len()].copy_from_slice(sig);
+        }
+        sl
+    }
+
+    fn fake_universal_macho(code_byte: u8, sig_bytes: Option<&[u8]>) -> Vec<u8> {
+        let sl0 = fake_macho_slice(0x0100_0007, code_byte, sig_bytes);
+        let sl1 = fake_macho_slice(0x0100_000C, code_byte, sig_bytes);
+        let off0 = 0x4000usize;
+        let off1 = (off0 + sl0.len() + 0x3FFF) & !0x3FFF;
+        let mut out = vec![0u8; off1 + sl1.len()];
+        out[0..4].copy_from_slice(&0xCAFE_BABEu32.to_be_bytes());
+        out[4..8].copy_from_slice(&2u32.to_be_bytes());
+        let put_arch = |buf: &mut [u8], pos: usize, cpu: u32, sub: u32, off: usize, sz: usize| {
+            buf[pos..pos + 4].copy_from_slice(&cpu.to_be_bytes());
+            buf[pos + 4..pos + 8].copy_from_slice(&sub.to_be_bytes());
+            buf[pos + 8..pos + 12].copy_from_slice(&(off as u32).to_be_bytes());
+            buf[pos + 12..pos + 16].copy_from_slice(&(sz as u32).to_be_bytes());
+            buf[pos + 16..pos + 20].copy_from_slice(&14u32.to_be_bytes());
+        };
+        put_arch(&mut out, 8, 0x0100_0007, 3, off0, sl0.len());
+        put_arch(&mut out, 28, 0x0100_000C, 0, off1, sl1.len());
+        out[off0..off0 + sl0.len()].copy_from_slice(&sl0);
+        out[off1..off1 + sl1.len()].copy_from_slice(&sl1);
+        out
+    }
+
+    fn fake_udif_dmg() -> Vec<u8> {
+        let body_len = 128usize;
+        let xml = b"<plist><dict/></plist>";
+        let mut out = vec![0u8; body_len + xml.len() + 512];
+        out[body_len..body_len + xml.len()].copy_from_slice(xml);
+        let k = body_len + xml.len();
+        out[k..k + 4].copy_from_slice(b"koly");
+        out[k + 4..k + 8].copy_from_slice(&4u32.to_be_bytes());
+        out[k + 8..k + 12].copy_from_slice(&512u32.to_be_bytes());
+        out[k + 24..k + 32].copy_from_slice(&0u64.to_be_bytes());
+        out[k + 32..k + 40].copy_from_slice(&(body_len as u64).to_be_bytes());
+        out[k + 216..k + 224].copy_from_slice(&(body_len as u64).to_be_bytes());
+        out[k + 224..k + 232].copy_from_slice(&(xml.len() as u64).to_be_bytes());
+        out
+    }
+
     fn make_bundle(
         dir: &Path,
         version: &str,
@@ -4722,27 +5216,40 @@ mod tests {
         visibility: &str,
         channel: &str,
     ) -> PathBuf {
-        fs::create_dir_all(dir.join("crates/zenithd/registry")).unwrap();
-        fs::create_dir_all(dir.join("packages/zenith-shell")).unwrap();
-        fs::write(dir.join("crates/zenithd/registry/faces.json"), "{}").unwrap();
-        let (daemon_rel, host_rel, bytes) = if target.starts_with("windows") {
-            ("zenithd.exe", "zenith.exe", fake_pe())
+        let (res_root, app_root) = if target.starts_with("macos") {
+            let res = dir.join("Contents/Resources");
+            (res, dir.to_path_buf())
+        } else {
+            (dir.to_path_buf(), dir.to_path_buf())
+        };
+        fs::create_dir_all(res_root.join("crates/zenithd/registry")).unwrap();
+        fs::create_dir_all(res_root.join("packages/zenith-shell")).unwrap();
+        fs::write(res_root.join("crates/zenithd/registry/faces.json"), "{}").unwrap();
+        let (daemon_rel, host_rel, bytes, digest_mode, hash) = if target.starts_with("windows") {
+            let b = fake_pe();
+            let h = crypto::hex(&crypto::sha256(&b));
+            ("zenithd.exe", "zenith.exe", b, "sha256", h)
         } else if target.starts_with("macos") {
+            let b = fake_universal_macho(0x90, None);
+            let h = pkg_verify::macho_code_sha256("mac", &b).unwrap();
             (
                 "Contents/MacOS/zenithd",
-                "Contents/MacOS/zenith-host",
-                fake_elf(),
+                "Contents/MacOS/zenith",
+                b,
+                "macho-code-sha256",
+                h,
             )
         } else {
-            ("bin/zenithd", "bin/zenith-host", fake_elf())
+            let b = fake_elf();
+            let h = crypto::hex(&crypto::sha256(&b));
+            ("bin/zenithd", "bin/zenith-host", b, "sha256", h)
         };
-        let d_path = dir.join(daemon_rel);
-        let h_path = dir.join(host_rel);
+        let d_path = app_root.join(daemon_rel);
+        let h_path = app_root.join(host_rel);
         fs::create_dir_all(d_path.parent().unwrap()).unwrap();
         fs::create_dir_all(h_path.parent().unwrap()).unwrap();
         fs::write(&d_path, &bytes).unwrap();
         fs::write(&h_path, &bytes).unwrap();
-        let hash = crypto::hex(&crypto::sha256(&bytes));
         let (os, arch) = if target.starts_with("windows") {
             ("windows", "x86_64")
         } else if target.starts_with("macos") {
@@ -4760,6 +5267,7 @@ mod tests {
             ("arch", Value::from(arch)),
             ("visibility", Value::from(visibility)),
             ("repo", Value::from("TANK-12/Zenith")),
+            ("binary_digest_mode", Value::from(digest_mode)),
             (
                 "binaries",
                 json::obj([
@@ -4769,7 +5277,7 @@ mod tests {
             ),
             ("build_id", Value::from("0123456789abcdef")),
         ]);
-        fs::write(dir.join("zenith-release.json"), prov.to_json()).unwrap();
+        fs::write(res_root.join("zenith-release.json"), prov.to_json()).unwrap();
         d_path
     }
 
@@ -4847,9 +5355,70 @@ mod tests {
         assert_eq!(p_src.kind, "source");
 
         // 5. macOS Homebrew managed bundle keeps Homebrew channel and never uses raw DMG handoff.
-        let mac_dir = tmp.join("Caskroom/zenith/0.1.0/Zenith.app/Contents/Resources");
+        let mac_dir = tmp.join("Caskroom/zenith/0.1.0/Zenith.app");
         let mac_daemon = make_bundle(&mac_dir, "0.1.0", "macos-universal", "public", "stable");
         let p_brew = detect_provenance(
+            &rules,
+            Some(mac_daemon.clone()),
+            "0.1.0",
+            "macos",
+            "aarch64",
+            None,
+            Some("homebrew"),
+        );
+        assert!(
+            p_brew.eligible,
+            "expected eligible Homebrew bundle: {}",
+            p_brew.reason
+        );
+        assert_eq!(p_brew.channel_id, "macos-homebrew");
+        assert_eq!(p_brew.install_mode, "package-manager");
+        assert_eq!(p_brew.manifest_target, "macos-universal");
+
+        // 6. Non-Homebrew signed macOS universal .app (post-codesign larger LC_CODE_SIGNATURE
+        //    shifting slice 1) stays eligible on macos-universal via macho-code-sha256!
+        let mac_app_dir = tmp.join("Apps/Zenith.app");
+        let mac_app_daemon =
+            make_bundle(&mac_app_dir, "0.1.0", "macos-universal", "public", "stable");
+        let signed_mac = fake_universal_macho(0x90, Some(&[0xFA, 0xDE, 0x0C, 0xC0].repeat(256)));
+        fs::write(mac_app_dir.join("Contents/MacOS/zenith"), &signed_mac).unwrap();
+        fs::write(mac_app_dir.join("Contents/MacOS/zenithd"), &signed_mac).unwrap();
+        let p_signed_mac = detect_provenance(
+            &rules,
+            Some(mac_app_daemon.clone()),
+            "0.1.0",
+            "macos",
+            "x86_64",
+            None,
+            None,
+        );
+        assert!(
+            p_signed_mac.eligible,
+            "signed mac app should stay eligible: {}",
+            p_signed_mac.reason
+        );
+        assert_eq!(p_signed_mac.channel_id, "macos-universal");
+        assert_eq!(p_signed_mac.manifest_target, "macos-universal");
+        assert_eq!(p_signed_mac.install_mode, "os-handoff");
+
+        // 7. Tampering 1 byte of __TEXT in signed macOS binary breaks eligibility!
+        let tampered_mac = fake_universal_macho(0x91, Some(&[0xFA, 0xDE, 0x0C, 0xC0].repeat(256)));
+        fs::write(mac_dir.join("Contents/MacOS/zenith"), &tampered_mac).unwrap();
+        let p_tamp_mac = detect_provenance(
+            &rules,
+            Some(mac_daemon.clone()),
+            "0.1.0",
+            "macos",
+            "aarch64",
+            None,
+            Some("homebrew"),
+        );
+        assert!(!p_tamp_mac.eligible);
+        assert_eq!(p_tamp_mac.kind, "conflicting");
+
+        // 8. macOS .app with NO receipt at Contents/Resources stays ineligible EVEN under Homebrew!
+        fs::remove_file(mac_dir.join("Contents/Resources/zenith-release.json")).unwrap();
+        let p_no_receipt = detect_provenance(
             &rules,
             Some(mac_daemon),
             "0.1.0",
@@ -4858,10 +5427,79 @@ mod tests {
             None,
             Some("homebrew"),
         );
-        assert!(p_brew.eligible);
-        assert_eq!(p_brew.channel_id, "macos-homebrew");
-        assert_eq!(p_brew.install_mode, "package-manager");
-        assert_eq!(p_brew.manifest_target, "macos-universal");
+        assert!(!p_no_receipt.eligible);
+        assert_eq!(p_no_receipt.kind, "source");
+
+        // 9. Windows Setup bundle requests windows-x86_64-setup (NOT portable ZIP windows-x86_64)!
+        let win_setup_dir = tmp.join("win-setup");
+        let win_setup_daemon = make_bundle(
+            &win_setup_dir,
+            "0.1.0",
+            "windows-x86_64-setup",
+            "public",
+            "stable",
+        );
+        let p_setup = detect_provenance(
+            &rules,
+            Some(win_setup_daemon),
+            "0.1.0",
+            "windows",
+            "x86_64",
+            None,
+            None,
+        );
+        assert!(
+            p_setup.eligible,
+            "expected eligible Setup bundle: {}",
+            p_setup.reason
+        );
+        assert_eq!(p_setup.channel_id, "windows-x86_64-setup");
+        assert_eq!(p_setup.manifest_target, "windows-x86_64-setup");
+        assert_eq!(p_setup.install_mode, "os-handoff");
+
+        // 10. Windows portable ZIP bundle stays on windows-x86_64 (never swaps to Setup).
+        let win_zip_dir = tmp.join("win-zip");
+        let win_zip_daemon =
+            make_bundle(&win_zip_dir, "0.1.0", "windows-x86_64", "public", "stable");
+        let p_zip = detect_provenance(
+            &rules,
+            Some(win_zip_daemon),
+            "0.1.0",
+            "windows",
+            "x86_64",
+            None,
+            None,
+        );
+        assert!(p_zip.eligible);
+        assert_eq!(p_zip.channel_id, "windows-x86_64");
+        assert_eq!(p_zip.manifest_target, "windows-x86_64");
+
+        // 11. macho-code-sha256 is NEVER accepted on Windows or Linux!
+        let bad_mode_dir = tmp.join("bad-mode-win");
+        let bad_mode_daemon = make_bundle(
+            &bad_mode_dir,
+            "0.1.0",
+            "windows-x86_64-setup",
+            "public",
+            "stable",
+        );
+        let raw_p = fs::read_to_string(bad_mode_dir.join("zenith-release.json")).unwrap();
+        fs::write(
+            bad_mode_dir.join("zenith-release.json"),
+            raw_p.replace("\"sha256\"", "\"macho-code-sha256\""),
+        )
+        .unwrap();
+        let p_bad_mode = detect_provenance(
+            &rules,
+            Some(bad_mode_daemon),
+            "0.1.0",
+            "windows",
+            "x86_64",
+            None,
+            None,
+        );
+        assert!(!p_bad_mode.eligible);
+        assert_eq!(p_bad_mode.kind, "conflicting");
 
         let _ = fs::remove_dir_all(&tmp);
     }
@@ -4971,10 +5609,88 @@ mod tests {
         let mut trunc_dmg = vec![0u8; 600];
         trunc_dmg[0..4].copy_from_slice(b"xar!");
         assert!(validate_binary_bytes("trunc-dmg", &trunc_dmg, "dmg").is_err());
-        let mut ok_dmg = vec![0u8; 600];
-        let koly_off = ok_dmg.len() - 512;
-        ok_dmg[koly_off..koly_off + 4].copy_from_slice(b"koly");
-        assert!(validate_binary_bytes("ok-dmg", &ok_dmg, "dmg").is_ok());
+        let mut zero_koly_dmg = vec![0u8; 600];
+        let koly_off = zero_koly_dmg.len() - 512;
+        zero_koly_dmg[koly_off..koly_off + 4].copy_from_slice(b"koly");
+        assert!(validate_binary_bytes("zero-koly", &zero_koly_dmg, "dmg").is_err());
+        assert!(validate_binary_bytes("ok-dmg", &fake_udif_dmg(), "dmg").is_ok());
+
+        // Inno Setup 6 x64 wrapper vs strict pe-x86_64 application binary distinction.
+        let valid_inno = fake_inno_setup_x64(
+            "Zenith",
+            "0.2.0",
+            "x64compatible",
+            "x64compatible",
+            &[r"{app}\zenith.exe", r"{app}\zenithd.exe"],
+            &[],
+        );
+        assert!(
+            validate_binary_bytes("Zenith-Setup-0.2.0.exe", &valid_inno, "inno-setup-x64").is_ok()
+        );
+        assert!(
+            validate_binary_bytes("zenith.exe", &valid_inno, "pe-x86_64").is_err(),
+            "PE32 Inno wrapper must NEVER pass strict pe-x86_64 check"
+        );
+        let signed_inno = fake_inno_setup_x64(
+            "Zenith",
+            "0.2.0",
+            "x64compatible",
+            "x64compatible",
+            &[r"{app}\zenith.exe", r"{app}\zenithd.exe"],
+            &[0x30u8; 64],
+        );
+        assert!(validate_binary_bytes("signed.exe", &signed_inno, "inno-setup-x64").is_ok());
+        // Arbitrary PE32 rejected by BOTH pe-x86_64 and inno-setup-x64!
+        let arb_pe32 = fake_pe32(b"Inno Setup Setup Data (6.7.0)");
+        assert!(validate_binary_bytes("arb.exe", &arb_pe32, "inno-setup-x64").is_err());
+        assert!(validate_binary_bytes("arb.exe", &arb_pe32, "pe-x86_64").is_err());
+        // Truncated or extra unauthenticated byte rejected!
+        assert!(validate_binary_bytes(
+            "trunc.exe",
+            &valid_inno[..valid_inno.len() - 1],
+            "inno-setup-x64"
+        )
+        .is_err());
+        let mut with_extra = valid_inno.clone();
+        with_extra.push(0);
+        assert!(validate_binary_bytes("extra.exe", &with_extra, "inno-setup-x64").is_err());
+        // Wrong-architecture Inno payloads rejected!
+        for (bad_allowed, bad_64) in [
+            ("x86", "x64compatible"),
+            ("x86compatible", "x64compatible"),
+            ("arm64", "arm64"),
+            ("x64compatible", ""),
+            ("", ""),
+            ("win64", "win64"),
+            ("not x86", "x64compatible"),
+        ] {
+            let bad = fake_inno_setup_x64(
+                "Zenith",
+                "0.2.0",
+                bad_allowed,
+                bad_64,
+                &[r"{app}\zenith.exe", r"{app}\zenithd.exe"],
+                &[],
+            );
+            assert!(
+                validate_binary_bytes("bad-arch.exe", &bad, "inno-setup-x64").is_err(),
+                "expected rejection for ({bad_allowed:?}, {bad_64:?})"
+            );
+        }
+
+        // Universal Mach-O signature-invariant digest checks.
+        let m_unsigned = fake_universal_macho(0x90, None);
+        let m_signed = fake_universal_macho(0x90, Some(&[0xFA, 0xDE, 0x0C, 0xC0].repeat(128)));
+        let m_tampered = fake_universal_macho(0x91, Some(&[0xFA, 0xDE, 0x0C, 0xC0].repeat(128)));
+        let d_u = pkg_verify::macho_code_sha256("u", &m_unsigned).unwrap();
+        let d_s = pkg_verify::macho_code_sha256("s", &m_signed).unwrap();
+        let d_t = pkg_verify::macho_code_sha256("t", &m_tampered).unwrap();
+        assert_eq!(d_u, d_s);
+        assert_ne!(d_u, d_t);
+        assert!(validate_binary_bytes("mac", &m_signed, "macho-universal").is_ok());
+        let mut m_trailing = m_signed.clone();
+        m_trailing.push(0);
+        assert!(validate_binary_bytes("mac-trail", &m_trailing, "macho-universal").is_err());
     }
 
     #[test]
@@ -5106,6 +5822,59 @@ mod tests {
             "pending must ALWAYS be cleared even when target and fallback fail"
         );
         assert_eq!(after.last_result.as_deref(), Some("handoff-failed"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn provenance_rejects_channel_os_arch_mismatch_and_symlinked_host() {
+        let rules = sample_rules();
+        let tmp = std::env::temp_dir().join(format!("zenith-prov-l8-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+
+        // 1. Target "linux-x86_64" claiming os="macos", arch="aarch64" on macOS must be rejected.
+        let mis_dir = tmp.join("mismatch");
+        let mis_daemon = make_bundle(&mis_dir, "0.1.0", "linux-x86_64", "public", "stable");
+        let prov_path = mis_dir.join("zenith-release.json");
+        let patched = fs::read_to_string(&prov_path)
+            .unwrap()
+            .replace(r#""os":"linux""#, r#""os":"macos""#)
+            .replace(r#""arch":"x86_64""#, r#""arch":"aarch64""#);
+        fs::write(&prov_path, patched).unwrap();
+        let p_mis = detect_provenance(
+            &rules,
+            Some(mis_daemon),
+            "0.1.0",
+            "macos",
+            "aarch64",
+            None,
+            None,
+        );
+        assert!(!p_mis.eligible);
+        assert_eq!(p_mis.kind, "conflicting");
+
+        // 2. Symlinked companion host binary must be rejected even with matching digest.
+        #[cfg(unix)]
+        {
+            let sym_dir = tmp.join("sym-host");
+            let sym_daemon = make_bundle(&sym_dir, "0.1.0", "linux-x86_64", "public", "stable");
+            let real_host = sym_dir.join("bin/zenith-host");
+            let outside_host = tmp.join("outside-host");
+            fs::copy(&real_host, &outside_host).unwrap();
+            fs::remove_file(&real_host).unwrap();
+            std::os::unix::fs::symlink(&outside_host, &real_host).unwrap();
+            let p_sym = detect_provenance(
+                &rules,
+                Some(sym_daemon),
+                "0.1.0",
+                "linux",
+                "x86_64",
+                None,
+                None,
+            );
+            assert!(!p_sym.eligible);
+            assert_eq!(p_sym.kind, "conflicting");
+        }
 
         let _ = fs::remove_dir_all(&tmp);
     }

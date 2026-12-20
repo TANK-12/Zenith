@@ -21,6 +21,9 @@ Usage:
                                  (FORGE_CONFIG); writes nothing
   zenithd signin-reset           forget a forgotten passcode and unlock Zenith
                                  (works whether zenithd is running or not)
+  zenithd stop [--for-update]    gracefully stop the running zenithd for this home
+                                 (authenticated via runtime/service.json; --for-update
+                                 pauses zenith-host auto-respawn while Setup writes)
   zenithd --version              print the version and exit
 
 Home: ZENITH_HOME (default ~/.local/share/zenith, or %LOCALAPPDATA%\\Zenith on Windows).
@@ -55,6 +58,28 @@ fn main() -> ExitCode {
         ["roll-forward", unit] => offline(config, |core| core.roll_forward(unit)),
         ["import", "--dry-run"] => import_dry_run(config),
         ["signin-reset"] => signin_reset(config),
+        ["stop"] => match zenithd::updates::stop_local_service(&config.home, config.port, false) {
+            Ok(msg) => {
+                println!("{msg}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("zenithd stop: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["stop", "--for-update"] => {
+            match zenithd::updates::stop_local_service(&config.home, config.port, true) {
+                Ok(msg) => {
+                    println!("{msg}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("zenithd stop: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         ["finish-handoff", port_s, pid_s] => {
             let Ok(port) = port_s.parse::<u16>() else {
                 eprintln!("zenithd finish-handoff: invalid port {port_s:?}");

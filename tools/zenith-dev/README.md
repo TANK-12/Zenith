@@ -17,8 +17,9 @@ root `.gitignore`. It reads the repo as files and never imports product code.
   grouped by check, then one line such as `check: 0 problems`; exit 1 on any.
 - `bin/zenith-dev new KIND NAME --summary TEXT`: a new crate, package or tool.
 - `bin/zenith-dev status [--json]`: where status lives and the current phase.
-- `bin/zenith-dev release [--audit-repo] [--target T --bin-dir D] [--verify-dir D]`:
-  audit repo, pack provenance-bound releases and verify release folders/manifests.
+- `bin/zenith-dev release`: audit repo, pack Linux/Windows archives, stage and
+  verify Windows Setup or macOS `.app` provenance, and verify/register assets
+  (see `docs/GUIDES/release-packaging.md`).
 
 ## Key files
 - `zenith_dev/cli.py`: commands and the `new` templates.

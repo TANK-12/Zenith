@@ -1252,8 +1252,12 @@ fn verify_linux_legacy_zenithd(pid: u32, port: u16, expected_home_id: &str) -> b
     false
 }
 
-/// Maximum age (in ms) for an in-flight handoff to pause `watch()` before expiring.
+/// Maximum age (in ms) for an in-flight supervised handoff to pause `watch()` before expiring.
 pub const PENDING_HANDOFF_TTL_MS: u64 = 30_000;
+
+/// Maximum age (in ms) for an in-flight OS installer handoff (e.g. Windows Setup) to pause
+/// `watch()` so `zenith-host` never respawns `zenithd.exe` while Setup overwrites files.
+pub const OS_HANDOFF_TTL_MS: u64 = 180_000;
 
 fn now_epoch_ms() -> u64 {
     std::time::SystemTime::now()
@@ -1263,9 +1267,9 @@ fn now_epoch_ms() -> u64 {
 }
 
 /// Returns true while `ZENITH_HOME/updates/state.json` records a fresh in-flight
-/// supervised update or rollback handoff (within [`PENDING_HANDOFF_TTL_MS`]), so
-/// `watch` pauses instead of racing to restart the old `zenithd`, yet never wedges
-/// permanently if a handoff crashes.
+/// supervised update/rollback handoff (within [`PENDING_HANDOFF_TTL_MS`]) OR a
+/// fresh OS installer handoff (within [`OS_HANDOFF_TTL_MS`]), so `watch` pauses
+/// instead of racing to restart the old `zenithd`, yet never wedges permanently.
 pub fn pending_handoff_active(home: &Path) -> bool {
     pending_handoff_active_at(home, now_epoch_ms())
 }
@@ -1279,15 +1283,22 @@ pub fn pending_handoff_active_at(home: &Path, now_ms: u64) -> bool {
     let Some(doc) = parse_json(&raw) else {
         return false;
     };
-    let Some(pending) = doc.get("pending") else {
-        return false;
+    let within_ttl = |obj: &JsonVal, ttl_ms: u64| -> bool {
+        let Some(started_at) = obj.get("startedAt").and_then(JsonVal::as_u64) else {
+            return false;
+        };
+        started_at > 0
+            && now_ms.saturating_sub(started_at) <= ttl_ms
+            && started_at.saturating_sub(now_ms) <= 5_000
     };
-    let Some(started_at) = pending.get("startedAt").and_then(JsonVal::as_u64) else {
-        return false;
-    };
-    started_at > 0
-        && now_ms.saturating_sub(started_at) <= PENDING_HANDOFF_TTL_MS
-        && started_at.saturating_sub(now_ms) <= 5_000
+    if doc
+        .get("pending")
+        .is_some_and(|p| within_ttl(p, PENDING_HANDOFF_TTL_MS))
+    {
+        return true;
+    }
+    doc.get("osHandoff")
+        .is_some_and(|o| within_ttl(o, OS_HANDOFF_TTL_MS))
 }
 
 fn is_hex64(s: &str) -> bool {
@@ -1332,6 +1343,11 @@ fn verify_bundle_host(
         .filter(|v| !v.is_empty())?;
     if let Some(want) = expected_version {
         if prov_ver != want {
+            return None;
+        }
+    }
+    if let Some(mode) = prov.get("binary_digest_mode").and_then(JsonVal::as_str) {
+        if mode != "sha256" {
             return None;
         }
     }

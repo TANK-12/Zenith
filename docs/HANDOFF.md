@@ -960,6 +960,24 @@ with Halo untouched, no publication, no real desktop interaction, Forge and File
   - Public downloads verify TLS 1.2+ host/prefix rules plus pinned manifest SHA-256 digests; separate publisher code-signing keys/notarisation remain planned in Phase 5 (`docs/STATUS.json` `waiting_on`).
   - No public release or git push was performed.
 
+## Actual Windows Setup and macOS universal update packaging (task 2373, 2026-12-20)
+Closed the real-world packaging and verification gaps for Windows Setup (`.exe`) and macOS universal (`.dmg` / `.app`) releases on the laptop only (Halo untouched, no publication, no git push):
+- **Windows Setup (`inno-setup-x64`) vs strict x64 PE32+ (`pe-x86_64`):**
+  - Added pure-Rust `crates/zenithd/src/pkg_verify.rs` and mirrored pure-Python checks in `tools/zenith-dev/zenith_dev/release.py` to distinguish real Inno Setup 6.3+ PE32 x64 wrappers (`inno-setup-x64`: CRC-verified `rDlPtS` offset table, Authenticode certificate-table bounds, pure LZMA1 + zlib `Setup0` `Block0` decoder with strict EOS trailing-byte enforcement, x64-only `ArchitecturesAllowed` / `ArchitecturesInstallIn64BitMode` expression evaluator, `AppName` / `AppVersion` checks, and declarative `expected_installer_files` from `crates/zenithd/registry/updates.json` & `tools/zenith-dev/registry/release.json`) from strict PE32+ x64 application binaries (`pe-x86_64`).
+  - Coordinated Windows Setup handoff shutdown (`osHandoff` 180 s watcher pause in `crates/zenith-host`, `zenithd stop [--for-update]` in `crates/zenithd/src/main.rs`) so `zenithd.exe` releases file locks cleanly before Setup replaces files.
+- **macOS universal `.app` companion host resolution & `codesign` sealing (`macho-code-sha256`):**
+  - Resolved `Contents/MacOS/zenith` as the companion host beside `zenithd` and broke the macOS `codesign` resource-sealing circular dependency using signature-invariant `macho-code-sha256` across both `x86_64` and `arm64` Mach-O slices (`crates/zenithd/src/pkg_verify.rs`, `crates/zenithd/src/updates.rs`, `tools/zenith-dev/zenith_dev/release.py`), while `--verify-stage` checks `CodeResources` sealing of the bundled provenance receipt. DMG and Homebrew `.app` bundles without a matching `Contents/Resources/` receipt stay strictly ineligible.
+- **Registry-driven release staging & verification (`tools/zenith-dev/zenith_dev/release.py`, `docs/GUIDES/release-packaging.md`):**
+  - Added `bin/zenith-dev release --stage-target`, `--verify-stage`, `--verify-asset` and `--register-asset` across all declared targets and external targets, keeping private and source builds strictly ineligible for public feeds and verifying `expected_installer_files` parity between `tools/zenith-dev/registry/release.json` and `crates/zenithd/registry/updates.json`.
+- **Two fresh critic rounds (Gemini Carbon & Neon — 12 Round-1 + 4 Round-2 findings, all fixed with regression tests):**
+  - Round 1 (12 findings): hardened Mach-O `ncmds` bounds & trailing slice checks, bounded Inno arch expression recursion depth & ARM64 rejection, tightened `CodeResources` sealing (rejecting `optional`/`omit`/hashless/symlinked entries), nested `.git` detection, CLI flag forwarding, strict HTTPS `manifest_url` validation, and clean rollback on failed `--register-asset`.
+  - Round 2 (4 findings): fixed `cargo clippy` `identity_op` in `crates/zenithd/src/pkg_verify.rs`, enforced LZMA1 EOS range-coder final normalization & zero trailing bytes parity between Rust and Python, moved `expected_installer_files` into `crates/zenithd/registry/updates.json` + `audit_updater_readiness`, and aligned `_verify_bundle_contents` provenance checks (`repo`, `visibility`, `manifest_url`) with `verify_stage`.
+- **Verified (laptop runs):**
+  - Tested against the real 4,343,085-byte v0.1.0 Windows Setup `.exe` and 3,801,833-byte v0.1.0 macOS universal `.dmg` plus synthetic negative fixtures in both Python (`tools/zenith-dev/tests/test_release.py`) and Rust (`crates/zenithd/src/pkg_verify.rs`, `crates/zenithd/src/updates.rs`).
+  - `bin/zenith-dev check --tests`, `bin/zenith-dev release --audit-repo`, `crates/zenith-host/check-broadway.sh` (`check-broadway: 5 runs fine`), `packages/zenith-ui/showcase/selftest.html` (`58 passed, 0 failed`), and `packages/zenith-ui/showcase/layoutcheck.html` (`56 passed, 0 failed`).
+- **Reasoned only:**
+  - Native Windows Inno Setup UAC execution and native macOS `codesign` / `hdiutil` execution (no native Windows or macOS machines used; Halo remained untouched).
+
 ## Waiting on Emerson
 His yes before `git push` to `TANK-12/Zenith` or cutting a new release archive; his reading of
 "fresh copies, check and redo" (ADR-008, proposed) and paired network reach (ADR-010, proposed);

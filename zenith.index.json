@@ -301,6 +301,10 @@
       "title": "Add a unit"
     },
     {
+      "path": "docs/GUIDES/release-packaging.md",
+      "title": "Release packaging and external installers"
+    },
+    {
       "path": "docs/HANDOFF.md",
       "title": "Zenith handoff"
     },
@@ -446,7 +450,7 @@
     },
     {
       "command": "bin/zenith-dev release",
-      "does": "Audit, pack and verify relocatable release archives"
+      "does": "Audit, stage, pack and verify Zenith release bundles and external installers"
     }
   ]
 }

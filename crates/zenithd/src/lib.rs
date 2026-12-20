@@ -28,6 +28,7 @@ pub mod mods;
 pub mod music;
 pub mod nl;
 pub mod picks;
+pub mod pkg_verify;
 pub mod records;
 pub mod recovery;
 pub mod scrimmage;
