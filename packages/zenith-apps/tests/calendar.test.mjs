@@ -33,7 +33,7 @@ test("filterCalendar matches events and mood words in journals", () => {
     [
       {
         title: "Morning shift",
-        notes: "Welshpool",
+        notes: "Warehouse",
         date: "2026-12-06",
         kind: "event",
       },

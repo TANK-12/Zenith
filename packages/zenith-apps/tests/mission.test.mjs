@@ -31,7 +31,7 @@ test("filterTasks filters by bucket and multi-word query", () => {
 test("formatRelayCommand safely escapes single quotes and includes folder header", () => {
   const cmd = formatRelayCommand({
     folder: "~/Zenith",
-    prompt: "Check Emerson's Hub",
+    prompt: "Check user's Hub",
   });
   assert.ok(cmd.startsWith("relay 'folder: ~/Zenith\n"));
   assert.ok(cmd.includes("'\\''"));
