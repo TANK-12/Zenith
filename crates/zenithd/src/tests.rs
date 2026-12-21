@@ -2521,6 +2521,11 @@ fn media_api_lists_streams_persists_state_and_obeys_lock() {
     fs::create_dir_all(s.root.join("Pictures")).unwrap();
     fs::write(s.root.join("Videos/clip.mp4"), b"0123456789abcdef").unwrap();
     fs::write(s.root.join("Documents/notes.md"), b"# Plan\nSimple apps.").unwrap();
+    fs::write(
+        s.root.join("Documents/Résumé — 2026.pdf"),
+        b"%PDF-1.4\n%%EOF\n",
+    )
+    .unwrap();
     fs::write(s.root.join("Pictures/shot.png"), b"\x89PNG\r\n\x1a\n").unwrap();
     let c = s.start();
 
@@ -2550,10 +2555,16 @@ fn media_api_lists_streams_persists_state_and_obeys_lock() {
         .and_then(|v| v.str_of("id"))
         .unwrap()
         .to_string();
-    let doc_id = j
-        .get("reads")
-        .and_then(Value::as_array)
-        .and_then(|a| a.first())
+    let reads = j.get("reads").and_then(Value::as_array).unwrap();
+    let doc_id = reads
+        .iter()
+        .find(|v| v.str_of("ext") == Some("md"))
+        .and_then(|v| v.str_of("id"))
+        .unwrap()
+        .to_string();
+    let pdf_id = reads
+        .iter()
+        .find(|v| v.str_of("ext") == Some("pdf"))
         .and_then(|v| v.str_of("id"))
         .unwrap()
         .to_string();
@@ -2569,6 +2580,24 @@ fn media_api_lists_streams_persists_state_and_obeys_lock() {
     let doc = c.get(&format!("/api/media/stream/{doc_id}"));
     assert_eq!(doc.status, 200);
     assert_eq!(doc.text(), "# Plan\nSimple apps.");
+    let doc_named = c.get(&format!("/api/media/stream/{doc_id}/plan.md"));
+    assert_eq!(doc_named.status, 200);
+    assert_eq!(doc_named.text(), "# Plan\nSimple apps.");
+    let pdf_named = c.get(&format!("/api/media/stream/{pdf_id}/resume-2026.pdf"));
+    assert_eq!(pdf_named.status, 200);
+    assert!(pdf_named.body.starts_with(b"%PDF-1.4"));
+    let pdf_head_lc = pdf_named.head.to_ascii_lowercase();
+    assert!(
+        pdf_head_lc.contains("content-disposition: inline; filename=\"r_sum_ _ 2026.pdf\"")
+            && pdf_head_lc.contains("filename*=utf-8''"),
+        "media PDF must set ASCII fallback + RFC 5987 UTF-8 disposition: {}",
+        pdf_named.head
+    );
+    assert_eq!(
+        c.get(&format!("/api/media/stream/{pdf_id}/extra/tail.pdf"))
+            .status,
+        404
+    );
     assert_eq!(c.get("/api/media/stream/../../secret.txt").status, 404);
 
     // Favourite, playlist and carry-on position persist cleanly.
@@ -2713,6 +2742,22 @@ fn studio_write_pdf_canvas_and_ask_search_work_end_to_end() {
     let streamed = c.get(&format!("/api/studio/file/{pdf1_id}"));
     assert_eq!(streamed.status, 200);
     assert!(streamed.body.starts_with(b"%PDF-1.4"));
+    let streamed_named = c.get(&format!("/api/studio/file/{pdf1_id}/field-notes.pdf"));
+    assert_eq!(streamed_named.status, 200);
+    assert!(streamed_named.body.starts_with(b"%PDF-1.4"));
+    assert!(
+        streamed_named
+            .head
+            .to_ascii_lowercase()
+            .contains("content-disposition: inline; filename=\""),
+        "studio PDF must set inline filename disposition: {}",
+        streamed_named.head
+    );
+    assert_eq!(
+        c.get(&format!("/api/studio/file/{pdf1_id}/extra/nested.pdf"))
+            .status,
+        404
+    );
 
     // Save a Canvas sketch and verify reload + Ask search finds both note and sketch.
     let sk = c.post(

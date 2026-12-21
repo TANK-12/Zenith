@@ -7,6 +7,7 @@ import {
   noteStats,
   parseInlineMarkdown,
   parseMarkdownBlocks,
+  pdfPreviewFilename,
   validatePageRangeInput,
 } from "../src/logic/studio.js";
 import { toHeaderResults } from "../src/logic/sync.js";
@@ -121,4 +122,26 @@ test("toHeaderResults maps Studio search results cleanly", () => {
   assert.equal(results[0].kind, "studio");
   assert.equal(results[0].id, "n_abc");
   assert.equal(results[0].view, "write");
+});
+
+test("pdfPreviewFilename keeps .pdf visible and only strips Studio export stamps when asked", () => {
+  assert.equal(pdfPreviewFilename("Field Notes"), "Field-Notes.pdf");
+  assert.equal(pdfPreviewFilename("notes.pdf "), "notes.pdf");
+  assert.equal(pdfPreviewFilename("Tax Return 2026"), "Tax-Return-2026.pdf");
+  assert.equal(
+    pdfPreviewFilename("annual-report-2025.pdf"),
+    "annual-report-2025.pdf",
+  );
+  assert.equal(pdfPreviewFilename("Invoice 1042"), "Invoice-1042.pdf");
+  const arch = pdfPreviewFilename("sample-architecture-spec-80435", 28, {
+    stripStamp: true,
+  });
+  assert.equal(arch, "sample-architecture-spec.pdf");
+  assert.ok(arch.endsWith(".pdf") && arch.length <= 28);
+  const shortStamp = pdfPreviewFilename("spec-42", 28, { stripStamp: true });
+  assert.equal(shortStamp, "spec.pdf");
+  const longName = pdfPreviewFilename("2026-10-24-alex-rivera-resume.pdf");
+  assert.ok(longName.endsWith(".pdf"), `must end with .pdf: ${longName}`);
+  assert.ok(longName.length <= 28, `must fit toolbar budget: ${longName}`);
+  assert.equal(pdfPreviewFilename(""), "document.pdf");
 });

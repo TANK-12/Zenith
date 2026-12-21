@@ -60,6 +60,24 @@ export function crumbWidth({ width, spare, keep, floor, cap, min }) {
 }
 
 /**
+ * Replaces a leading place id with its friendly label for the compact phone header
+ * (e.g. "zenith://projects" -> "Today", "zenith://make/pdf" -> "Studio/pdf") while
+ * leaving canonical addresses untouched in aria-label, tooltips and Copy address.
+ */
+export function phoneAddressLabel(address, places = []) {
+  const raw = String(address ?? "");
+  const path = raw.startsWith(SCHEME) ? raw.slice(SCHEME.length) : raw;
+  if (!path) return "";
+  const parts = path.split("/");
+  const match = Array.isArray(places)
+    ? places.find((p) => p && p.id === parts[0] && p.label)
+    : null;
+  if (!match) return path;
+  parts[0] = match.label;
+  return parts.join("/");
+}
+
+/**
  * What the crumb shows in `room` px (design round 2, F3): the whole address; else the path
  * without "zenith://"; else whole leading segments give way to "…/", so the last segment
  * stays whole. width(text) measures a string. Returns {scheme, path, cut}.

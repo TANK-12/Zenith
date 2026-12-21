@@ -742,11 +742,22 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
         if let Some(id) = p.strip_prefix("/api/music/play/") {
             return music_play(shared, id, req);
         }
-        if let Some(id) = p.strip_prefix("/api/media/stream/") {
+        if let Some(rest) = p.strip_prefix("/api/media/stream/") {
+            let mut parts = rest.split('/');
+            let id = parts.next().unwrap_or("");
+            let _name = parts.next();
+            if id.is_empty() || parts.next().is_some() {
+                return Response::error(404, "That file is not in the media folders");
+            }
             return media_stream(shared, id, req);
         }
         if let Some(rest) = p.strip_prefix("/api/studio/file/") {
-            let id = rest.split('/').next().unwrap_or(rest);
+            let mut parts = rest.split('/');
+            let id = parts.next().unwrap_or("");
+            let _name = parts.next();
+            if id.is_empty() || parts.next().is_some() {
+                return Response::error(404, "That Studio file was not found");
+            }
             return studio_file(shared, id, req);
         }
         if let Some(id) = p.strip_prefix("/api/studio/note/") {
@@ -2707,13 +2718,49 @@ fn studio_file(shared: &Shared, id: &str, req: &Request) -> Response {
                 v.clone_from(&mime);
             }
         }
-        let safe_name = name.replace(['"', '\\', '\r', '\n'], "_");
-        resp = resp.with(
-            "Content-Disposition",
-            &format!("inline; filename=\"{safe_name}\""),
-        );
+        resp = resp.with("Content-Disposition", &inline_disposition(&name));
     }
     resp
+}
+
+/// Builds a safe RFC 6266 / RFC 5987 `Content-Disposition: inline` header value,
+/// stripping ASCII control bytes and adding `filename*=UTF-8''...` when needed.
+fn inline_disposition(filename: &str) -> String {
+    let cleaned: String = filename.chars().filter(|&c| !c.is_control()).collect();
+    let trimmed = cleaned.trim();
+    let base = if trimmed.is_empty() {
+        "document"
+    } else {
+        trimmed
+    };
+    let mut ascii = String::with_capacity(base.len());
+    let mut needs_ext = false;
+    for ch in base.chars() {
+        if ch.is_ascii() && (0x20..=0x7E).contains(&(ch as u32)) && ch != '"' && ch != '\\' {
+            ascii.push(ch);
+        } else {
+            ascii.push('_');
+            needs_ext = true;
+        }
+    }
+    if !needs_ext {
+        return format!("inline; filename=\"{ascii}\"");
+    }
+    let mut encoded = String::with_capacity(base.len() * 3);
+    for &b in base.as_bytes() {
+        let attr_char = b.is_ascii_alphanumeric()
+            || matches!(
+                b,
+                b'!' | b'#' | b'$' | b'&' | b'+' | b'-' | b'.' | b'^' | b'_' | b'`' | b'|' | b'~'
+            );
+        if attr_char {
+            encoded.push(b as char);
+        } else {
+            use std::fmt::Write;
+            let _ = write!(&mut encoded, "%{b:02X}");
+        }
+    }
+    format!("inline; filename=\"{ascii}\"; filename*=UTF-8''{encoded}")
 }
 
 /// Serves an isolated mod file under a strict null-origin CSP sandbox.
@@ -2883,6 +2930,10 @@ fn media_stream(shared: &Shared, id: &str, req: &Request) -> Response {
             if k == "Content-Type" {
                 v.clone_from(&item.mime);
             }
+        }
+        if item.ext == "pdf" {
+            let base = item.rel.rsplit('/').next().unwrap_or(&item.rel);
+            resp = resp.with("Content-Disposition", &inline_disposition(base));
         }
     }
     resp

@@ -18,6 +18,7 @@ import {
   VIZ_STYLES,
 } from "./logic/media.js";
 import { trackTitle, trackWhere } from "./logic/music.js";
+import { pdfPreviewFilename } from "./logic/studio.js";
 
 const FILTER_FROM = 8;
 const LEVEL_WORDS = { off: "Off", touches: "Touches", full: "Full" };
@@ -1353,7 +1354,16 @@ export async function music(page, ctx) {
         }
       } else {
         const ext = el("a", "z-btn z-btn-secondary", "Open PDF tab");
-        ext.href = `/api/media/stream/${encodeURIComponent(activeDoc.id)}`;
+        const fullRawName = (activeDoc.title || "document")
+          .trim()
+          .replace(/[^A-Za-z0-9._-]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "document";
+        const fullPdfName = fullRawName.toLowerCase().endsWith(".pdf")
+          ? fullRawName
+          : `${fullRawName}.pdf`;
+        ext.href = `/api/media/stream/${encodeURIComponent(activeDoc.id)}/${
+          encodeURIComponent(fullPdfName)
+        }`;
         ext.target = "_blank";
         ext.rel = "noopener";
         rActs.append(ext);
@@ -1373,7 +1383,12 @@ export async function music(page, ctx) {
         const frame = document.createElement("iframe");
         frame.className = "zm-pdf-frame";
         frame.title = activeDoc.title;
-        frame.src = `/api/media/stream/${encodeURIComponent(activeDoc.id)}`;
+        const previewName = pdfPreviewFilename(activeDoc.title, 28, {
+          stripStamp: false,
+        });
+        frame.src = `/api/media/stream/${encodeURIComponent(activeDoc.id)}/${
+          encodeURIComponent(previewName)
+        }#navpanes=0&view=FitH`;
         reader.append(frame);
       } else {
         const pre = el("pre", "zm-doc-text", "Loading...");

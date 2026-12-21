@@ -358,10 +358,10 @@ export async function mount(page, ctx) {
     return panel;
   }
 
-  function renderEventItem(ev, showDate = false) {
+  function renderEventItem(ev, showDate = false, { compact = false } = {}) {
     const li = el("li", "za-item");
     const main = el("div", "za-item-main");
-    const topLine = el("div", "za-item-actions");
+    const topLine = el("div", "zc-item-meta");
     const timePart = ev.startTime ? `${ev.startTime} · ` : "All day · ";
     const datePart = showDate ? `${ev.date} · ` : "";
     topLine.append(
@@ -386,7 +386,7 @@ export async function mount(page, ctx) {
     const titleEl = el("span", "za-item-title", ev.title);
     if (ev.done) titleEl.style.textDecoration = "line-through";
     main.append(topLine, titleEl);
-    if (ev.notes) main.append(el("span", "z-meta", ev.notes));
+    if (ev.notes && !compact) main.append(el("span", "z-meta", ev.notes));
 
     const acts = el("div", "za-item-actions");
     const doneBtn = el("button", "z-btn", ev.done ? "Reopen" : "Done");
@@ -590,7 +590,7 @@ export async function mount(page, ctx) {
 
         // Side panel: Coming up + Quick add
         const side = el("div", "za-app");
-        const coming = el("div", "za-panel");
+        const coming = el("div", "za-panel zc-coming");
         coming.append(el("h3", "za-panel-title", "Coming up next"));
         const upcomingList = curFiltered.events
           .filter((e) => !e.done && e.date >= today)
@@ -605,7 +605,11 @@ export async function mount(page, ctx) {
           );
         } else {
           const ul = el("ul", "za-rows");
-          ul.append(...upcomingList.map((e) => renderEventItem(e, true)));
+          ul.append(
+            ...upcomingList.map((e) =>
+              renderEventItem(e, true, { compact: true })
+            ),
+          );
           coming.append(ul);
         }
         side.append(coming, buildEventForm(state.cursor));

@@ -214,11 +214,11 @@ export async function home(page, ctx) {
     {
       id: "pulse",
       icon: "cpu",
-      title: ctx.remote ? "Settings" : "Machine Pulse",
+      title: ctx.remote ? "Settings" : "Machine pulse",
       meta: ctx.remote
         ? "Look, sound and paired device controls"
         : "CPU · Memory · Drives · Battery",
-      tip: ctx.remote ? "Open Settings" : "Open Machine Pulse",
+      tip: ctx.remote ? "Open Settings" : "Open Machine pulse",
       detail: ctx.remote
         ? "Adjust themes, text size, layouts and sound"
         : "Live CPU, memory, disk space, battery and Zenith core footprint from Rust",
@@ -656,7 +656,9 @@ export async function home(page, ctx) {
     if (rootDisk) {
       addBar(
         `Storage (${rootDisk.mount})`,
-        `${formatBytes(rootDisk.availBytes)} free`,
+        `${formatBytes(rootDisk.availBytes)} free / ${
+          formatBytes(rootDisk.totalBytes)
+        }`,
         rootDisk.usedPct,
         `${formatBytes(rootDisk.usedBytes)} used of ${
           formatBytes(rootDisk.totalBytes)
@@ -681,8 +683,8 @@ export async function home(page, ctx) {
       ),
     );
     const more = tip(
-      el("button", "zs-link", "Full Machine Pulse"),
-      "Open Machine Pulse",
+      el("button", "zs-link", "Full machine pulse"),
+      "Open Machine pulse",
       "See all mounted drives, swap, load averages and system tools",
     );
     more.type = "button";

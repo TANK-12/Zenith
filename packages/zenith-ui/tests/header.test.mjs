@@ -15,7 +15,9 @@ import {
   crumbWidth,
   fitHeader,
   PHONE_MAX,
+  phoneAddressLabel,
 } from "../src/logic/header-fit.js";
+import placesData from "../src/places.json" with { type: "json" };
 import { planLayout } from "../src/logic/drawers.js";
 import { QuietLine } from "../src/quiet.js";
 
@@ -118,6 +120,23 @@ test("the crumb drops zenith:// first, then whole leading segments, keeping the 
     "the last segment stays; CSS cuts its end only as a last resort",
   );
   assert.equal(crumbText("zenith://home", 300, width).path, "home");
+});
+
+test("phoneAddressLabel maps internal place ids to friendly labels on phones", () => {
+  const places = placesData.places;
+  assert.equal(phoneAddressLabel("zenith://projects", places), "Today");
+  assert.equal(
+    phoneAddressLabel("zenith://projects/focus", places),
+    "Today/focus",
+  );
+  assert.equal(phoneAddressLabel("zenith://make/pdf", places), "Studio/pdf");
+  assert.equal(phoneAddressLabel("zenith://music", places), "Media");
+  assert.equal(
+    phoneAddressLabel("zenith://apps/calendar", places),
+    "Apps/calendar",
+  );
+  assert.equal(phoneAddressLabel("zenith://custom/sub", places), "custom/sub");
+  assert.equal(phoneAddressLabel("", places), "");
 });
 
 test("two panes are offered only where two 480px panes can fit", () => {

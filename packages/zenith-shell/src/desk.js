@@ -253,6 +253,7 @@ export async function desk(page, ctx) {
   switcher.setAttribute("aria-label", "Today views");
 
   const undoBar = el("div", "zd-undo-bar");
+  undoBar.hidden = true;
   const undoBtn = tip(
     el("button", "z-btn zs-quiet-btn", "Undo"),
     "Undo last change",
@@ -273,8 +274,11 @@ export async function desk(page, ctx) {
 
   const syncUndo = () => {
     const u = state.snapshot?.undo;
-    undoBtn.disabled = !u?.canUndo;
-    redoBtn.disabled = !u?.canRedo;
+    const canUndo = Boolean(u?.canUndo);
+    const canRedo = Boolean(u?.canRedo);
+    undoBar.hidden = !canUndo && !canRedo;
+    undoBtn.disabled = !canUndo;
+    redoBtn.disabled = !canRedo;
     undoBtn.dataset.tipDetail = u?.undoWhat
       ? `Undo: ${u.undoWhat}`
       : "No recent change to undo";

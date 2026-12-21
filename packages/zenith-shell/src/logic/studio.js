@@ -182,6 +182,38 @@ export function filterStudioItems(items, query) {
   });
 }
 
+/**
+ * Builds a clean `.pdf` filename segment for the embedded PDF viewer toolbar so
+ * long stems stay readable and the `.pdf` suffix is never clipped off the right.
+ * Only strips Studio's internal 1–5 digit export stamp when `stripStamp` is true.
+ */
+export function pdfPreviewFilename(
+  title,
+  maxLen = 28,
+  { stripStamp = false } = {},
+) {
+  const cleaned = String(title ?? "")
+    .trim()
+    .replace(/\.pdf$/i, "")
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  let stem = cleaned || "document";
+  if (stripStamp) {
+    const withoutStamp = stem.replace(/-\d{1,5}$/, "");
+    if (withoutStamp.length >= 3) stem = withoutStamp;
+  }
+  const suffix = ".pdf";
+  const budget = Math.max(8, maxLen - suffix.length);
+  if (stem.length <= budget) return `${stem}${suffix}`;
+  const tailLen = Math.max(4, Math.floor((budget - 1) * 0.35));
+  const headLen = Math.max(3, budget - 1 - tailLen);
+  const head = stem.slice(0, headLen).replace(/[-_.]+$/, "") ||
+    stem.slice(0, headLen);
+  const tail = stem.slice(-tailLen).replace(/^[-_.]+/, "") ||
+    stem.slice(-tailLen);
+  return `${head}…${tail}${suffix}`;
+}
+
 /** Human-readable status text for one installed Zenith mod. */
 export function modStatusText(mod, safeMode = false) {
   const kind = mod?.kind === "zenith_tweak" || mod?.kind === "seed_tweak"

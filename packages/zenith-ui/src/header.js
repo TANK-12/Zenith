@@ -16,6 +16,7 @@ import {
   crumbWidth,
   fitHeader,
   PHONE_MAX,
+  phoneAddressLabel,
   SCHEME,
 } from "./logic/header-fit.js";
 
@@ -133,14 +134,21 @@ export class ZHeader extends HTMLElement {
       ctx.font = font(text === SCHEME ? scheme : pathEl);
       return ctx.measureText(text).width;
     };
-    const shown = room > 0
-      ? crumbText(address, room, width)
-      : { scheme: true, path: address.replace(SCHEME, ""), cut: false };
-    // A phone shows the place, not the scheme: "home", "apps/calendar".
-    scheme.hidden = isPhone() || !shown.scheme;
+    const phone = isPhone();
+    const displayAddress = phone
+      ? phoneAddressLabel(address, placesData.places)
+      : address;
+    const shown = room > 0 ? crumbText(displayAddress, room, width) : {
+      scheme: !phone,
+      path: displayAddress.replace(SCHEME, ""),
+      cut: false,
+    };
+    // A phone shows the friendly place label, not the scheme: "Today", "Apps/calendar".
+    scheme.hidden = phone || !shown.scheme;
     pathEl.textContent = shown.path;
-    if (shown.cut) crumb.dataset.cut = "";
-    else delete crumb.dataset.cut;
+    if (shown.cut && (!phone || shown.path !== displayAddress)) {
+      crumb.dataset.cut = "";
+    } else delete crumb.dataset.cut;
   }
 
   #emit(name, detail = {}) {

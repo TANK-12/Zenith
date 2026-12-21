@@ -25,8 +25,8 @@
   ],
   "starterTasks": [
     "Review Today's top three priorities",
-    "Try Ctrl+K to search apps, files or run a calculation",
-    "Open Toolbox to check live Machine Pulse and offline utilities"
+    "Use Ask to search apps, files or run a calculation",
+    "Open Toolbox to check live Machine pulse and offline utilities"
   ],
   "limits": {
     "maxTasks": 500,

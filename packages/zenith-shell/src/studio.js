@@ -10,6 +10,7 @@ import {
   filterStudioItems,
   formatNoteStats,
   parseMarkdownBlocks,
+  pdfPreviewFilename,
   validatePageRangeInput,
 } from "./logic/studio.js";
 
@@ -214,14 +215,13 @@ export async function studio(page, ctx) {
     state.view = state.view || "write";
   }
 
-  const head = el("div", "zm-head");
+  const head = el("div", "zm-head zst-head");
   const titleWrap = el("div");
   titleWrap.append(
-    el("h1", "zs-title zm-title", "Studio"),
     el(
       "p",
       "z-help zm-sub",
-      "Write plain Markdown notes, run PDF tools, and sketch on Canvas — all offline with one-move undo.",
+      "Plain Markdown notes, local PDF tools and vector Canvas — offline with one-move undo.",
     ),
   );
 
@@ -696,15 +696,16 @@ export async function studio(page, ctx) {
       }
     });
 
+    const selected = snapshot.pdfs.find((p) => p.id === state.selectedPdfId) ??
+      snapshot.pdfs[0] ?? null;
+    state.selectedPdfId = selected ? selected.id : null;
+
     drawPdfList();
     rail.append(railHead, fbox, mergeBtn, emptyEl, listEl);
 
     // Right workbench
     const work = el("section", "zm-card zst-work-card zs-section");
     work.id = "studio-pdf-work";
-    const selected = snapshot.pdfs.find((p) => p.id === state.selectedPdfId) ??
-      snapshot.pdfs[0] ?? null;
-    if (selected && !state.selectedPdfId) state.selectedPdfId = selected.id;
 
     if (!selected) {
       work.append(
@@ -718,18 +719,28 @@ export async function studio(page, ctx) {
     } else {
       const headRow = el("div", "zm-card-head");
       const info = el("div");
+      const subMeta = el(
+        "p",
+        "z-meta zm-now-sub",
+        `${selected.folder} · ${formatSize(selected.size)}${
+          selected.pages
+            ? ` · ${selected.pages} ${selected.pages === 1 ? "page" : "pages"}`
+            : ""
+        } · originals stay untouched`,
+      );
       info.append(
         el("h2", "zs-heading zm-card-title", selected.title),
-        el(
-          "p",
-          "z-meta zm-now-sub",
-          `${selected.folder} · ${
-            formatSize(selected.size)
-          } · originals stay untouched`,
-        ),
+        subMeta,
       );
+      const baseUrl = selected.streamUrl.split("#")[0];
+      const fullRawName = (selected.title || "document")
+        .replace(/[^A-Za-z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "document";
+      const fullPdfName = fullRawName.toLowerCase().endsWith(".pdf")
+        ? fullRawName
+        : `${fullRawName}.pdf`;
       const openExt = el("a", "z-btn z-btn-quiet", "Open raw PDF");
-      openExt.href = selected.streamUrl;
+      openExt.href = `${baseUrl}/${encodeURIComponent(fullPdfName)}`;
       openExt.target = "_blank";
       openExt.rel = "noopener";
       headRow.append(info, openExt);
@@ -852,35 +863,38 @@ export async function studio(page, ctx) {
 
       toolsBox.append(rangeInput, splitBtn, rotBtn, compBtn, textBtn);
 
+      const detailsWrap = el("details", "zst-pdf-details");
+      const detailsSum = el("summary", "zst-pdf-summary", "Extracted text");
       const snippetEl = el("pre", "zst-pdf-snippet", "Reading PDF details…");
+      detailsWrap.append(detailsSum, snippetEl);
       const frame = el("iframe", "zm-pdf-frame");
       frame.title = selected.title;
-      const rawName = (selected.title || "document")
-        .replace(/[^A-Za-z0-9._-]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "document";
-      const pdfName = rawName.toLowerCase().endsWith(".pdf")
-        ? rawName
-        : `${rawName}.pdf`;
-      const baseUrl = selected.streamUrl.split("#")[0];
+      const previewName = pdfPreviewFilename(selected.title, 28, {
+        stripStamp: selected.source === "studio",
+      });
       frame.src = `${baseUrl}/${
-        encodeURIComponent(pdfName)
+        encodeURIComponent(previewName)
       }#navpanes=0&view=FitH`;
 
-      work.append(headRow, toolsBox, snippetEl, frame);
+      work.append(headRow, toolsBox, detailsWrap, frame);
       ctx.core
         .post("/api/studio/pdf/info", { id: selected.id })
         .then((details) => {
           if (!ctx.live() || !snippetEl.isConnected) return;
           const pCount = details.pages
             ? `${details.pages} ${details.pages === 1 ? "page" : "pages"}`
-            : "PDF";
+            : "";
+          if (pCount && subMeta.isConnected) {
+            subMeta.textContent = `${selected.folder} · ${
+              formatSize(selected.size)
+            } · ${pCount} · originals stay untouched`;
+          }
           const txt = (details.preview || "").trim();
-          snippetEl.textContent = txt
-            ? `${pCount} — ${txt}`
-            : `${pCount} · no selectable text found (image-only PDF).`;
+          snippetEl.textContent = txt ||
+            "No selectable text found (image-only PDF).";
         })
         .catch(() => {
-          if (snippetEl.isConnected) snippetEl.hidden = true;
+          if (detailsWrap.isConnected) detailsWrap.hidden = true;
         });
     }
 
