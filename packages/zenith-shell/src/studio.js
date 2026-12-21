@@ -642,6 +642,7 @@ export async function studio(page, ctx) {
       emptyEl.hidden = items.length > 0;
       for (const pdf of items) {
         const li = el("li", "zst-pdf-item");
+        li.classList.toggle("is-on", pdf.id === state.selectedPdfId);
         const cb = document.createElement("input");
         cb.type = "checkbox";
         cb.checked = state.checkedPdfIds.has(pdf.id);
@@ -736,7 +737,7 @@ export async function studio(page, ctx) {
       const toolsBox = el("div", "zst-pdf-actions");
       const rangeInput = el("input", "z-input zst-range-input");
       rangeInput.type = "text";
-      rangeInput.placeholder = "Pages (e.g. 1-3 or 2,4)";
+      rangeInput.placeholder = "Pages (e.g. 1-3, 5)";
       rangeInput.setAttribute("aria-label", "Page range");
 
       const splitBtn = el("button", "z-btn z-btn-quiet", "Extract pages");
@@ -854,14 +855,25 @@ export async function studio(page, ctx) {
       const snippetEl = el("pre", "zst-pdf-snippet", "Reading PDF details…");
       const frame = el("iframe", "zm-pdf-frame");
       frame.title = selected.title;
-      frame.src = selected.streamUrl;
+      const rawName = (selected.title || "document")
+        .replace(/[^A-Za-z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "document";
+      const pdfName = rawName.toLowerCase().endsWith(".pdf")
+        ? rawName
+        : `${rawName}.pdf`;
+      const baseUrl = selected.streamUrl.split("#")[0];
+      frame.src = `${baseUrl}/${
+        encodeURIComponent(pdfName)
+      }#navpanes=0&view=FitH`;
 
       work.append(headRow, toolsBox, snippetEl, frame);
       ctx.core
         .post("/api/studio/pdf/info", { id: selected.id })
         .then((details) => {
           if (!ctx.live() || !snippetEl.isConnected) return;
-          const pCount = details.pages ? `${details.pages} page(s)` : "PDF";
+          const pCount = details.pages
+            ? `${details.pages} ${details.pages === 1 ? "page" : "pages"}`
+            : "PDF";
           const txt = (details.preview || "").trim();
           snippetEl.textContent = txt
             ? `${pCount} — ${txt}`

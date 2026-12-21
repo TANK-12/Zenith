@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  calendarApiPath,
   filterCalendar,
   monthGridDates,
   stepDays,
@@ -43,4 +44,15 @@ test("filterCalendar matches events and mood words in journals", () => {
   );
   assert.equal(res.events.length, 0);
   assert.equal(res.journals.length, 1);
+});
+
+test("calendarApiPath appends local today query for GET and POST", () => {
+  assert.equal(
+    calendarApiPath("", "2026-12-21"),
+    "/api/app/calendar?today=2026-12-21",
+  );
+  assert.equal(
+    calendarApiPath("event", "2026-12-21"),
+    "/api/app/calendar/event?today=2026-12-21",
+  );
 });

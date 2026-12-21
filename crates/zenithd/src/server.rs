@@ -745,7 +745,8 @@ fn route(shared: &Shared, req: &Request, remote: bool) -> Response {
         if let Some(id) = p.strip_prefix("/api/media/stream/") {
             return media_stream(shared, id, req);
         }
-        if let Some(id) = p.strip_prefix("/api/studio/file/") {
+        if let Some(rest) = p.strip_prefix("/api/studio/file/") {
+            let id = rest.split('/').next().unwrap_or(rest);
             return studio_file(shared, id, req);
         }
         if let Some(id) = p.strip_prefix("/api/studio/note/") {
@@ -2706,6 +2707,11 @@ fn studio_file(shared: &Shared, id: &str, req: &Request) -> Response {
                 v.clone_from(&mime);
             }
         }
+        let safe_name = name.replace(['"', '\\', '\r', '\n'], "_");
+        resp = resp.with(
+            "Content-Disposition",
+            &format!("inline; filename=\"{safe_name}\""),
+        );
     }
     resp
 }

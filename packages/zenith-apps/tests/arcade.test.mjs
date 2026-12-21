@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { slide2048Row, stepSnake } from "../src/arcade.js";
+import { createSeededRng, slide2048Row, stepSnake } from "../src/arcade.js";
+
+test("createSeededRng produces repeatable sequences in [0, 1)", () => {
+  const a = createSeededRng(20261221);
+  const b = createSeededRng(20261221);
+  const c = createSeededRng(20261222);
+  const seqA = Array.from({ length: 8 }, () => a());
+  const seqB = Array.from({ length: 8 }, () => b());
+  const seqC = Array.from({ length: 8 }, () => c());
+  assert.deepEqual(seqA, seqB);
+  assert.notDeepEqual(seqA, seqC);
+  assert.ok(seqA.every((n) => n >= 0 && n < 1));
+});
 
 test("slide2048Row merges each pair at most once per slide", () => {
   const r1 = slide2048Row([2, 2, 2, 2]);

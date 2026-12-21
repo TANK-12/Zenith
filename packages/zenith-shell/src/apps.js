@@ -60,10 +60,10 @@ const GROUPS = [
   },
   {
     id: "apps-all",
-    heading: "Python bridge (not running)",
+    heading: "Forge apps (not running)",
     states: null,
     said: ["stopped"],
-    help: "Stopped Python apps start through Forge when Forge is open.",
+    help: "Stopped Forge apps start when Forge is open.",
   },
 ];
 
@@ -162,8 +162,8 @@ function row(app, ctx, said = ["running"], onPin = null, onOpenRust = null) {
   if (app.portedTo && onOpenRust) {
     const rustBtn = tip(
       el("button", "za-rust-pill", `Rust: ${app.portedLabel || app.portedTo}`),
-      `Open ${app.portedLabel || app.portedTo} (native Rust)`,
-      `Ported to Zenith's Rust core; click to open the native Rust version`,
+      `Open ${app.portedLabel || app.portedTo} (built-in)`,
+      `Available as a built-in Zenith app; click to open it`,
     );
     rustBtn.type = "button";
     rustBtn.addEventListener("click", () => onOpenRust(app.portedTo));
@@ -208,7 +208,11 @@ export async function apps(page, ctx) {
   const dockHead = el("div", "zh-sec-head");
   dockHead.append(
     el("h2", "zs-heading", "Pinned dock"),
-    el("span", "z-meta", "Alt+1..9 launches pinned apps · Alt+0 goes Home"),
+    el(
+      "span",
+      "z-meta zh-sec-hint",
+      "Alt+1..9 launches pinned apps · Alt+0 goes Home",
+    ),
   );
   const dockActions = el("div", "zh-sec-acts");
   dockHead.append(dockActions);
@@ -228,7 +232,7 @@ export async function apps(page, ctx) {
   const barWrap = el("div", "zh-hub-controls");
   const bar = el("div", "zs-toolbar");
   const { box, input: filter } = filterBox(
-    "Filter Rust & Forge apps",
+    "Filter apps",
     () => draw(),
   );
   const forgeSummary = el("p", "z-help zs-forge-state");
@@ -240,11 +244,11 @@ export async function apps(page, ctx) {
   const nativeSec = el("section", "zs-section");
   nativeSec.id = "apps-native";
   nativeSec.append(
-    el("h2", "zs-heading", "Native Rust apps"),
+    el("h2", "zs-heading", "Built-in apps"),
     el(
       "p",
       "z-help",
-      "Built directly into zenithd with zero Python virtualenvs, instant start and one-move undo.",
+      "Instant start with offline data and one-move undo.",
     ),
   );
   const nativeGrid = el("div", "za-grid");
@@ -376,9 +380,9 @@ export async function apps(page, ctx) {
     );
 
     forgeSummary.textContent =
-      `${counts.native ?? nativeAll.length} native Rust · ${
+      `${counts.native ?? nativeAll.length} built-in · ${
         counts.bridge ?? bridgeAll.length
-      } Python bridge (${counts.runningBridge ?? 0} running)` +
+      } Forge apps (${counts.runningBridge ?? 0} running)` +
       (hubData.forge === "not open" ? " · Forge is closed" : "");
 
     // Undo button in dock header when available
@@ -426,7 +430,7 @@ export async function apps(page, ctx) {
           el(
             "span",
             "z-meta zh-dock-kind",
-            p.runtime === "python-bridge" ? "Python bridge" : "Native Rust",
+            p.runtime === "python-bridge" ? "Forge app" : "Built-in",
           ),
         );
         card.append(mainBtn);
@@ -460,12 +464,12 @@ export async function apps(page, ctx) {
     // Runtime filter pills
     const runtimes = [
       { id: "all", label: "All apps" },
-      { id: "rust", label: `Native Rust (${nativeAll.length})` },
+      { id: "rust", label: `Built-in (${nativeAll.length})` },
       {
         id: "running",
         label: `Running in Forge (${counts.runningBridge ?? 0})`,
       },
-      { id: "bridge", label: `Python bridge (${bridgeAll.length})` },
+      { id: "bridge", label: `Forge apps (${bridgeAll.length})` },
     ];
     runtimeBar.replaceChildren(
       ...runtimes.map((rt) => {
@@ -528,7 +532,7 @@ export async function apps(page, ctx) {
         const secLabel = sectionMap.get(a.section) || a.section || "Zenith";
         textWrap.append(
           el("h3", "za-card-title", a.label),
-          el("p", "z-meta za-card-meta", `Native Rust · ${secLabel}`),
+          el("p", "z-meta za-card-meta", `Built-in · ${secLabel}`),
         );
         left.append(tile(a), textWrap);
         top.append(left);
@@ -556,7 +560,7 @@ export async function apps(page, ctx) {
             el(
               "p",
               "z-meta zh-replaces-line",
-              `Replaces in Rust: ${a.replaces.join(", ")}`,
+              `Replaces: ${a.replaces.join(", ")}`,
             ),
           );
         }

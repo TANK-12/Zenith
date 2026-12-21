@@ -140,6 +140,12 @@ export function filterCalendar(events, journals, query) {
   };
 }
 
+/** Builds a `/api/app/calendar` URL with the client's local ISO date. */
+export function calendarApiPath(subpath = "", today = localIsoDate()) {
+  const base = subpath ? `/api/app/calendar/${subpath}` : "/api/app/calendar";
+  return `${base}?today=${encodeURIComponent(today)}`;
+}
+
 let dirtyForm = false;
 
 export function hasUnsaved() {
@@ -152,7 +158,7 @@ export function leave() {
 
 export async function mount(page, ctx) {
   dirtyForm = false;
-  const today = localIsoDate();
+  let today = localIsoDate();
   const state = {
     view: "month",
     cursor: today,
@@ -165,7 +171,8 @@ export async function mount(page, ctx) {
   page.replaceChildren(root);
 
   const load = async () => {
-    state.data = await ctx.core.get("/api/app/calendar");
+    today = localIsoDate();
+    state.data = await ctx.core.get(calendarApiPath("", today));
   };
 
   try {
@@ -180,7 +187,11 @@ export async function mount(page, ctx) {
 
   const postAndDraw = async (subpath, payload) => {
     try {
-      const next = await ctx.core.post(`/api/app/calendar/${subpath}`, payload);
+      today = localIsoDate();
+      const next = await ctx.core.post(
+        calendarApiPath(subpath, today),
+        payload,
+      );
       state.data = next;
       dirtyForm = false;
       if (next.what) ctx.say(next.what);
@@ -424,7 +435,7 @@ export async function mount(page, ctx) {
       actByDay.get(a.date).push(a);
     }
 
-    // Header: Tabs + Navigation + Undo
+    // Header: Tabs + Undo
     const head = el("div", "za-head");
     head.append(
       viewTabs(
@@ -436,6 +447,34 @@ export async function mount(page, ctx) {
         },
         "Calendar views",
       ),
+    );
+    const headRight = el("div", "za-item-actions");
+    if (counts.canUndo) {
+      const undoBtn = tip(
+        el("button", "z-btn zs-quiet-btn", "Undo"),
+        "Undo last calendar or journal change",
+      );
+      undoBtn.type = "button";
+      undoBtn.addEventListener("click", () => postAndDraw("undo", {}));
+      headRight.append(undoBtn);
+    }
+    const addQuick = el("button", "z-btn zs-quiet-btn", "New event");
+    addQuick.type = "button";
+    addQuick.addEventListener("click", () => {
+      state.editingId = null;
+      state.view = "day";
+      draw();
+    });
+    headRight.append(addQuick);
+    head.append(headRight);
+
+    // Period Title + Navigation (left) and Search (right)
+    const subBar = el("div", "za-bar zc-subbar");
+    const periodGroup = el("div", "za-bar");
+    const periodTitle = el(
+      "h2",
+      "za-app-title",
+      formatHeading(state.cursor, state.view),
     );
     const navBar = el("div", "za-item-actions");
     const prevBtn = tip(el("button", "z-btn", "Previous"), "Step back");
@@ -454,24 +493,8 @@ export async function mount(page, ctx) {
     nextBtn.type = "button";
     nextBtn.addEventListener("click", () => stepPeriod(1));
     navBar.append(prevBtn, todayBtn, nextBtn);
-    if (counts.canUndo) {
-      const undoBtn = tip(
-        el("button", "z-btn zs-quiet-btn", "Undo"),
-        "Undo last calendar or journal change",
-      );
-      undoBtn.type = "button";
-      undoBtn.addEventListener("click", () => postAndDraw("undo", {}));
-      navBar.append(undoBtn);
-    }
-    head.append(navBar);
+    periodGroup.append(periodTitle, navBar);
 
-    // Search + Heading + Stats
-    const subBar = el("div", "za-bar");
-    const periodTitle = el(
-      "h2",
-      "za-app-title",
-      formatHeading(state.cursor, state.view),
-    );
     const { wrap: searchWrap, input: sInput } = searchBar(
       "Search events, reminders & journal…",
       state.query,
@@ -480,14 +503,7 @@ export async function mount(page, ctx) {
         drawBody();
       },
     );
-    const addQuick = el("button", "z-btn z-btn-primary", "New event");
-    addQuick.type = "button";
-    addQuick.addEventListener("click", () => {
-      state.editingId = null;
-      state.view = "day";
-      draw();
-    });
-    subBar.append(periodTitle, searchWrap, addQuick);
+    subBar.append(periodGroup, searchWrap);
 
     const stats = el("div", "za-stats");
     stats.append(
@@ -498,7 +514,7 @@ export async function mount(page, ctx) {
         (counts.missed ?? 0) > 0 ? "Needs attention" : "All caught up",
       ),
       statCard("Journal days", counts.journals ?? 0, "Saved daily reflections"),
-      statCard("Hub activity", activity.length, "Folded hourly app opens"),
+      statCard("Hub activity", activity.length, "Recent app activity"),
     );
 
     const bodySlot = el("div", "zc-body");

@@ -387,7 +387,21 @@ pub fn handle(
             let Some(game) = CATALOG.iter().find(|g| g.id == game_id) else {
                 return json_err(404, "unknown cabinet game");
             };
-            let score = v.u64_of("score").unwrap_or(0).min(100_000_000);
+            let Some(raw_score) = v
+                .get("score")
+                .and_then(Value::as_f64)
+                .filter(|n| {
+                    n.is_finite()
+                        && *n >= 0.0
+                        && !n.is_sign_negative()
+                        && n.fract() == 0.0
+                        && *n <= u64::MAX as f64
+                })
+                .map(|n| n as u64)
+            else {
+                return json_err(400, "score must be a non-negative integer");
+            };
+            let score = raw_score.min(100_000_000);
             let level = v.u64_of("level").unwrap_or(1).clamp(1, 9999);
             let duration_sec = v.u64_of("durationSec").unwrap_or(0).min(86_400);
 
@@ -527,6 +541,19 @@ mod tests {
             activity: &[],
             notices: &[],
         };
+
+        // Negative, fractional, overflow or non-numeric scores are rejected.
+        for bad in [
+            r#"{"gameId":"snake","score":-10,"level":1,"durationSec":5}"#,
+            r#"{"gameId":"snake","score":12.5,"level":1,"durationSec":5}"#,
+            r#"{"gameId":"snake","score":1e20,"level":1,"durationSec":5}"#,
+            r#"{"gameId":"snake","score":"10","level":1,"durationSec":5}"#,
+            r#"{"gameId":"snake","score":null,"level":1,"durationSec":5}"#,
+            r#"{"gameId":"snake","level":1,"durationSec":5}"#,
+        ] {
+            let (c_bad, _) = handle(&ctx, "POST", "score", "today=2026-12-06", bad);
+            assert_eq!(c_bad, 400, "expected 400 for {bad}");
+        }
 
         let (c1, b1) = handle(
             &ctx,

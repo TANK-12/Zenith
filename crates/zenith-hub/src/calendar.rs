@@ -8,7 +8,7 @@
 use crate::hub::ActivityEvent;
 use crate::json::{self, Value};
 use crate::util::{
-    json_err, json_ok, next_id, now_ms, read_json_file, valid_iso_date, write_atomic,
+    json_err, json_ok, next_id, now_ms, parse_query, read_json_file, valid_iso_date, write_atomic,
 };
 use crate::AppContext;
 use std::collections::BTreeMap;
@@ -554,17 +554,21 @@ fn parse_ics_dt(val: &str) -> Option<(String, String)> {
     Some((iso, time))
 }
 
-fn response_payload(data: &CalData, ctx: &AppContext<'_>, what: Option<String>) -> Value {
-    let (today, _, _) = ms_to_utc_parts(now_ms());
+fn response_payload(
+    data: &CalData,
+    ctx: &AppContext<'_>,
+    today: &str,
+    what: Option<String>,
+) -> Value {
     let missed = data
         .events
         .iter()
-        .filter(|e| e.kind == "reminder" && !e.done && e.date < today)
+        .filter(|e| e.kind == "reminder" && !e.done && e.date.as_str() < today)
         .count();
     let upcoming = data
         .events
         .iter()
-        .filter(|e| !e.done && e.date >= today)
+        .filter(|e| !e.done && e.date.as_str() >= today)
         .count();
     let mut obj = json::obj([
         (
@@ -599,15 +603,21 @@ pub fn handle(
     ctx: &AppContext<'_>,
     method: &str,
     subpath: &str,
-    _query: &str,
+    query: &str,
     body_str: &str,
 ) -> (u16, String) {
     let mut data = match CalData::load(ctx.home) {
         Ok(d) => d,
         Err(e) => return json_err(500, format!("could not load calendar: {e}")),
     };
+    let qmap = parse_query(query);
+    let today = qmap
+        .get("today")
+        .filter(|d| valid_iso_date(d))
+        .cloned()
+        .unwrap_or_else(|| ms_to_utc_parts(now_ms()).0);
     match (method, subpath) {
-        ("GET", "") => json_ok(&response_payload(&data, ctx, None)),
+        ("GET", "") => json_ok(&response_payload(&data, ctx, &today, None)),
         ("GET", "ics") => json_ok(&json::obj([("ics", Value::from(export_ics(&data.events)))])),
         ("POST", "event") => {
             let Ok(body) = json::parse(body_str) else {
@@ -728,7 +738,7 @@ pub fn handle(
             if let Err(e) = data.save(ctx.home) {
                 return json_err(500, e);
             }
-            json_ok(&response_payload(&data, ctx, Some(what)))
+            json_ok(&response_payload(&data, ctx, &today, Some(what)))
         }
         ("POST", "journal") => {
             let Ok(body) = json::parse(body_str) else {
@@ -762,7 +772,7 @@ pub fn handle(
             if let Err(e) = data.save(ctx.home) {
                 return json_err(500, e);
             }
-            json_ok(&response_payload(&data, ctx, Some(what)))
+            json_ok(&response_payload(&data, ctx, &today, Some(what)))
         }
         ("POST", "import-ics") => {
             let Ok(body) = json::parse(body_str) else {
@@ -797,13 +807,14 @@ pub fn handle(
             if let Err(e) = data.save(ctx.home) {
                 return json_err(500, e);
             }
-            json_ok(&response_payload(&data, ctx, Some(what)))
+            json_ok(&response_payload(&data, ctx, &today, Some(what)))
         }
         ("POST", "undo") => {
             let Some((why, ev, jn)) = data.undo.pop() else {
                 return json_ok(&response_payload(
                     &data,
                     ctx,
+                    &today,
                     Some("Nothing to undo".into()),
                 ));
             };
@@ -815,13 +826,19 @@ pub fn handle(
             if let Err(e) = data.save(ctx.home) {
                 return json_err(500, e);
             }
-            json_ok(&response_payload(&data, ctx, Some(format!("Undid: {why}"))))
+            json_ok(&response_payload(
+                &data,
+                ctx,
+                &today,
+                Some(format!("Undid: {why}")),
+            ))
         }
         ("POST", "redo") => {
             let Some((why, ev, jn)) = data.redo.pop() else {
                 return json_ok(&response_payload(
                     &data,
                     ctx,
+                    &today,
                     Some("Nothing to redo".into()),
                 ));
             };
@@ -833,7 +850,12 @@ pub fn handle(
             if let Err(e) = data.save(ctx.home) {
                 return json_err(500, e);
             }
-            json_ok(&response_payload(&data, ctx, Some(format!("Redid: {why}"))))
+            json_ok(&response_payload(
+                &data,
+                ctx,
+                &today,
+                Some(format!("Redid: {why}")),
+            ))
         }
         _ => json_err(404, "unknown calendar endpoint"),
     }
@@ -929,6 +951,20 @@ mod tests {
         let parsed = parse_ics(&ics_str);
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].start_time, "07:00");
+
+        // Local ?today= overrides UTC date for upcoming/missed reminder counts.
+        let (ct1, bt1) = handle(&ctx, "GET", "", "today=2026-12-06", "");
+        assert_eq!(ct1, 200);
+        let vt1 = json::parse(&bt1).unwrap();
+        assert_eq!(vt1.get("counts").unwrap().u64_of("upcoming"), Some(1));
+        assert_eq!(vt1.get("counts").unwrap().u64_of("missed"), Some(0));
+
+        let (ct2, bt2) = handle(&ctx, "GET", "", "today=2026-12-07", "");
+        assert_eq!(ct2, 200);
+        let vt2 = json::parse(&bt2).unwrap();
+        assert_eq!(vt2.get("counts").unwrap().u64_of("upcoming"), Some(0));
+        assert_eq!(vt2.get("counts").unwrap().u64_of("missed"), Some(1));
+        assert!(!valid_iso_date("2026-+1-+1"));
 
         // Undo removes journal while keeping event.
         let (cu, bu) = handle(&ctx, "POST", "undo", "", "{}");

@@ -63,6 +63,17 @@ export function stepSnake(snake, dir, food, size = 16) {
   return { dead: false, ate, snake: next };
 }
 
+/** Deterministic mulberry32 PRNG for daily arcade seeds (`[0, 1)`). */
+export function createSeededRng(seed) {
+  let s = (Number(seed || 1) >>> 0) || 1;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function readPalette() {
   const cs = getComputedStyle(document.documentElement);
   return {
@@ -116,14 +127,19 @@ export async function mount(page, ctx) {
   const menuListSlot = el("div", "za-list");
 
   function makeRng(isDaily) {
-    let s = (Number(state.data.daily?.seed || 1) >>> 0) || 1;
     if (!isDaily) return () => Math.random();
-    return () => {
-      s = (s + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(s ^ (s >>> 15), 1 | s);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    return createSeededRng(state.data.daily?.seed || 1);
+  }
+
+  function formatChallengeDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return String(iso || "");
+    const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return dt.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
   }
 
   function renderStatsInto(slot) {
@@ -132,7 +148,7 @@ export async function mount(page, ctx) {
       statCard(
         "Cabinet games",
         counts.games || 4,
-        "Zero external dependencies",
+        "Ready to play offline",
       ),
       statCard(
         "Combined high score",
@@ -142,7 +158,7 @@ export async function mount(page, ctx) {
       statCard(
         "Daily challenge",
         state.data.daily?.gameTitle || "Vector Snake",
-        today,
+        formatChallengeDate(today),
       ),
     );
   }
@@ -168,14 +184,14 @@ export async function mount(page, ctx) {
           }`,
         ),
       );
+      const selected = g.id === state.selectedGame;
       const playBtn = el(
         "button",
-        g.id === state.selectedGame
-          ? "z-btn z-btn-primary"
-          : "z-btn zs-quiet-btn",
-        g.id === state.selectedGame ? "Playing" : "Select",
+        selected ? "z-btn zs-quiet-btn is-playing" : "z-btn zs-quiet-btn",
+        selected ? "Playing" : "Select",
       );
       playBtn.type = "button";
+      playBtn.setAttribute("aria-pressed", String(selected));
       playBtn.addEventListener("click", () => {
         state.selectedGame = g.id;
         draw();
@@ -258,7 +274,8 @@ export async function mount(page, ctx) {
     return false;
   }
 
-  function mountSnake(stage, hudScore, hudStatus, rand) {
+  function mountSnake(stage, hudScore, hudStatus, newRng) {
+    let rand = newRng();
     const SIZE = 16;
     const canvas = el("canvas", "zar-canvas");
     canvas.width = 384;
@@ -275,10 +292,19 @@ export async function mount(page, ctx) {
     let food = { x: 12, y: 8 };
     let score = 0;
     let level = 1;
-    let paused = false;
+    let started = false;
+    let paused = true;
     let over = false;
     let startedAt = Date.now();
     let timerId = null;
+    let playPauseBtn = null;
+
+    function stopTick() {
+      if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+    }
 
     function spawnFood() {
       for (let tries = 0; tries < 200; tries++) {
@@ -310,15 +336,15 @@ export async function mount(page, ctx) {
         c2d.stroke();
       }
 
-      c2d.fillStyle = pal.accent;
+      const fx = food.x * cell + cell / 2;
+      const fy = food.y * cell + cell / 2;
+      c2d.fillStyle = "#e05252";
       c2d.beginPath();
-      c2d.arc(
-        food.x * cell + cell / 2,
-        food.y * cell + cell / 2,
-        cell * 0.34,
-        0,
-        Math.PI * 2,
-      );
+      c2d.arc(fx, fy, cell * 0.34, 0, Math.PI * 2);
+      c2d.fill();
+      c2d.fillStyle = "rgba(255, 255, 255, 0.42)";
+      c2d.beginPath();
+      c2d.arc(fx - cell * 0.1, fy - cell * 0.1, cell * 0.1, 0, Math.PI * 2);
       c2d.fill();
 
       snake.forEach((seg, idx) => {
@@ -335,17 +361,30 @@ export async function mount(page, ctx) {
       hudScore.textContent = `${score} pts · Lv ${level}`;
       hudStatus.textContent = over
         ? "Game over — press R or Restart"
+        : !started
+        ? "Ready — press Start, Space or an arrow key"
         : paused
         ? "Paused"
         : "Running";
+      if (playPauseBtn) {
+        playPauseBtn.textContent = over
+          ? "Play again"
+          : paused
+          ? started ? "Resume" : "Start"
+          : "Pause";
+      }
     }
 
     function tick() {
-      if (paused || over) return;
+      if (paused || over) {
+        stopTick();
+        return;
+      }
       dir = queuedDir;
       const res = stepSnake(snake, dir, food, SIZE);
       if (res.dead) {
         over = true;
+        stopTick();
         paint();
         recordScore("snake", score, level, startedAt);
         return;
@@ -361,17 +400,53 @@ export async function mount(page, ctx) {
     }
 
     function scheduleTick() {
-      if (timerId) clearInterval(timerId);
+      stopTick();
+      if (paused || over || document.hidden) return;
       const ms = Math.max(75, 155 - (level - 1) * 10);
       timerId = setInterval(tick, ms);
+    }
+
+    function beginIfReady() {
+      if (over) return;
+      if (!started) {
+        started = true;
+        startedAt = Date.now();
+      }
+      if (paused) {
+        paused = false;
+        scheduleTick();
+      }
+    }
+
+    function togglePause() {
+      if (over) {
+        reset(true);
+        return;
+      }
+      if (!started && document.hidden) return;
+      if (!started) {
+        started = true;
+        startedAt = Date.now();
+        paused = false;
+      } else if (paused && document.hidden) {
+        return;
+      } else {
+        paused = !paused;
+      }
+      if (paused) stopTick();
+      else scheduleTick();
+      paint();
     }
 
     function setDir(nx, ny) {
       if (nx === -dir.x && ny === -dir.y) return;
       queuedDir = { x: nx, y: ny };
+      beginIfReady();
+      paint();
     }
 
-    function reset() {
+    function reset(autoStart = true) {
+      rand = newRng();
       snake = [
         { x: 8, y: 8 },
         { x: 7, y: 8 },
@@ -381,12 +456,21 @@ export async function mount(page, ctx) {
       queuedDir = { x: 1, y: 0 };
       score = 0;
       level = 1;
-      paused = false;
+      started = autoStart;
+      paused = !autoStart;
       over = false;
       startedAt = Date.now();
       spawnFood();
       scheduleTick();
       paint();
+    }
+
+    function onVisibility() {
+      if (document.hidden && !paused && !over) {
+        paused = true;
+        stopTick();
+        paint();
+      }
     }
 
     function onKey(e) {
@@ -405,15 +489,23 @@ export async function mount(page, ctx) {
         setDir(1, 0);
       } else if (e.key === " " || e.key === "p" || e.key === "P") {
         e.preventDefault();
-        paused = !paused;
-        paint();
+        togglePause();
       } else if (e.key === "r" || e.key === "R") {
         e.preventDefault();
-        reset();
+        reset(true);
       }
     }
 
     const dpad = el("div", "zar-dpad");
+    playPauseBtn = el("button", "z-btn z-btn-primary", "Start");
+    playPauseBtn.type = "button";
+    playPauseBtn.addEventListener("click", togglePause);
+    const restartBtn = el("button", "z-btn zs-quiet-btn", "Restart");
+    restartBtn.type = "button";
+    restartBtn.addEventListener("click", () => reset(true));
+    dpad.append(playPauseBtn, restartBtn);
+
+    const arrows = el("div", "zar-dpad-arrows");
     for (
       const [label, dx, dy] of [
         ["Up", 0, -1],
@@ -425,124 +517,101 @@ export async function mount(page, ctx) {
       const b = el("button", "z-btn zs-quiet-btn", label);
       b.type = "button";
       b.addEventListener("click", () => setDir(dx, dy));
-      dpad.append(b);
+      arrows.append(b);
     }
-    const restartBtn = el("button", "z-btn zs-quiet-btn", "Restart");
-    restartBtn.type = "button";
-    restartBtn.addEventListener("click", reset);
-    dpad.append(restartBtn);
 
+    canvas.addEventListener("click", () => {
+      if (!started || paused) togglePause();
+    });
     document.addEventListener("keydown", onKey);
-    scheduleTick();
+    document.addEventListener("visibilitychange", onVisibility);
+    spawnFood();
     paint();
-    stage.replaceChildren(canvas, dpad);
+    stage.replaceChildren(canvas, dpad, arrows);
 
     return () => {
-      if (timerId) clearInterval(timerId);
+      stopTick();
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }
 
   function mountBreaker(stage, hudScore, hudStatus) {
-    const canvas = el("canvas", "zar-canvas");
-    canvas.width = 384;
-    canvas.height = 384;
+    const canvas = el("canvas", "zar-canvas zar-canvas-wide");
+    canvas.width = 480;
+    canvas.height = 300;
     const c2d = canvas.getContext("2d");
 
-    let paddleX = 148;
-    const paddleW = 88;
-    let ball = { x: 192, y: 310, vx: 3.1, vy: -3.4 };
+    const paddleW = 92;
+    const paddleY = 266;
+    let paddleX = (canvas.width - paddleW) / 2;
+    let ball = { x: canvas.width / 2, y: 238, vx: 3.3, vy: -3.5 };
     let bricks = [];
     let score = 0;
     let level = 1;
     let lives = 3;
-    let paused = false;
+    let started = false;
+    let paused = true;
     let over = false;
     let startedAt = Date.now();
     let rafId = null;
+    let playPauseBtn = null;
+
+    function stopLoop() {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    function ensureLoop() {
+      if (rafId === null && !paused && !over && !document.hidden) {
+        rafId = requestAnimationFrame(step);
+      }
+    }
 
     function buildBricks() {
       bricks = [];
+      const cols = 8;
+      const gap = 6;
+      const side = 18;
+      const w = (canvas.width - side * 2 - gap * (cols - 1)) / cols;
       for (let r = 0; r < 5; r++) {
-        for (let c = 0; c < 7; c++) {
+        for (let c = 0; c < cols; c++) {
           bricks.push({
-            x: 16 + c * 51,
-            y: 34 + r * 22,
-            w: 46,
-            h: 15,
+            x: side + c * (w + gap),
+            y: 26 + r * 22,
+            w,
+            h: 16,
+            row: r,
             alive: true,
           });
         }
       }
     }
 
-    function step() {
-      if (!paused && !over) {
-        ball.x += ball.vx;
-        ball.y += ball.vy;
-        if (ball.x < 7 || ball.x > canvas.width - 7) ball.vx *= -1;
-        if (ball.y < 7) ball.vy *= -1;
-
-        if (
-          ball.vy > 0 &&
-          ball.y >= 344 &&
-          ball.y <= 358 &&
-          ball.x >= paddleX &&
-          ball.x <= paddleX + paddleW
-        ) {
-          const hit = (ball.x - (paddleX + paddleW / 2)) / (paddleW / 2);
-          ball.vx = hit * 4.2;
-          ball.vy = -Math.abs(ball.vy);
-        }
-
-        for (const br of bricks) {
-          if (!br.alive) continue;
-          if (
-            ball.x >= br.x &&
-            ball.x <= br.x + br.w &&
-            ball.y >= br.y &&
-            ball.y <= br.y + br.h
-          ) {
-            br.alive = false;
-            ball.vy *= -1;
-            score += 15 * level;
-            break;
-          }
-        }
-
-        if (bricks.every((b) => !b.alive)) {
-          level += 1;
-          ball.vx *= 1.08;
-          ball.vy = -Math.abs(ball.vy * 1.08);
-          ball.x = 192;
-          ball.y = 300;
-          buildBricks();
-        }
-
-        if (ball.y > canvas.height + 8) {
-          lives -= 1;
-          if (lives <= 0) {
-            over = true;
-            recordScore("breaker", score, level, startedAt);
-          } else {
-            ball = { x: paddleX + paddleW / 2, y: 320, vx: 3.1, vy: -3.4 };
-          }
-        }
-      }
-
+    function paint() {
       const pal = readPalette();
+      const rowColors = ["#e05a5a", "#e09145", "#3aa675", "#3b82d6", "#7c63d6"];
       c2d.fillStyle = pal.bg;
       c2d.fillRect(0, 0, canvas.width, canvas.height);
 
       for (const br of bricks) {
         if (!br.alive) continue;
-        c2d.fillStyle = pal.accent;
-        c2d.fillRect(br.x, br.y, br.w, br.h);
+        c2d.fillStyle = rowColors[br.row ?? 0] ?? pal.accent;
+        c2d.beginPath();
+        c2d.roundRect(br.x, br.y, br.w, br.h, 3);
+        c2d.fill();
+        c2d.fillStyle = "rgba(255, 255, 255, 0.22)";
+        c2d.fillRect(br.x + 2, br.y + 1, br.w - 4, 3);
       }
 
       c2d.fillStyle = pal.ink;
-      c2d.fillRect(paddleX, 348, paddleW, 10);
+      c2d.beginPath();
+      c2d.roundRect(paddleX, paddleY, paddleW, 10, 5);
+      c2d.fill();
 
+      c2d.fillStyle = pal.accent;
       c2d.beginPath();
       c2d.arc(ball.x, ball.y, 6.5, 0, Math.PI * 2);
       c2d.fill();
@@ -550,22 +619,125 @@ export async function mount(page, ctx) {
       hudScore.textContent = `${score} pts · Lives ${lives}`;
       hudStatus.textContent = over
         ? "Out of orbs — press R to play again"
+        : !started
+        ? "Ready — click Start, click the board or press Space"
         : paused
         ? "Paused"
         : `Wave ${level}`;
-
-      rafId = requestAnimationFrame(step);
+      if (playPauseBtn) {
+        playPauseBtn.textContent = over
+          ? "Play again"
+          : paused
+          ? started ? "Resume" : "Start"
+          : "Pause";
+      }
     }
 
-    function reset() {
+    function step() {
+      rafId = null;
+      if (paused || over || document.hidden) {
+        paint();
+        return;
+      }
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+      if (ball.x < 7 || ball.x > canvas.width - 7) ball.vx *= -1;
+      if (ball.y < 7) ball.vy *= -1;
+
+      if (
+        ball.vy > 0 &&
+        ball.y >= paddleY - 4 &&
+        ball.y <= paddleY + 10 &&
+        ball.x >= paddleX &&
+        ball.x <= paddleX + paddleW
+      ) {
+        const hit = (ball.x - (paddleX + paddleW / 2)) / (paddleW / 2);
+        ball.vx = hit * 4.4;
+        ball.vy = -Math.abs(ball.vy);
+      }
+
+      for (const br of bricks) {
+        if (!br.alive) continue;
+        if (
+          ball.x >= br.x &&
+          ball.x <= br.x + br.w &&
+          ball.y >= br.y &&
+          ball.y <= br.y + br.h
+        ) {
+          br.alive = false;
+          ball.vy *= -1;
+          score += 15 * level;
+          break;
+        }
+      }
+
+      if (bricks.every((b) => !b.alive)) {
+        level += 1;
+        ball.vx *= 1.08;
+        ball.vy = -Math.abs(ball.vy * 1.08);
+        ball.x = canvas.width / 2;
+        ball.y = 228;
+        buildBricks();
+      }
+
+      if (ball.y > canvas.height + 8) {
+        lives -= 1;
+        if (lives <= 0) {
+          over = true;
+          stopLoop();
+          paint();
+          recordScore("breaker", score, level, startedAt);
+          return;
+        }
+        ball = { x: paddleX + paddleW / 2, y: 238, vx: 3.3, vy: -3.5 };
+      }
+
+      paint();
+      ensureLoop();
+    }
+
+    function togglePause() {
+      if (over) {
+        reset(true);
+        return;
+      }
+      if (!started && document.hidden) return;
+      if (!started) {
+        started = true;
+        startedAt = Date.now();
+        paused = false;
+      } else if (paused && document.hidden) {
+        return;
+      } else {
+        paused = !paused;
+      }
+      if (paused) stopLoop();
+      else ensureLoop();
+      paint();
+    }
+
+    function reset(autoStart = true) {
+      stopLoop();
       score = 0;
       level = 1;
       lives = 3;
       over = false;
-      paused = false;
+      started = autoStart;
+      paused = !autoStart;
       startedAt = Date.now();
-      ball = { x: 192, y: 310, vx: 3.1, vy: -3.4 };
+      ball = { x: canvas.width / 2, y: 238, vx: 3.3, vy: -3.5 };
+      paddleX = (canvas.width - paddleW) / 2;
       buildBricks();
+      paint();
+      ensureLoop();
+    }
+
+    function onVisibility() {
+      if (document.hidden && !paused && !over) {
+        paused = true;
+        stopLoop();
+        paint();
+      }
     }
 
     canvas.addEventListener("pointermove", (e) => {
@@ -576,6 +748,11 @@ export async function mount(page, ctx) {
         8,
         Math.min(canvas.width - paddleW - 8, rel - paddleW / 2),
       );
+      if (paused || over) paint();
+    });
+
+    canvas.addEventListener("click", () => {
+      if (!started || paused) togglePause();
     });
 
     function onKey(e) {
@@ -583,36 +760,46 @@ export async function mount(page, ctx) {
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
         e.preventDefault();
         paddleX = Math.max(8, paddleX - 24);
+        if (!started && !over) togglePause();
+        else if (paused || over) paint();
       } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
         e.preventDefault();
         paddleX = Math.min(canvas.width - paddleW - 8, paddleX + 24);
+        if (!started && !over) togglePause();
+        else if (paused || over) paint();
       } else if (e.key === " " || e.key === "p" || e.key === "P") {
         e.preventDefault();
-        paused = !paused;
+        togglePause();
       } else if (e.key === "r" || e.key === "R") {
         e.preventDefault();
-        reset();
+        reset(true);
       }
     }
 
     const bar = el("div", "zar-dpad");
+    playPauseBtn = el("button", "z-btn z-btn-primary", "Start");
+    playPauseBtn.type = "button";
+    playPauseBtn.addEventListener("click", togglePause);
     const restartBtn = el("button", "z-btn zs-quiet-btn", "Restart");
     restartBtn.type = "button";
-    restartBtn.addEventListener("click", reset);
-    bar.append(restartBtn);
+    restartBtn.addEventListener("click", () => reset(true));
+    bar.append(playPauseBtn, restartBtn);
 
     buildBricks();
     document.addEventListener("keydown", onKey);
-    rafId = requestAnimationFrame(step);
+    document.addEventListener("visibilitychange", onVisibility);
+    paint();
     stage.replaceChildren(canvas, bar);
 
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      stopLoop();
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }
 
-  function mount2048(stage, hudScore, hudStatus) {
+  function mount2048(stage, hudScore, hudStatus, newRng) {
+    let rand = newRng();
     let grid = [
       [0, 0, 0, 0],
       [0, 0, 0, 0],
@@ -634,8 +821,8 @@ export async function mount(page, ctx) {
         }
       }
       if (!empties.length) return;
-      const [r, c] = empties[Math.floor(Math.random() * empties.length)];
-      grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+      const [r, c] = empties[Math.floor(rand() * empties.length)];
+      grid[r][c] = rand() < 0.9 ? 2 : 4;
     }
 
     function hasMoves() {
@@ -713,6 +900,7 @@ export async function mount(page, ctx) {
     }
 
     function reset() {
+      rand = newRng();
       grid = [
         [0, 0, 0, 0],
         [0, 0, 0, 0],
@@ -778,7 +966,8 @@ export async function mount(page, ctx) {
     return () => document.removeEventListener("keydown", onKey);
   }
 
-  function mountMemory(stage, hudScore, hudStatus) {
+  function mountMemory(stage, hudScore, hudStatus, newRng) {
+    let rand = newRng();
     const padsWrap = el("div", "zar-pads");
     const padBtns = ["1 · North", "2 · East", "3 · South", "4 · West"].map(
       (label, idx) => {
@@ -812,7 +1001,7 @@ export async function mount(page, ctx) {
     }
 
     function nextRound() {
-      seq.push(Math.floor(Math.random() * 4));
+      seq.push(Math.floor(rand() * 4));
       cursor = 0;
       showing = true;
       hudScore.textContent = `${score} pts · Round ${seq.length}`;
@@ -845,6 +1034,7 @@ export async function mount(page, ctx) {
     }
 
     function reset() {
+      rand = newRng();
       for (const id of timeouts) clearTimeout(id);
       timeouts.clear();
       seq = [];
@@ -853,6 +1043,15 @@ export async function mount(page, ctx) {
       over = false;
       startedAt = Date.now();
       nextRound();
+    }
+
+    function onVisibility() {
+      if (document.hidden && !over) {
+        for (const id of timeouts) clearTimeout(id);
+        timeouts.clear();
+        showing = true;
+        hudStatus.textContent = "Paused — press R or Restart";
+      }
     }
 
     function onKey(e) {
@@ -874,12 +1073,14 @@ export async function mount(page, ctx) {
 
     reset();
     document.addEventListener("keydown", onKey);
+    document.addEventListener("visibilitychange", onVisibility);
     stage.replaceChildren(padsWrap, bar);
 
     return () => {
       for (const id of timeouts) clearTimeout(id);
       timeouts.clear();
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }
 
@@ -897,7 +1098,7 @@ export async function mount(page, ctx) {
 
     const stagePanel = el("div", "za-panel");
     if (active) {
-      const rand = makeRng(Boolean(active.isDaily));
+      const newRng = () => makeRng(Boolean(active.isDaily));
       const head = el("div", "za-panel-head");
       const hudScore = badge(`${active.highScore} best`, "accent");
       const hudStatus = el("span", "z-meta", active.controls);
@@ -916,22 +1117,25 @@ export async function mount(page, ctx) {
       head.append(el("h3", "za-panel-title", active.title), right);
 
       const stage = el("div", "zar-stage");
-      stagePanel.append(
-        head,
-        hudStatus,
-        stage,
-        el("p", "z-help", active.controls),
-      );
+      const stageWrap = el("div", "zar-stage-grid");
+      const sideHud = el("div", "zar-side-hud");
+      sideHud.append(hudStatus, el("p", "z-help", active.controls));
+      stageWrap.append(stage, sideHud);
+      stagePanel.append(head, stageWrap);
 
       if (active.id === "breaker") {
         gameCleanup = mountBreaker(stage, hudScore, hudStatus);
       } else if (active.id === "tiles2048") {
-        gameCleanup = mount2048(stage, hudScore, hudStatus);
+        gameCleanup = mount2048(stage, hudScore, hudStatus, newRng);
       } else if (active.id === "memory") {
-        gameCleanup = mountMemory(stage, hudScore, hudStatus);
+        gameCleanup = mountMemory(stage, hudScore, hudStatus, newRng);
       } else {
-        gameCleanup = mountSnake(stage, hudScore, hudStatus, rand);
+        gameCleanup = mountSnake(stage, hudScore, hudStatus, newRng);
       }
+      const controlsBar = stage.querySelector(".zar-dpad");
+      if (controlsBar) sideHud.insertBefore(controlsBar, sideHud.lastChild);
+      const arrowsBar = stage.querySelector(".zar-dpad-arrows");
+      if (arrowsBar) sideHud.insertBefore(arrowsBar, sideHud.lastChild);
     }
 
     split.append(menu, stagePanel);
@@ -995,11 +1199,7 @@ export async function mount(page, ctx) {
     const titles = el("div", "za-head-titles");
     titles.append(
       el("h2", "za-app-title", "Arcade"),
-      el(
-        "p",
-        "z-help",
-        "Quick action and puzzle cabinet built on Zenith OKLCH tokens",
-      ),
+      el("p", "z-help", "Quick offline action and puzzle games"),
     );
     const actions = el("div", "za-bar");
     actions.append(

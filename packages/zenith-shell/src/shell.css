@@ -2817,7 +2817,7 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
 /* --- Zenith consolidated apps overview (apps.js) --- */
 .za-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
   gap: var(--z-space-4);
 }
 
@@ -3183,9 +3183,9 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
 /* --- Zenith Studio (studio.js): Write, PDF tools, Canvas --- */
 .zst-split-shell {
   display: grid;
-  grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
+  grid-template-columns: minmax(17rem, 20.5rem) minmax(0, 1fr);
   gap: var(--z-space-4);
-  align-items: start;
+  align-items: stretch;
 }
 
 @container zs-page (max-width: 52rem) {
@@ -3341,6 +3341,40 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
   display: flex;
   align-items: center;
   gap: var(--z-space-2);
+  padding: 0 var(--z-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--z-radius-s);
+  min-width: 0;
+}
+
+.zst-pdf-item:hover {
+  background: var(--z-surface-2);
+}
+
+.zst-pdf-item.is-on {
+  background: var(--z-accent-soft);
+  border-color: var(--z-accent);
+}
+
+.zst-pdf-item .zst-note-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  padding-inline: var(--z-space-1);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.zst-pdf-item .zst-note-row:hover,
+.zst-pdf-item .zst-note-row.is-on {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+a.z-btn {
+  text-decoration: none;
 }
 
 .zst-pdf-actions {
@@ -3350,8 +3384,14 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
   gap: var(--z-space-2);
 }
 
+.zst-work-card .zm-pdf-frame {
+  height: min(26rem, calc(100vh - 23rem));
+  min-height: 18rem;
+}
+
 .zst-range-input {
-  width: 11.5rem;
+  width: 13rem;
+  min-height: 2.25rem;
 }
 
 .zst-swatches {
@@ -3425,15 +3465,15 @@ body:has(.zs-bh-dialog[open]) .zs-bh-banner {
 
 .zst-pdf-snippet {
   margin: 0;
-  padding: var(--z-space-3) var(--z-space-4);
+  padding: var(--z-space-2) var(--z-space-3);
   border: 1px solid var(--z-border);
   border-radius: var(--z-radius-m);
   background: var(--z-surface-2);
   color: var(--z-ink-2);
   font-size: var(--z-text-s);
-  line-height: 1.5;
+  line-height: 1.45;
   white-space: pre-wrap;
-  max-height: 8.5rem;
+  max-height: 4.5rem;
   overflow-y: auto;
 }
 
@@ -4024,7 +4064,16 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
 .zh-capture {
   display: flex;
   flex-wrap: wrap;
+  align-items: stretch;
   gap: var(--z-space-2);
+}
+
+.zh-capture > .z-btn {
+  min-height: 2.75rem;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .zh-capture-input {
@@ -4179,7 +4228,13 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
 .zd-add-form {
   display: flex;
   flex-wrap: wrap;
+  align-items: stretch;
   gap: var(--z-space-2);
+}
+
+.zd-add-form > .z-btn {
+  min-height: 2.75rem;
+  align-self: stretch;
 }
 
 .zd-add-input {
@@ -4193,15 +4248,16 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
 .zd-select {
   width: auto;
   flex: 0 0 auto;
-  min-width: 8.5rem;
+  min-width: 6.75rem;
   min-height: 2.75rem;
   font-size: var(--z-text-m);
   padding: 0 var(--z-space-3);
 }
 
 .zd-tag-input {
-  width: 11rem;
-  flex: 0 1 11rem;
+  width: 8rem;
+  flex: 1 1 6.5rem;
+  min-width: 0;
   min-height: 2.75rem;
   font-size: var(--z-text-m);
   padding: 0 var(--z-space-3);
@@ -4212,17 +4268,17 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--z-space-3);
+  gap: var(--z-space-2) var(--z-space-3);
 }
 
 .zd-pill {
-  min-height: 2.25rem;
-  padding: 0 var(--z-space-3);
+  min-height: 2rem;
+  padding: 0 0.65rem;
   border: 1px solid var(--z-edge);
   border-radius: var(--z-radius-pill);
   background: var(--z-surface);
   color: var(--z-ink-2);
-  font: 500 var(--z-text-help) / 1 var(--z-font);
+  font: 500 var(--z-text-xs) / 1 var(--z-font);
   cursor: pointer;
 }
 
@@ -4326,7 +4382,7 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
 
 .zd-lead {
   margin: 0;
-  font-size: var(--z-text-l);
+  font-size: var(--z-text-m);
   color: var(--z-ink-2);
   line-height: 1.5;
 }
@@ -4334,11 +4390,23 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
 .zd-empty {
   display: flex;
   flex-direction: column;
-  gap: var(--z-space-3);
-  padding: var(--z-space-5);
+  gap: var(--z-space-2);
+  padding: var(--z-space-4);
   border: 1px dashed var(--z-edge);
   border-radius: var(--z-radius-l);
   background: var(--z-surface);
+  min-width: 0;
+}
+
+.zd-empty .z-btn {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  padding-block: 6px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
 }
 
 /* Focus Timer */
@@ -4852,6 +4920,12 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
   .zd-habit-days {
     width: 100%;
   }
+
+  .zd-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 /* Rust Hub Launcher: Pinned dock (Alt+1..9), Recents, Native cards and Pin/Rust pills */
@@ -4868,6 +4942,14 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
   margin-bottom: 0;
 }
 
+.zh-sec-hint {
+  margin-inline-start: auto;
+}
+
+.zh-sec-acts:empty {
+  display: none;
+}
+
 .zh-sec-acts,
 .zh-row-acts {
   display: inline-flex;
@@ -4878,8 +4960,21 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
 
 .zh-dock-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
-  gap: var(--z-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.25rem), 1fr));
+  gap: var(--z-space-2);
+}
+
+.zh-dock-title {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container zs-page (min-width: 72rem) {
+  .zh-dock-grid {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
 }
 
 .zh-dock-card {
@@ -4894,7 +4989,7 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--z-space-2);
-  padding: var(--z-space-3);
+  padding: var(--z-space-2) var(--z-space-3);
   background: var(--z-surface);
   border: 1px solid var(--z-edge);
   border-radius: var(--z-radius-m);
@@ -4914,7 +5009,7 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--z-space-2);
+  gap: var(--z-space-1);
 }
 
 .zh-dock-kbd {
@@ -4922,14 +5017,15 @@ html[data-z-mode="light"] .z-dialog.zst-mods-dialog::backdrop {
 }
 
 .zh-dock-title {
-  font-size: var(--z-text-m);
+  font-size: var(--z-text-s);
   font-weight: var(--z-weight-strong);
   color: var(--z-ink);
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .zh-dock-kind {
-  margin: 0;
+  display: none;
 }
 
 .zh-recent-row {
